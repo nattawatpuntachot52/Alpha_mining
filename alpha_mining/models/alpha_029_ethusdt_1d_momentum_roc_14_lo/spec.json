@@ -19,6 +19,6 @@
   "hypothesis": "14-day D1 time-series momentum captures multi-week ETH trend cycles.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-11-29T13:15:25Z",
-  "spec_sha256": "sha256:230af1d722e2bbfae9cc9000cdd0b3a1f2b7ffed9bb080fb7ae52bb291276bea"
+  "updated_at_utc": "2026-11-29T13:25:16Z",
+  "spec_sha256": "sha256:596dcb1b2c401fafcb77e7b5500830a62f1ce01dbba37d997c0e9d733d8618f0"
 }

@@ -22,6 +22,6 @@
   "hypothesis": "H4 RSI(14) 55/45 hysteresis trend regime switches cleanly between macro gold regimes.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-26",
-  "updated_at_utc": "2026-11-29T13:15:25Z",
-  "spec_sha256": "sha256:734bcc15a3ea8a3e2a0458edf5a1b25f7fb9cee01a8ae127d7a54230902be069"
+  "updated_at_utc": "2026-11-29T13:25:16Z",
+  "spec_sha256": "sha256:1fe1b326c25f89c11ec007c9c32d2867df96e530f617f62aebea502fccd9d155"
 }

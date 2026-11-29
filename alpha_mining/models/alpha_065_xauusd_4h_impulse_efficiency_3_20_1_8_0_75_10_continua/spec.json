@@ -24,6 +24,6 @@
   "hypothesis": "H4 macro impulse continuation with wider 1.5% SL / 2.5% TP for multi-day follow-through.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-26",
-  "updated_at_utc": "2026-11-29T13:15:25Z",
-  "spec_sha256": "sha256:94698a914969edd7823f5c76bc902f68a5a97bb8183250b97e3769e665befd17"
+  "updated_at_utc": "2026-11-29T13:25:15Z",
+  "spec_sha256": "sha256:42aaa7266d1ee87cc4fe55582c1931308ea4587336364e99f34f3803f76bd715"
 }
