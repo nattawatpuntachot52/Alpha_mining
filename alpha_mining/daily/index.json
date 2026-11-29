@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-11-29T07:17:02Z",
+  "generated_at_utc": "2026-11-29T08:15:28Z",
   "latest_date": "2026-11-29",
   "total_days": 6,
   "dates": [
@@ -14,7 +14,7 @@
   "days": [
     {
       "batch_date": "2026-11-29",
-      "generated_at_utc": "2026-11-29T07:17:02Z",
+      "generated_at_utc": "2026-11-29T08:15:28Z",
       "model_count": 11,
       "rounds": [
         1,
