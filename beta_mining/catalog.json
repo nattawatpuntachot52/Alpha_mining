@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-11-29T17:05:08Z",
+  "updated_at_utc": "2026-11-29T20:48:02Z",
   "total_trials": 132,
   "models": {
     "beta_001_ha_1m": {
@@ -1723,10 +1723,10 @@
       "product_type": "USD_M",
       "created_batch_date": "2026-11-29",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run04",
+      "latest_run_id": "2026-11-29_run05",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:e4dba2756ec975c91e120162bd64430fe77deecf6a6371f2309092f36d2b6252",
-      "updated_at_utc": "2026-11-29T17:05:08Z"
+      "spec_sha256": "sha256:0bb510850d59fc6f8c126df124769788487250f4ad45eccc76ff83899825589c",
+      "updated_at_utc": "2026-11-29T20:48:02Z"
     },
     "beta_116_pure_grid_fixed_1_0_net_fixed_2_0_size_usd_85": {
       "model_id": "beta_116_pure_grid_fixed_1_0_net_fixed_2_0_size_usd_85",
@@ -1798,10 +1798,10 @@
       "product_type": "USD_M",
       "created_batch_date": "2026-11-29",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run04",
+      "latest_run_id": "2026-11-29_run05",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:60eb2213c4a57f78375b2f63c0cf7640d0947d84c46e5b238e40f442a4276a4a",
-      "updated_at_utc": "2026-11-29T17:04:50Z"
+      "spec_sha256": "sha256:cd9c4fcc0c3a45accd0f77379407e837d66e729a5dfcfb36cab2594875337bd4",
+      "updated_at_utc": "2026-11-29T20:47:45Z"
     },
     "beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055": {
       "model_id": "beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055",
@@ -1813,10 +1813,10 @@
       "product_type": "USD_M",
       "created_batch_date": "2026-11-29",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run04",
+      "latest_run_id": "2026-11-29_run05",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:027eb4161aed5fa53b14818f9b499a4a3b5343867696b6182c0ab6c46865a174",
-      "updated_at_utc": "2026-11-29T17:04:32Z"
+      "spec_sha256": "sha256:edf4837c6b6a53810f03157c7f61db9eb1d2fae79af414cf0159fb04a5d9d0a9",
+      "updated_at_utc": "2026-11-29T20:47:27Z"
     },
     "beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055": {
       "model_id": "beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055",
@@ -1828,10 +1828,10 @@
       "product_type": "USD_M",
       "created_batch_date": "2026-11-29",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run04",
+      "latest_run_id": "2026-11-29_run05",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:72fb4e438d150c319148abb1b80415a204c11f7fc41fac5b82b8b73b0c9c35a9",
-      "updated_at_utc": "2026-11-29T17:04:14Z"
+      "spec_sha256": "sha256:e0bf7815b0040e2a0c6f1ce8474f603527f599e4ce53af9f91bf9ada8815fc22",
+      "updated_at_utc": "2026-11-29T20:47:09Z"
     },
     "beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055": {
       "model_id": "beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055",
@@ -1843,10 +1843,10 @@
       "product_type": "USD_M",
       "created_batch_date": "2026-11-29",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run04",
+      "latest_run_id": "2026-11-29_run05",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:3e87da7531d6e69921c309426e59343798daf6201ff6121484964e41d2e7ee6e",
-      "updated_at_utc": "2026-11-29T17:03:56Z"
+      "spec_sha256": "sha256:befbc21fc791c332b6108b010b24fd3a7559f952a60e908821b264b8359631f4",
+      "updated_at_utc": "2026-11-29T20:46:51Z"
     },
     "beta_124_pure_grid_fixed_1_0_net_fixed_2_0_size_invvol_0_03_60_0": {
       "model_id": "beta_124_pure_grid_fixed_1_0_net_fixed_2_0_size_invvol_0_03_60_0",
