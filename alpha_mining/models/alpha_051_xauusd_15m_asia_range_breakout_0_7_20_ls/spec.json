@@ -21,6 +21,6 @@
   "hypothesis": "Classic Gold Asia-box (00-07 UTC) breakout during London/NY sessions, flat at 20:00 UTC.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-11-29T08:35:25Z",
-  "spec_sha256": "sha256:6205a5d007e36db4db43b3a6922ebe986c6f1861a8a39caa0d341ed2a5765ee0"
+  "updated_at_utc": "2026-11-29T09:00:21Z",
+  "spec_sha256": "sha256:fbd0f684290c6dd5baf9d7fa751cab6925124a1df7fd82a0e5d1c7c9e3fa0418"
 }
