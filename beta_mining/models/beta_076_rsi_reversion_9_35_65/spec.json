@@ -17,10 +17,10 @@
   "grid_levels_count": 1151,
   "initial_capital": 10000.0,
   "fill_mode": "strict_cross",
-  "hypothesis": "RSI reversion rsi_reversion_9_35_65 explores the moderate-threshold region between day04 and day12 leaders.",
+  "hypothesis": "Rolling-window refresh of top-ranked model beta_076_rsi_reversion_9_35_65.",
   "tags": [
     "beta_mining",
-    "day13_rsi_reversion_mid"
+    "rolling_refresh"
   ],
   "evidence_status": "reproducible",
   "config_snapshot": {
@@ -38,6 +38,6 @@
     "fill_mode": "strict_cross"
   },
   "created_batch_date": "2026-11-27",
-  "updated_at_utc": "2026-11-27T06:58:39Z",
-  "spec_sha256": "sha256:522ec1360d803e12b38a3240a527193037377937e90d5f215cbbe277c59c7cb5"
+  "updated_at_utc": "2026-11-29T00:16:17Z",
+  "spec_sha256": "sha256:57c122ddf04ab5573caabf754aa5c8cce6ea6188d8a63af019967bcae5b85045"
 }
