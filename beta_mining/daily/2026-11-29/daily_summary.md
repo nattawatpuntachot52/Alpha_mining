@@ -1,6 +1,6 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-11-29)
 
-- **Generated (UTC):** `2026-11-29T01:11:53Z`
+- **Generated (UTC):** `2026-11-29T07:50:09Z`
 - **Batch Models Tested Today:** `27` | **Cumulative Total Trials (`N_trials`):** `132`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
@@ -17,15 +17,15 @@
 | `beta_112_pure_grid_fixed_1_0_net_fixed_2_0_size_fixed_0_03` | `pure_grid` | `fixed_1.0` (1.00%) | +3761.39 (+37.61%) | 68.5% | 27.43% | 1.37x | -2.32% | 8.27% | 1,995 (100.0%) |
 | `beta_113_pure_grid_fixed_1_0_net_fixed_3_0_size_fixed_0_03` | `pure_grid` | `fixed_1.0` (1.00%) | +3763.57 (+37.64%) | 67.1% | 27.65% | 1.36x | -2.33% | 7.83% | 1,351 (100.0%) |
 | `beta_114_pure_grid_fixed_1_0_net_fixed_4_0_size_fixed_0_03` | `pure_grid` | `fixed_1.0` (1.00%) | +3756.29 (+37.56%) | 64.3% | 28.28% | 1.33x | -3.18% | 7.87% | 1,022 (100.0%) |
-| `beta_115_pure_grid_fixed_1_0_net_fixed_5_0_size_fixed_0_03` | `pure_grid` | `fixed_1.0` (1.00%) | +3818.70 (+38.19%) | 64.3% | 27.74% | 1.38x | -1.83% | 7.94% | 837 (100.0%) |
+| `beta_115_pure_grid_fixed_1_0_net_fixed_5_0_size_fixed_0_03` | `pure_grid` | `fixed_1.0` (1.00%) | +3818.70 (+38.19%) | 64.3% | 27.74% | 1.38x | -2.14% | 7.94% | 837 (100.0%) |
 | `beta_116_pure_grid_fixed_1_0_net_fixed_2_0_size_usd_85` | `pure_grid` | `fixed_1.0` (1.00%) | +3703.51 (+37.04%) | 79.0% | 22.28% | 1.66x | +4.34% | 7.53% | 2,172 (100.0%) |
 | `beta_117_pure_grid_fixed_1_0_net_fixed_3_0_size_usd_85` | `pure_grid` | `fixed_1.0` (1.00%) | +3715.16 (+37.15%) | 78.3% | 22.53% | 1.65x | +4.43% | 7.17% | 1,464 (100.0%) |
 | `beta_118_pure_grid_fixed_1_0_net_fixed_4_0_size_usd_85` | `pure_grid` | `fixed_1.0` (1.00%) | +3704.80 (+37.05%) | 76.2% | 23.15% | 1.60x | +3.83% | 7.20% | 1,104 (100.0%) |
 | `beta_119_pure_grid_fixed_1_0_net_fixed_5_0_size_usd_85` | `pure_grid` | `fixed_1.0` (1.00%) | +3749.09 (+37.49%) | 74.1% | 22.86% | 1.64x | +4.72% | 7.26% | 892 (100.0%) |
-| `beta_120_pure_grid_fixed_1_0_net_fixed_2_0_size_prog_0_015_0_055` | `pure_grid` | `fixed_1.0` (1.00%) | +4131.20 (+41.31%) | 65.7% | 25.09% | 1.65x | +2.93% | 6.55% | 1,878 (100.0%) |
-| `beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055` | `pure_grid` | `fixed_1.0` (1.00%) | +4166.89 (+41.67%) | 63.6% | 25.28% | 1.65x | +3.04% | 6.37% | 1,262 (100.0%) |
-| `beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055` | `pure_grid` | `fixed_1.0` (1.00%) | +4234.06 (+42.34%) | 62.2% | 25.58% | 1.66x | +3.21% | 6.40% | 956 (100.0%) |
-| `beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055` | `pure_grid` | `fixed_1.0` (1.00%) | +4312.72 (+43.13%) | 62.2% | 25.43% | 1.70x | +4.11% | 6.45% | 776 (100.0%) |
+| `beta_120_pure_grid_fixed_1_0_net_fixed_2_0_size_prog_0_015_0_055` | `pure_grid` | `fixed_1.0` (1.00%) | +4131.20 (+41.31%) | 65.7% | 25.09% | 1.65x | +2.62% | 6.55% | 1,878 (100.0%) |
+| `beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055` | `pure_grid` | `fixed_1.0` (1.00%) | +4166.89 (+41.67%) | 63.6% | 25.28% | 1.65x | +2.73% | 6.37% | 1,262 (100.0%) |
+| `beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055` | `pure_grid` | `fixed_1.0` (1.00%) | +4234.06 (+42.34%) | 62.2% | 25.58% | 1.66x | +2.90% | 6.40% | 956 (100.0%) |
+| `beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055` | `pure_grid` | `fixed_1.0` (1.00%) | +4312.72 (+43.13%) | 62.2% | 25.43% | 1.70x | +3.80% | 6.45% | 776 (100.0%) |
 | `beta_124_pure_grid_fixed_1_0_net_fixed_2_0_size_invvol_0_03_60_0` | `pure_grid` | `fixed_1.0` (1.00%) | +2965.08 (+29.65%) | 88.8% | 23.82% | 1.24x | -4.28% | 8.39% | 2,652 (100.0%) |
 | `beta_125_pure_grid_fixed_1_0_net_fixed_3_0_size_invvol_0_03_60_0` | `pure_grid` | `fixed_1.0` (1.00%) | +2890.14 (+28.90%) | 90.2% | 23.34% | 1.24x | -4.15% | 7.77% | 1,823 (100.0%) |
 | `beta_126_rsi_trend_28_50_50_fixed_1_0_net_fixed_2_0_size_fixed_0` | `rsi_trend_28_50_50` | `fixed_1.0` (1.00%) | +2601.97 (+26.02%) | 99.3% | 17.98% | 1.45x | +1.69% | 5.04% | 1,053 (100.0%) |
@@ -40,11 +40,11 @@
 
 | Rank | Model ID | Trial # | Batch Date | Realized Cashflow | Max DD (%) | CF / DD | MTM Return | Liquidated? |
 |---:|---|---:|---|---:|---:|---:|---:|---|
-| **#1** | `beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055` | #123 | `2026-11-29` | **+4312.72** | 25.43% | 1.70x | +4.11% | NO |
-| **#2** | `beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055` | #122 | `2026-11-29` | **+4234.06** | 25.58% | 1.66x | +3.21% | NO |
-| **#3** | `beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055` | #121 | `2026-11-29` | **+4166.89** | 25.28% | 1.65x | +3.04% | NO |
-| **#4** | `beta_120_pure_grid_fixed_1_0_net_fixed_2_0_size_prog_0_015_0_055` | #120 | `2026-11-29` | **+4131.20** | 25.09% | 1.65x | +2.93% | NO |
-| **#5** | `beta_115_pure_grid_fixed_1_0_net_fixed_5_0_size_fixed_0_03` | #115 | `2026-11-29` | **+3818.70** | 27.74% | 1.38x | -1.83% | NO |
+| **#1** | `beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055` | #123 | `2026-11-29` | **+4312.72** | 25.43% | 1.70x | +3.80% | NO |
+| **#2** | `beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055` | #122 | `2026-11-29` | **+4234.06** | 25.58% | 1.66x | +2.90% | NO |
+| **#3** | `beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055` | #121 | `2026-11-29` | **+4166.89** | 25.28% | 1.65x | +2.73% | NO |
+| **#4** | `beta_120_pure_grid_fixed_1_0_net_fixed_2_0_size_prog_0_015_0_055` | #120 | `2026-11-29` | **+4131.20** | 25.09% | 1.65x | +2.62% | NO |
+| **#5** | `beta_115_pure_grid_fixed_1_0_net_fixed_5_0_size_fixed_0_03` | #115 | `2026-11-29` | **+3818.70** | 27.74% | 1.38x | -2.14% | NO |
 | **#6** | `beta_113_pure_grid_fixed_1_0_net_fixed_3_0_size_fixed_0_03` | #113 | `2026-11-29` | **+3763.57** | 27.65% | 1.36x | -2.33% | NO |
 | **#7** | `beta_112_pure_grid_fixed_1_0_net_fixed_2_0_size_fixed_0_03` | #112 | `2026-11-29` | **+3761.39** | 27.43% | 1.37x | -2.32% | NO |
 | **#8** | `beta_114_pure_grid_fixed_1_0_net_fixed_4_0_size_fixed_0_03` | #114 | `2026-11-29` | **+3756.29** | 28.28% | 1.33x | -3.18% | NO |
