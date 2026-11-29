@@ -19,6 +19,6 @@
   "hypothesis": "Alpha010 ported to ETHUSDT H1: 90-hour (~3.75d) trend-following avoids bear-market drawdowns.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-11-29T13:00:24Z",
-  "spec_sha256": "sha256:0611aacb0196ad4bb1901390560fd01cd87e81341f8d5379f721861e87c51b1e"
+  "updated_at_utc": "2026-11-29T13:15:25Z",
+  "spec_sha256": "sha256:ceb4854ad483b6337f6f528417fb60c33c48a8701aed4e480a1b210b7f62b003"
 }
