@@ -1,9 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-11-28T12:17:07Z",
-  "latest_date": "2026-11-28",
-  "total_days": 6,
+  "generated_at_utc": "2026-11-29T00:16:33Z",
+  "latest_date": "2026-11-29",
+  "total_days": 7,
   "dates": [
+    "2026-11-29",
     "2026-11-28",
     "2026-11-27",
     "2026-11-26",
@@ -12,6 +13,30 @@
     "2026-11-23"
   ],
   "days": [
+    {
+      "batch_date": "2026-11-29",
+      "generated_at_utc": "2026-11-29T00:16:33Z",
+      "model_count": 5,
+      "qualified_count": 5,
+      "model_ids": [
+        "beta_078_rsi_reversion_5_30_70",
+        "beta_005_rsi_reversion_14_40_60",
+        "beta_079_rsi_reversion_14_45_55",
+        "beta_076_rsi_reversion_9_35_65",
+        "beta_001_ha_1m"
+      ],
+      "best_cashflow_model_id": "beta_078_rsi_reversion_5_30_70",
+      "best_cashflow_usd": 3324.87,
+      "lowest_dd_model_id": "beta_001_ha_1m",
+      "lowest_dd_pct": 30.78,
+      "window_start_utc": "2024-03-04T00:00:00Z",
+      "window_end_utc": "2026-11-27T23:59:00Z",
+      "days_covered": 999.0,
+      "has_dashboard": true,
+      "has_summary": true,
+      "dashboard_rel_path": "daily/2026-11-29/dashboard.html",
+      "summary_rel_path": "daily/2026-11-29/daily_summary.md"
+    },
     {
       "batch_date": "2026-11-28",
       "generated_at_utc": "2026-11-28T12:17:07Z",

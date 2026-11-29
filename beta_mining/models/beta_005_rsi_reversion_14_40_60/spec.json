@@ -11,12 +11,16 @@
   "zone_high": 5000.0,
   "zone_low": 500.0,
   "spacing_pct": 0.2,
+  "spacing_spec": "fixed_0.2",
+  "spacing_mode": "fixed_pct",
+  "tp_mode_label": "profit_plus_commission",
   "grid_levels_count": 1151,
   "initial_capital": 10000.0,
   "fill_mode": "strict_cross",
-  "hypothesis": "Evaluate pluggable signal 'rsi_reversion_14_40_60' on LGB154 grid.",
+  "hypothesis": "Rolling-window refresh of top-ranked model beta_005_rsi_reversion_14_40_60.",
   "tags": [
-    "beta_mining"
+    "beta_mining",
+    "rolling_refresh"
   ],
   "evidence_status": "reproducible",
   "config_snapshot": {
@@ -24,6 +28,8 @@
     "high": "5000.0",
     "low": "500.0",
     "spacing_pct": "0.2",
+    "spacing_spec": "fixed_0.2",
+    "tp_spec": "legacy_ppc",
     "order_quantity": "0.01",
     "max_position_quantity": "2.0",
     "max_notional_usdt": "10000.0",
@@ -32,6 +38,6 @@
     "fill_mode": "strict_cross"
   },
   "created_batch_date": "2026-11-23",
-  "updated_at_utc": "2026-11-23T04:19:02Z",
-  "spec_sha256": "sha256:5b14ee564a2d1fac1a1ba9636f463a13486107ec4efa6799ccf3d4d8de840308"
+  "updated_at_utc": "2026-11-29T00:15:59Z",
+  "spec_sha256": "sha256:001182b18783a5f826613d936fc4c239a90008c368ba9b68a645665bc0c4d8d3"
 }

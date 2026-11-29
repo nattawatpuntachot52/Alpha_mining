@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-11-28T12:17:07Z",
+  "updated_at_utc": "2026-11-29T00:16:33Z",
   "total_trials": 110,
   "models": {
     "beta_001_ha_1m": {
@@ -12,11 +12,11 @@
       "symbol": "ETHUSDT",
       "product_type": "USD_M",
       "created_batch_date": "2026-11-23",
-      "latest_batch_date": "2026-11-23",
-      "latest_run_id": "2026-11-23_run02",
+      "latest_batch_date": "2026-11-29",
+      "latest_run_id": "2026-11-29_run03",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:7c6526f6f99ac6e655db6542bf4d625237e05f208035e2cde75c927389cae430",
-      "updated_at_utc": "2026-11-23T04:18:29Z"
+      "spec_sha256": "sha256:930415759006f79726a32c63d3805ea3000bbaaf5119285466f678ead61acf1e",
+      "updated_at_utc": "2026-11-29T00:16:33Z"
     },
     "beta_002_ema_9_21": {
       "model_id": "beta_002_ema_9_21",
@@ -72,11 +72,11 @@
       "symbol": "ETHUSDT",
       "product_type": "USD_M",
       "created_batch_date": "2026-11-23",
-      "latest_batch_date": "2026-11-23",
-      "latest_run_id": "2026-11-23_run02",
+      "latest_batch_date": "2026-11-29",
+      "latest_run_id": "2026-11-29_run03",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:5b14ee564a2d1fac1a1ba9636f463a13486107ec4efa6799ccf3d4d8de840308",
-      "updated_at_utc": "2026-11-23T04:19:02Z"
+      "spec_sha256": "sha256:001182b18783a5f826613d936fc4c239a90008c368ba9b68a645665bc0c4d8d3",
+      "updated_at_utc": "2026-11-29T00:15:59Z"
     },
     "beta_006_ema_5_15": {
       "model_id": "beta_006_ema_5_15",
@@ -1137,11 +1137,11 @@
       "symbol": "ETHUSDT",
       "product_type": "USD_M",
       "created_batch_date": "2026-11-27",
-      "latest_batch_date": "2026-11-27",
-      "latest_run_id": "2026-11-27_run01",
+      "latest_batch_date": "2026-11-29",
+      "latest_run_id": "2026-11-29_run02",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:522ec1360d803e12b38a3240a527193037377937e90d5f215cbbe277c59c7cb5",
-      "updated_at_utc": "2026-11-27T06:58:39Z"
+      "spec_sha256": "sha256:57c122ddf04ab5573caabf754aa5c8cce6ea6188d8a63af019967bcae5b85045",
+      "updated_at_utc": "2026-11-29T00:16:17Z"
     },
     "beta_077_rsi_reversion_9_40_60": {
       "model_id": "beta_077_rsi_reversion_9_40_60",
@@ -1167,11 +1167,11 @@
       "symbol": "ETHUSDT",
       "product_type": "USD_M",
       "created_batch_date": "2026-11-27",
-      "latest_batch_date": "2026-11-27",
-      "latest_run_id": "2026-11-27_run01",
+      "latest_batch_date": "2026-11-29",
+      "latest_run_id": "2026-11-29_run02",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:774ee536031b998d9eae1f48700f182fca5da50d74a03630453b78332a2d481e",
-      "updated_at_utc": "2026-11-27T06:59:01Z"
+      "spec_sha256": "sha256:6839a361f8a6603563606f41b3e1b855d1baa661226b822795ec7462c55351de",
+      "updated_at_utc": "2026-11-29T00:15:51Z"
     },
     "beta_079_rsi_reversion_14_45_55": {
       "model_id": "beta_079_rsi_reversion_14_45_55",
@@ -1182,11 +1182,11 @@
       "symbol": "ETHUSDT",
       "product_type": "USD_M",
       "created_batch_date": "2026-11-27",
-      "latest_batch_date": "2026-11-27",
-      "latest_run_id": "2026-11-27_run01",
+      "latest_batch_date": "2026-11-29",
+      "latest_run_id": "2026-11-29_run02",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:faf70df03c63b7122f9d5bf45ee69a3fbaa683d31364dbcab471b6010e8cf283",
-      "updated_at_utc": "2026-11-27T06:59:12Z"
+      "spec_sha256": "sha256:57079789a589436de113a03fff031bf5c187b707145b6c614e5724fa3c3afc61",
+      "updated_at_utc": "2026-11-29T00:16:09Z"
     },
     "beta_080_rsi_reversion_21_30_70": {
       "model_id": "beta_080_rsi_reversion_21_30_70",
