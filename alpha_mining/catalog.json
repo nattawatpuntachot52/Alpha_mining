@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-11-29T12:35:22Z",
+  "updated_at_utc": "2026-11-29T13:00:25Z",
   "total_trials": 140,
   "models": {
     "alpha_001_xauusd_1h_momentum_roc_14_lo": {
@@ -94,10 +94,10 @@
       "direction": "long_only",
       "created_batch_date": "2026-11-24",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run13",
+      "latest_run_id": "2026-11-29_run14",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:c0e9759143ba6fef74170b3303e8f42c8a9e8b7696aa506528ac766b49d53e12",
-      "updated_at_utc": "2026-11-29T12:35:22Z"
+      "spec_sha256": "sha256:ec75dc49b5b8e585036169d6878fefe0c7908578af3a854faf55a119f4ca0a17",
+      "updated_at_utc": "2026-11-29T13:00:24Z"
     },
     "alpha_007_ethusdt_1h_momentum_roc_90_lo": {
       "model_id": "alpha_007_ethusdt_1h_momentum_roc_90_lo",
@@ -110,10 +110,10 @@
       "direction": "long_only",
       "created_batch_date": "2026-11-24",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run13",
+      "latest_run_id": "2026-11-29_run14",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:a6ea8e81435f90f8e86bfc1a7958b39644243f62f3791e14212c9adea1748e07",
-      "updated_at_utc": "2026-11-29T12:35:22Z"
+      "spec_sha256": "sha256:0611aacb0196ad4bb1901390560fd01cd87e81341f8d5379f721861e87c51b1e",
+      "updated_at_utc": "2026-11-29T13:00:24Z"
     },
     "alpha_008_ethusdt_15m_heiken_ma_cross_sma_12_26_lo": {
       "model_id": "alpha_008_ethusdt_15m_heiken_ma_cross_sma_12_26_lo",
@@ -126,10 +126,10 @@
       "direction": "long_only",
       "created_batch_date": "2026-11-24",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run12",
+      "latest_run_id": "2026-11-29_run13",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:52b9b44c79545c2651141482a28a7bf0631a7b890266b5c68d65850cd468aca6",
-      "updated_at_utc": "2026-11-29T12:35:22Z"
+      "spec_sha256": "sha256:a735709b107ca9425c3d3f5fe8dec9325eeef1cd0250797dc34ed2fea1bbe2fe",
+      "updated_at_utc": "2026-11-29T13:00:25Z"
     },
     "alpha_009_ethusdt_30m_donchian_breakout_40_10_lo": {
       "model_id": "alpha_009_ethusdt_30m_donchian_breakout_40_10_lo",
@@ -382,10 +382,10 @@
       "direction": "long_only",
       "created_batch_date": "2026-11-25",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run13",
+      "latest_run_id": "2026-11-29_run14",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:aabbf4565491bd6ed313e5cc176c1a5a2995589eaa1cb894da6365ff729e4bf9",
-      "updated_at_utc": "2026-11-29T12:35:22Z"
+      "spec_sha256": "sha256:15e68c8ce1977f885fb18ac9b63564bb8ebb609ea576e40fb107c3953e57e396",
+      "updated_at_utc": "2026-11-29T13:00:24Z"
     },
     "alpha_025_xauusd_30m_momentum_roc_28_0_25_lo": {
       "model_id": "alpha_025_xauusd_30m_momentum_roc_28_0_25_lo",
@@ -462,10 +462,10 @@
       "direction": "long_only",
       "created_batch_date": "2026-11-25",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run13",
+      "latest_run_id": "2026-11-29_run14",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:b0c5e9db7abf5a2a423b7633bef90ca9d65723bd7c37325e3db741644b3b8948",
-      "updated_at_utc": "2026-11-29T12:35:22Z"
+      "spec_sha256": "sha256:48e8b9da371dd1afc2a4bc67f2dc93ee3f7aff9082e5cc76064fb9633f95e0ea",
+      "updated_at_utc": "2026-11-29T13:00:24Z"
     },
     "alpha_030_ethusdt_1d_momentum_roc_30_ls": {
       "model_id": "alpha_030_ethusdt_1d_momentum_roc_30_ls",
@@ -814,10 +814,10 @@
       "direction": "long_short",
       "created_batch_date": "2026-11-25",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run10",
+      "latest_run_id": "2026-11-29_run11",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:eff3998680e7e1b462f51e855c870e2b88888abf8404122cfd3ade8a28549c1a",
-      "updated_at_utc": "2026-11-29T12:35:22Z"
+      "spec_sha256": "sha256:c721bb537f89e928fc206ba99527f8590b21e7760a42e267103d08b0fc361c9a",
+      "updated_at_utc": "2026-11-29T13:00:24Z"
     },
     "alpha_052_xauusd_15m_asia_range_breakout_0_7_17_0_8_ls_sl0_5tp1": {
       "model_id": "alpha_052_xauusd_15m_asia_range_breakout_0_7_17_0_8_ls_sl0_5tp1",
@@ -830,10 +830,10 @@
       "direction": "long_short",
       "created_batch_date": "2026-11-25",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run13",
+      "latest_run_id": "2026-11-29_run14",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:d751569714531c1ca069d3c949b8404faec65dc2e9df6dc36cdeefeb06238352",
-      "updated_at_utc": "2026-11-29T12:35:21Z"
+      "spec_sha256": "sha256:b822c9fbcc710ab2f7a3493338d9d26b9f959677139afc03725c39534c8b2a3a",
+      "updated_at_utc": "2026-11-29T13:00:23Z"
     },
     "alpha_053_xauusd_30m_asia_range_breakout_0_7_20_lo": {
       "model_id": "alpha_053_xauusd_30m_asia_range_breakout_0_7_20_lo",
@@ -1038,10 +1038,10 @@
       "direction": "long_short",
       "created_batch_date": "2026-11-26",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run13",
+      "latest_run_id": "2026-11-29_run14",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:fe85ed4e3ea434e024064d41242652eb3b0faceef3b6698bca97bd653deaea17",
-      "updated_at_utc": "2026-11-29T12:35:21Z"
+      "spec_sha256": "sha256:e7c4314fba6d6e42985536a5d53e1bbb7dd7af5fbda0d2038fa52eb3abc87905",
+      "updated_at_utc": "2026-11-29T13:00:23Z"
     },
     "alpha_066_ethusdt_1h_impulse_efficiency_3_20_2_2_0_78_12_reversa": {
       "model_id": "alpha_066_ethusdt_1h_impulse_efficiency_3_20_2_2_0_78_12_reversa",
@@ -1198,10 +1198,10 @@
       "direction": "long_short",
       "created_batch_date": "2026-11-26",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run13",
+      "latest_run_id": "2026-11-29_run14",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:2e980c743fbc4b672ba2e9816f13ab438551dd33d87110e470290efc851ac5fd",
-      "updated_at_utc": "2026-11-29T12:35:21Z"
+      "spec_sha256": "sha256:d67be292b88ccfb8ae92e125007ba73d08563792ee642418fb2ded3a68fce866",
+      "updated_at_utc": "2026-11-29T13:00:23Z"
     },
     "alpha_076_ethusdt_1d_rsi_reversion_2_10_90_65_35_lo": {
       "model_id": "alpha_076_ethusdt_1d_rsi_reversion_2_10_90_65_35_lo",
@@ -1598,10 +1598,10 @@
       "direction": "long_short",
       "created_batch_date": "2026-11-26",
       "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run13",
+      "latest_run_id": "2026-11-29_run14",
       "evidence_status": "exploratory",
-      "spec_sha256": "sha256:4d60a49e9042f5fad2125f2ab58700489a599f93bde432a58c4a936459469664",
-      "updated_at_utc": "2026-11-29T12:35:22Z"
+      "spec_sha256": "sha256:2514aa1d5a0e1c853243499488c47b2a9c2036c413afdebf5b8abf89e63e1892",
+      "updated_at_utc": "2026-11-29T13:00:24Z"
     },
     "alpha_101_xauusd_1d_calendar_turn_x_long_lo": {
       "model_id": "alpha_101_xauusd_1d_calendar_turn_x_long_lo",

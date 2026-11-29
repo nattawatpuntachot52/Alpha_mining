@@ -1,6 +1,6 @@
 # Alpha_mining — Alpha Mining Daily Summary (2026-11-29)
 
-- **Generated (UTC):** `2026-11-29T12:35:22Z`
+- **Generated (UTC):** `2026-11-29T13:00:25Z`
 - **Models Tested Today:** `11` (`ETHUSDT`: 5, `XAUUSD`: 6) | **Rounds:** `[1, 3]` | **Cumulative Trials (`N_trials`):** `140`
 - **Top-9 Rule:** `OOS Sharpe DESC -> Max DD ASC` | **Hard Gates:** `no liquidation`, `trades >= 30`, `OOS profit > 0`, `Max DD <= 50%`
 - **Multiple-testing:** expected max daily Sharpe under H0 for `N=140` trials = `0.232909`; `DSR≈` is the probability a model beats that haircut.

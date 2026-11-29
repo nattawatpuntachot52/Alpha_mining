@@ -21,6 +21,6 @@
   "hypothesis": "Heiken M15 SMA 12/26 ported to 24/7 ETHUSDT (no Thursday block) for smoothed intraday trend.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-11-29T12:35:22Z",
-  "spec_sha256": "sha256:52b9b44c79545c2651141482a28a7bf0631a7b890266b5c68d65850cd468aca6"
+  "updated_at_utc": "2026-11-29T13:00:25Z",
+  "spec_sha256": "sha256:a735709b107ca9425c3d3f5fe8dec9325eeef1cd0250797dc34ed2fea1bbe2fe"
 }
