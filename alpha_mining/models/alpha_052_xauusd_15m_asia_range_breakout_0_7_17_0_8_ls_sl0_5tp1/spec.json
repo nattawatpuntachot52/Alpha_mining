@@ -22,6 +22,6 @@
   "hypothesis": "Narrow Asia box (<0.8% width) breakout filters already-extended overnight moves.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-11-29T08:15:25Z",
-  "spec_sha256": "sha256:f61713de1b3fc176c701ff1255c558514e6fe045288d0eee15307145a06c5a9f"
+  "updated_at_utc": "2026-11-29T08:35:25Z",
+  "spec_sha256": "sha256:5f0062aa8d94d81a1a886e2ca680bf8936083cfdb1734317031b955f8e7ef8af"
 }
