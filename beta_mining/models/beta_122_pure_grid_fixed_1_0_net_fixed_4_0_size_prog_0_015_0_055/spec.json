@@ -19,10 +19,10 @@
   "grid_levels_count": 230,
   "initial_capital": 10000.0,
   "fill_mode": "strict_cross",
-  "hypothesis": "1.0% Pure Grid + NET TP 4.0% + Depth-Progressive dynamic size (0.015 -> 0.055 ETH) under 2.0 ETH cap.",
+  "hypothesis": "Rolling-window refresh of top-ranked model beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055.",
   "tags": [
     "beta_mining",
-    "grid1pct_tp2to5_dynsize"
+    "rolling_refresh"
   ],
   "evidence_status": "reproducible",
   "config_snapshot": {
@@ -40,6 +40,6 @@
     "fill_mode": "strict_cross"
   },
   "created_batch_date": "2026-11-29",
-  "updated_at_utc": "2026-11-29T01:07:49Z",
-  "spec_sha256": "sha256:9edea5a01a6919e6355c8574c6eb6bb21544b0c36112dd97bbc6260bdb92d37e"
+  "updated_at_utc": "2026-11-29T07:49:31Z",
+  "spec_sha256": "sha256:15302e02e6941f6c2d4c5e53749ef39a9c057c9fc2af2a44edba91fa86c2a78f"
 }
