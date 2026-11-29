@@ -33,6 +33,7 @@ from ..strategy.lgb154 import (
     Lgb154Config,
     ONE,
     SignalProvider,
+    SizeProvider,
     SpacingProvider,
     ZERO,
     build_grid_levels,
@@ -186,6 +187,11 @@ class BacktestResult:
     effective_spacing_avg_pct: float = 0.2
     effective_spacing_max_pct: float = 0.2
     tp_mode_label: str = "legacy_ppc"
+    size_spec: str = "size_fixed_0.01"
+    size_mode: str = "fixed_qty"
+    effective_size_min_qty: float = 0.01
+    effective_size_avg_qty: float = 0.01
+    effective_size_max_qty: float = 0.01
     weekly_positive_cf_pct: float = 0.0
     profit_factor: float = 0.0
     ann_vol_pct: float = 0.0
@@ -296,6 +302,7 @@ def run_lgb154_backtest(
     signal_provider: SignalProvider | None = None,
     spacing_provider: SpacingProvider | None = None,
     tp_policy: DynamicTpPolicy | None = None,
+    size_provider: SizeProvider | None = None,
     options: BacktestOptions | None = None,
     funding_rates_8h: Mapping[int, float] | None = None,
 ) -> BacktestResult:
@@ -306,8 +313,11 @@ def run_lgb154_backtest(
     opt = options or BacktestOptions()
     sig_prov: SignalProvider = signal_provider or HeikinAshiSignal(name="ha_1m")
     sig_prov.reset()
+    is_sim_grid = bool(getattr(sig_prov, "is_simultaneous_grid", False))
     if spacing_provider is not None:
         spacing_provider.reset()
+    if size_provider is not None:
+        size_provider.reset()
 
     if spacing_provider is None:
         anchor_spacing_d = cfg.spacing_pct
@@ -340,6 +350,17 @@ def run_lgb154_backtest(
     spacing_obs_max = -math.inf
     spacing_obs_sum = 0.0
     spacing_obs_cnt = 0
+    size_obs_min = math.inf
+    size_obs_max = -math.inf
+    size_obs_sum = 0.0
+    size_obs_cnt = 0
+    last_buy_batch_ask_f = -math.inf
+    sim_buys_dirty = True
+    size_max_order_d = (
+        Decimal(f"{size_provider.max_order_qty:.6f}") + cfg.step_size
+        if size_provider is not None
+        else cfg.max_entry_order_quantity
+    )
     gross_win_net = 0.0
     gross_loss_abs = 0.0
     tick_d = cfg.tick_size
@@ -557,14 +578,19 @@ def run_lgb154_backtest(
     def _place_buy_batch(ask_d: Decimal, ts_ms: int) -> None:
         nonlocal next_group_num, next_order_id, max_pending_buy_f, max_util_usd_seen
         nonlocal spacing_obs_min, spacing_obs_max, spacing_obs_sum, spacing_obs_cnt
+        nonlocal size_obs_min, size_obs_max, size_obs_sum, size_obs_cnt
+        nonlocal last_buy_batch_ask_f, sim_buys_dirty
         if pending_buys:
             return  # WAIT_OLD_PENDING
+        last_buy_batch_ask_f = float(ask_d)
+        sim_buys_dirty = False
 
         ask_limit_d = ask_d - tick_d
         ask_limit_f = float(ask_limit_d)
         if ask_limit_f <= zone_low_f:
             return
-        if not recovery_groups and (open_qty_total + cfg.order_quantity > cfg.max_position_quantity):
+        min_probe_q = cfg.min_qty if size_provider is not None else cfg.order_quantity
+        if not recovery_groups and (open_qty_total + min_probe_q > cfg.max_position_quantity):
             return
 
         inv_ratio_now = min(1.0, float(open_qty_total) / max_pos_f)
@@ -621,10 +647,14 @@ def run_lgb154_backtest(
         plan: list[tuple[_GroupState, Decimal, str]] = []
 
         def _admit(g: _GroupState, q: Decimal, role: str, rule: Any) -> bool:
-            nonlocal committed, gross
+            nonlocal committed, gross, size_obs_min, size_obs_max, size_obs_sum, size_obs_cnt
             notional = cfg.quote_notional(q, g.price)
-            if q > cfg.max_entry_order_quantity or notional > cfg.max_entry_order_notional_usdt:
-                return False
+            if size_provider is None:
+                if q > cfg.max_entry_order_quantity or notional > cfg.max_entry_order_notional_usdt:
+                    return False
+            else:
+                if q > size_max_order_d or notional > cfg.max_notional_usdt:
+                    return False
             if committed + q > cfg.max_position_quantity:
                 return False
             if cfg.check_global_notional and gross + notional > cfg.max_notional_usdt:
@@ -640,6 +670,14 @@ def run_lgb154_backtest(
             gross += notional
             rp_qty[g.rp_id] += q
             rp_gross[g.rp_id] += notional
+            if role == "ENTRY":
+                qf_obs = float(q)
+                if qf_obs < size_obs_min:
+                    size_obs_min = qf_obs
+                if qf_obs > size_obs_max:
+                    size_obs_max = qf_obs
+                size_obs_sum += qf_obs
+                size_obs_cnt += 1
             return True
 
         # 1. Partial-fill recovery first (ordered by grid index, matching bot.py L2415)
@@ -668,9 +706,12 @@ def run_lgb154_backtest(
                 else ()
             )
             start_pos = bisect_right(neg_level_prices_f, -ask_limit_f)
-            q = cfg.order_quantity
+            cur_realized_eq_f = init_cap_f + float(realized_net)
             for k in range(start_pos, len(levels_with_f)):
                 if len(plan) >= cfg.orders_per_batch:
+                    break
+                rem_pos = cfg.max_position_quantity - committed
+                if rem_pos < cfg.min_qty:
                     break
                 idx, p_d, p_f, rule = levels_with_f[k]
                 if p_d >= ask_limit_d:
@@ -679,7 +720,22 @@ def run_lgb154_backtest(
                     continue
                 if _nearby_exact_neighbors(p_d, p_f):
                     continue
-                if spacing_provider is None:
+                if size_provider is None:
+                    q = cfg.order_quantity
+                else:
+                    inv_r_lvl = min(1.0, float(committed) / max_pos_f)
+                    q_dyn_f = size_provider.compute_order_qty(
+                        level_price=p_f,
+                        zone_high=zone_high_f,
+                        zone_low=zone_low_f,
+                        inventory_ratio=inv_r_lvl,
+                        current_equity_usd=cur_realized_eq_f,
+                    )
+                    q_raw = round_down(Decimal(f"{q_dyn_f:.6f}"), cfg.step_size)
+                    q = round_down(min(q_raw, rem_pos), cfg.step_size)
+                if q < cfg.min_qty or cfg.quote_notional(q, p_d) < cfg.min_notional:
+                    continue
+                if spacing_provider is None and size_provider is None:
                     target_cap = min(Decimal(idx + 1) * q, cfg.max_position_quantity)
                 else:
                     equiv_steps = (
@@ -687,8 +743,9 @@ def run_lgb154_backtest(
                         if p_f >= zone_high_f
                         else max(1, int(math.log(zone_high_f / max(p_f, 1e-9)) / log_inv_ref020) + 1)
                     )
-                    target_cap = min(Decimal(equiv_steps) * q, cfg.max_position_quantity)
-                if committed + q > target_cap or cfg.quote_notional(q, p_d) < cfg.min_notional:
+                    unit_q = max(cfg.order_quantity, q)
+                    target_cap = min(Decimal(equiv_steps) * unit_q, cfg.max_position_quantity)
+                if committed + q > target_cap:
                     continue
                 gid = f"g{next_group_num:08d}"
                 cand = _GroupState(
@@ -747,10 +804,12 @@ def run_lgb154_backtest(
         else:
             bars_in_zone += 1
 
-        # Step 1: Closed-bar signal & spacing state from B_{i-1} (zero lookahead!)
+        # Step 1: Closed-bar signal, spacing & size state from B_{i-1} (zero lookahead!)
         sig = sig_prov.on_closed_bar(prev_bar)
         if spacing_provider is not None:
             spacing_provider.on_closed_bar(prev_bar)
+        if size_provider is not None:
+            size_provider.on_closed_bar(prev_bar)
 
         if emergency_triggered is None:
             # Cycle state machine (1:1 bot.py L2663-2666)
@@ -767,7 +826,74 @@ def run_lgb154_backtest(
                 ask_f = bid_f + 2.0 * tick_f
 
             # Step 2: Order management at B_i open
-            if sig != 1:
+            if is_sim_grid:
+                # Simultaneous two-sided Pure Grid: maintain resting NET TP SELLs + nearest BUY grid levels
+                if pending_sells:
+                    changed_s = False
+                    for oid in list(pending_sells.keys()):
+                        ord_s = pending_sells[oid]
+                        g = open_groups.get(ord_s.group_id)
+                        if g is None or g.tp_threshold is None or ord_s.price_f < g.tp_threshold_f - 1e-9:
+                            pending_sells.pop(oid, None)
+                            sell_by_group.pop(ord_s.group_id, None)
+                            changed_s = True
+                    if changed_s:
+                        _recompute_order_bounds()
+                if open_groups:
+                    bid_d_sim: Decimal | None = None
+                    placed_sim_s = False
+                    for g in open_groups.values():
+                        if g.group_id in sell_by_group or g.tp_threshold is None:
+                            continue
+                        if bid_d_sim is None:
+                            bid_d_sim = round_down(f"{bid_f:.8f}", tick_d)
+                        tp_price = round_up(max(g.tp_threshold, bid_d_sim + tick_d * Decimal("2")), tick_d)
+                        q_sell = round_down(g.open_qty, cfg.step_size)
+                        if q_sell < cfg.min_qty or cfg.quote_notional(q_sell, tp_price) < cfg.min_notional:
+                            continue
+                        oid = next_order_id
+                        next_order_id += 1
+                        pending_sells[oid] = _PendingOrder(
+                            order_id=oid,
+                            group_id=g.group_id,
+                            rp_id=g.rp_id,
+                            grid=g.grid,
+                            side="SELL",
+                            qty=q_sell,
+                            price=tp_price,
+                            price_f=float(tp_price),
+                            role="TP",
+                            placed_ms=ts_ms,
+                        )
+                        sell_by_group[g.group_id] = oid
+                        placed_sim_s = True
+                    if placed_sim_s:
+                        _recompute_order_bounds()
+
+                if pending_buys:
+                    if ask_f - tick_f <= max_pending_buy_f + 1e-9:
+                        ask_d_chk = round_up(f"{ask_f:.8f}", tick_d)
+                        removed_b = False
+                        for oid in list(pending_buys.keys()):
+                            ob = pending_buys[oid]
+                            if ob.price < cfg.low or ob.price > cfg.high or ob.price >= ask_d_chk - tick_d:
+                                pending_buys.pop(oid, None)
+                                removed_b = True
+                        if removed_b:
+                            _recompute_order_bounds()
+                            sim_buys_dirty = True
+                    if pending_buys:
+                        cur_sp_f = (
+                            float(spacing_provider.current_spacing_pct(min(1.0, open_qty_f / max_pos_f)))
+                            if spacing_provider is not None
+                            else float(cfg.spacing_pct)
+                        )
+                        if sim_buys_dirty or ask_f >= last_buy_batch_ask_f * (1.0 + (cur_sp_f / 100.0) * 0.95):
+                            _cancel_all_buys()
+                if not pending_buys and open_f > zone_low_f:
+                    ask_d = round_up(f"{ask_f:.8f}", tick_d)
+                    _place_buy_batch(ask_d, ts_ms)
+            elif sig != 1:
                 _cancel_all_buys()
                 if sig == 0:
                     _cancel_all_sells()
@@ -910,6 +1036,7 @@ def run_lgb154_backtest(
                         max_util_usd_seen = util_now
                     _recompute_order_bounds()
                     _recompute_tp_bound()
+                    sim_buys_dirty = True
 
             if pending_sells and (high_f > min_pending_sell_f if strict_cross else high_f >= min_pending_sell_f):
                 filled_sids: list[int] = []
@@ -996,6 +1123,7 @@ def run_lgb154_backtest(
                             _refresh_group_tp(go, cfg, tp_policy, inv_r_after)
                     _recompute_order_bounds()
                     _recompute_tp_bound()
+                    sim_buys_dirty = True
 
             # Step 4: 8-hour Funding Settlement (00:00, 08:00, 16:00 UTC)
             fund_bucket = ts_ms // EIGHT_HOURS_MS
@@ -1161,6 +1289,12 @@ def run_lgb154_backtest(
     obs_max = spacing_obs_max if spacing_obs_cnt > 0 else (spacing_provider.max_spacing_pct if spacing_provider else base_sp_f)
     obs_avg = (spacing_obs_sum / spacing_obs_cnt) if spacing_obs_cnt > 0 else obs_min
     tp_label_str = tp_policy.name if tp_policy is not None else cfg.tp_pricing_mode.lower()
+    base_q_f = float(cfg.order_quantity)
+    sz_spec_str = size_provider.name if size_provider is not None else f"size_fixed_{base_q_f:g}"
+    sz_mode_str = size_provider.mode if size_provider is not None else "fixed_qty"
+    sz_min = size_obs_min if size_obs_cnt > 0 else (size_provider.min_order_qty if size_provider else base_q_f)
+    sz_max = size_obs_max if size_obs_cnt > 0 else (size_provider.max_order_qty if size_provider else base_q_f)
+    sz_avg = (size_obs_sum / size_obs_cnt) if size_obs_cnt > 0 else sz_min
 
     sharpe = 0.0
     sortino = 0.0
@@ -1266,6 +1400,11 @@ def run_lgb154_backtest(
         effective_spacing_avg_pct=round(obs_avg, 4),
         effective_spacing_max_pct=round(obs_max, 4),
         tp_mode_label=tp_label_str,
+        size_spec=sz_spec_str,
+        size_mode=sz_mode_str,
+        effective_size_min_qty=round(sz_min, 6),
+        effective_size_avg_qty=round(sz_avg, 6),
+        effective_size_max_qty=round(sz_max, 6),
         weekly_positive_cf_pct=round(weekly_pos_pct, 2),
         profit_factor=round(pf_val, 3),
         ann_vol_pct=float(stab_metrics["ann_vol_pct"]),

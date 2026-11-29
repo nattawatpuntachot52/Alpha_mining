@@ -716,47 +716,81 @@ class CallableSignal:
         return val
 
 
+class PureGridSignal:
+    """Simultaneous two-sided Pure Grid (`pure_grid` / `always_on`): keeps limit BUY levels and resting NET TP SELLs active simultaneously without indicator lag."""
+
+    is_simultaneous_grid: bool = True
+
+    def __init__(self, name: str = "pure_grid") -> None:
+        self._name = name
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        return None
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        return 1
+
+
+def parse_beta_model_spec_full(
+    spec: str,
+    *,
+    default_spacing: str = "fixed_0.20",
+    default_tp: str = "legacy_ppc",
+    default_size: str = "size_fixed_0.01",
+) -> tuple[str, str, str, str]:
+    """Split `<signal>[@<spacing>[@<tp>[@<size>]]]` into `(signal_spec, spacing_spec, tp_spec, size_spec)`."""
+    raw = spec.strip()
+    if not raw:
+        raise ValueError("model spec must be non-empty")
+    parts = [p.strip() for p in raw.split("@")]
+    if any(not p for p in parts) or len(parts) > 4:
+        raise ValueError(f"invalid beta model spec {spec!r}; expected <signal>[@<spacing>[@<tp>[@<size>]]]")
+    if len(parts) == 1:
+        return parts[0], default_spacing, default_tp, default_size
+    if len(parts) == 2:
+        return parts[0], parts[1], "net_dyn", default_size
+    if len(parts) == 3:
+        return parts[0], parts[1], parts[2], default_size
+    return parts[0], parts[1], parts[2], parts[3]
+
+
 def parse_beta_model_spec(
     spec: str,
     *,
     default_spacing: str = "fixed_0.20",
     default_tp: str = "legacy_ppc",
 ) -> tuple[str, str, str]:
-    """Split a Beta candidate spec `<signal>[@<spacing>[@<tp>]]` into `(signal_spec, spacing_spec, tp_spec)`.
-
-    - Plain `<signal>` (e.g. `ha_1m`) preserves 1:1 legacy defaults (`fixed_0.20`, `legacy_ppc`).
-    - Compound `<signal>@<spacing>` automatically enables cost+funding-protected `net_dyn` TP unless
-      an explicit third `@<tp>` segment is supplied.
-    """
-    raw = spec.strip()
-    if not raw:
-        raise ValueError("model spec must be non-empty")
-    parts = [p.strip() for p in raw.split("@")]
-    if any(not p for p in parts) or len(parts) > 3:
-        raise ValueError(f"invalid beta model spec {spec!r}; expected <signal>[@<spacing>[@<tp>]]")
-    if len(parts) == 1:
-        return parts[0], default_spacing, default_tp
-    if len(parts) == 2:
-        return parts[0], parts[1], "net_dyn"
-    return parts[0], parts[1], parts[2]
+    """Split a Beta candidate spec `<signal>[@<spacing>[@<tp>[@<size>]]]` into `(signal_spec, spacing_spec, tp_spec)`."""
+    sig_s, sp_s, tp_s, _sz_s = parse_beta_model_spec_full(
+        spec, default_spacing=default_spacing, default_tp=default_tp
+    )
+    return sig_s, sp_s, tp_s
 
 
 def create_signal_provider(spec: str) -> SignalProvider:
-    """Factory creating built-in SignalProviders from compact CLI names (supports `<signal>@<spacing>`).
+    """Factory creating built-in SignalProviders from compact CLI names (supports `<signal>@<spacing>[@<tp>[@<size>]]`).
 
     Supported specs:
+    - `pure_grid` / `always_on` (Simultaneous two-sided Pure Grid without indicator gating)
     - `ha_1m` (Baseline LGB154 V3 Heikin-Ashi)
     - `ema_cross` or `ema_9_21` / `ema_<fast>_<slow>`
     - `rsi_reversion` or `rsi_reversion_<period>_<buy>_<sell>`
     - `rsi_trend` or `rsi_trend_<period>_<low>_<high>`
     - `supertrend` or `supertrend_<atr>_<mult>`
     """
-    sig_only, spacing_part, tp_part = parse_beta_model_spec(spec)
+    sig_only, spacing_part, tp_part, size_part = parse_beta_model_spec_full(spec)
     if "@" in spec:
-        # Validate companion spacing/TP specs eagerly so invalid queue entries fail fast
+        # Validate companion spacing/TP/size specs eagerly so invalid queue entries fail fast
         create_spacing_provider(spacing_part)
         create_tp_policy(tp_part)
+        create_size_provider(size_part)
     key = sig_only.strip().lower()
+    if key in {"pure_grid", "always_on", "grid_only"}:
+        return PureGridSignal(name="pure_grid")
     if key in {"ha", "ha_1m", "baseline"}:
         return HeikinAshiSignal(name="ha_1m")
     if key == "ema_cross":
@@ -1288,3 +1322,403 @@ def create_tp_policy(spec: str) -> DynamicTpPolicy:
             inv_relief_factor=0.0,
         )
     raise ValueError(f"unknown TP policy spec {spec!r}; try legacy_ppc, net_dyn, or net_fixed_0.25")
+
+
+# =============================================================================
+# Pluggable Closed-Bar SizeProvider (Fixed & Dynamic Order Sizing under <=2 ETH)
+# =============================================================================
+
+
+class SizeProvider(Protocol):
+    """Strictly causal closed-bar / level-aware order sizing controller (ETH per grid entry)."""
+
+    @property
+    def name(self) -> str: ...
+
+    @property
+    def mode(self) -> str: ...
+
+    @property
+    def is_dynamic(self) -> bool: ...
+
+    @property
+    def min_order_qty(self) -> float: ...
+
+    @property
+    def max_order_qty(self) -> float: ...
+
+    def reset(self) -> None: ...
+
+    def on_closed_bar(self, bar: Bar) -> None: ...
+
+    def compute_order_qty(
+        self,
+        *,
+        level_price: float,
+        zone_high: float,
+        zone_low: float,
+        inventory_ratio: float = 0.0,
+        current_equity_usd: float = 10000.0,
+    ) -> float: ...
+
+
+class FixedOrderSize:
+    """Mode 1 (`fixed_qty`): Static ETH quantity per grid level (e.g. `0.01` or `0.03` ETH)."""
+
+    def __init__(self, qty: float = 0.01, *, name: str | None = None) -> None:
+        if not math.isfinite(qty) or not (0.001 <= qty <= 2.0):
+            raise ValueError(f"FixedOrderSize qty must be in [0.001, 2.0], got {qty!r}")
+        self._qty = float(qty)
+        self._name = name or f"size_fixed_{self._qty:g}"
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "fixed_qty"
+
+    @property
+    def is_dynamic(self) -> bool:
+        return False
+
+    @property
+    def min_order_qty(self) -> float:
+        return self._qty
+
+    @property
+    def max_order_qty(self) -> float:
+        return self._qty
+
+    def reset(self) -> None:
+        return None
+
+    def on_closed_bar(self, bar: Bar) -> None:
+        return None
+
+    def compute_order_qty(
+        self,
+        *,
+        level_price: float,
+        zone_high: float,
+        zone_low: float,
+        inventory_ratio: float = 0.0,
+        current_equity_usd: float = 10000.0,
+    ) -> float:
+        return self._qty
+
+
+class ConstantUsdSize:
+    """Mode 2 (`constant_usd`): Value-averaging sizing (`target_usd / level_price`), buying more ETH at lower prices."""
+
+    def __init__(
+        self,
+        target_usd: float = 85.0,
+        *,
+        min_qty: float = 0.005,
+        max_qty: float = 0.25,
+        name: str | None = None,
+    ) -> None:
+        if not math.isfinite(target_usd) or not (5.0 <= target_usd <= 5000.0):
+            raise ValueError(f"ConstantUsdSize target_usd must be in [5, 5000], got {target_usd!r}")
+        if not (0.001 <= min_qty <= max_qty <= 2.0):
+            raise ValueError(f"invalid ConstantUsdSize bounds [{min_qty}, {max_qty}]")
+        self.target_usd = float(target_usd)
+        self._min_qty = float(min_qty)
+        self._max_qty = float(max_qty)
+        self._name = name or f"size_usd_{self.target_usd:g}"
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "constant_usd"
+
+    @property
+    def is_dynamic(self) -> bool:
+        return True
+
+    @property
+    def min_order_qty(self) -> float:
+        return self._min_qty
+
+    @property
+    def max_order_qty(self) -> float:
+        return self._max_qty
+
+    def reset(self) -> None:
+        return None
+
+    def on_closed_bar(self, bar: Bar) -> None:
+        return None
+
+    def compute_order_qty(
+        self,
+        *,
+        level_price: float,
+        zone_high: float,
+        zone_low: float,
+        inventory_ratio: float = 0.0,
+        current_equity_usd: float = 10000.0,
+    ) -> float:
+        raw = self.target_usd / max(float(level_price), 1e-6)
+        return _clamp_float(raw, self._min_qty, self._max_qty)
+
+
+class DepthProgressiveSize:
+    """Mode 3 (`depth_progressive`): Light initial/top size scaling up on deeper 30d drawdowns & inventory depth."""
+
+    def __init__(
+        self,
+        base_qty: float = 0.015,
+        max_qty: float = 0.055,
+        power: float = 1.15,
+        *,
+        lookback_bars: int = 43_200,
+        full_dd_pct: float = 35.0,
+        name: str | None = None,
+    ) -> None:
+        if not (0.001 <= base_qty <= max_qty <= 2.0) or power <= 0.0 or lookback_bars < 10 or full_dd_pct <= 1.0:
+            raise ValueError("invalid DepthProgressiveSize parameters")
+        self.base_qty = float(base_qty)
+        self._max_qty = float(max_qty)
+        self.power = float(power)
+        self.lookback_bars = int(lookback_bars)
+        self.full_dd_pct = float(full_dd_pct)
+        self._name = name or f"size_prog_{self.base_qty:g}_{self._max_qty:g}"
+        self._idx = 0
+        self._max_deque: deque[tuple[int, float]] = deque()
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "depth_progressive"
+
+    @property
+    def is_dynamic(self) -> bool:
+        return True
+
+    @property
+    def min_order_qty(self) -> float:
+        return self.base_qty
+
+    @property
+    def max_order_qty(self) -> float:
+        return self._max_qty
+
+    def reset(self) -> None:
+        self._idx = 0
+        self._max_deque.clear()
+
+    def on_closed_bar(self, bar: Bar) -> None:
+        self._idx += 1
+        h = max(bar.high, bar.close, 1e-9)
+        cutoff = self._idx - self.lookback_bars
+        while self._max_deque and self._max_deque[0][0] <= cutoff:
+            self._max_deque.popleft()
+        while self._max_deque and self._max_deque[-1][1] <= h:
+            self._max_deque.pop()
+        self._max_deque.append((self._idx, h))
+
+    def compute_order_qty(
+        self,
+        *,
+        level_price: float,
+        zone_high: float,
+        zone_low: float,
+        inventory_ratio: float = 0.0,
+        current_equity_usd: float = 10000.0,
+    ) -> float:
+        ref_high = self._max_deque[0][1] if self._max_deque else max(float(level_price), 1e-6)
+        dd_pct = max(0.0, (ref_high - float(level_price)) / max(ref_high, 1e-6) * 100.0)
+        dd_prog = _clamp_float(dd_pct / self.full_dd_pct, 0.0, 1.0)
+        inv_prog = _clamp_float(float(inventory_ratio), 0.0, 1.0)
+        prog = max(dd_prog, inv_prog)
+        raw = self.base_qty + (self._max_qty - self.base_qty) * (prog ** self.power)
+        return _clamp_float(raw, self.base_qty, self._max_qty)
+
+
+class InverseVolSize:
+    """Mode 4 (`inverse_vol`): Causal closed-bar Wilder ATR% volatility-targeted sizing (smaller in crashes, larger in calm chop)."""
+
+    def __init__(
+        self,
+        base_qty: float = 0.03,
+        period: int = 60,
+        ref_atr_pct: float = 0.10,
+        *,
+        min_mult: float = 0.40,
+        max_mult: float = 1.80,
+        name: str | None = None,
+    ) -> None:
+        if not (0.001 <= base_qty <= 1.0) or period < 2 or ref_atr_pct <= 0.0 or not (0.1 <= min_mult <= max_mult <= 4.0):
+            raise ValueError("invalid InverseVolSize parameters")
+        self.base_qty = float(base_qty)
+        self.period = int(period)
+        self.ref_atr_pct = float(ref_atr_pct)
+        self.min_mult = float(min_mult)
+        self.max_mult = float(max_mult)
+        self._min_qty = max(0.001, self.base_qty * self.min_mult)
+        self._max_qty = min(2.0, self.base_qty * self.max_mult)
+        self._name = name or f"size_invvol_{self.base_qty:g}_{self.period}_{self.ref_atr_pct:g}"
+        self._prev_close: float | None = None
+        self._atr: float | None = None
+        self._tr_sum = 0.0
+        self._count = 0
+        self._atr_pct: float | None = None
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "inverse_vol"
+
+    @property
+    def is_dynamic(self) -> bool:
+        return True
+
+    @property
+    def min_order_qty(self) -> float:
+        return self._min_qty
+
+    @property
+    def max_order_qty(self) -> float:
+        return self._max_qty
+
+    def reset(self) -> None:
+        self._prev_close = None
+        self._atr = None
+        self._tr_sum = 0.0
+        self._count = 0
+        self._atr_pct = None
+
+    def on_closed_bar(self, bar: Bar) -> None:
+        c = max(bar.close, 1e-9)
+        h = max(bar.high, c)
+        l = max(min(bar.low, c), 1e-9)
+        self._count += 1
+        tr = (h - l) if self._prev_close is None else max(h - l, abs(h - self._prev_close), abs(l - self._prev_close))
+        self._prev_close = c
+        if self._count < self.period:
+            self._tr_sum += tr
+            return
+        if self._count == self.period:
+            self._tr_sum += tr
+            self._atr = self._tr_sum / self.period
+        else:
+            assert self._atr is not None
+            self._atr = (self._atr * (self.period - 1) + tr) / self.period
+        self._atr_pct = (self._atr / c) * 100.0
+
+    def compute_order_qty(
+        self,
+        *,
+        level_price: float,
+        zone_high: float,
+        zone_low: float,
+        inventory_ratio: float = 0.0,
+        current_equity_usd: float = 10000.0,
+    ) -> float:
+        if self._atr_pct is None:
+            return self.base_qty
+        mult = _clamp_float(self.ref_atr_pct / max(self._atr_pct, 0.015), self.min_mult, self.max_mult)
+        return _clamp_float(self.base_qty * mult, self._min_qty, self._max_qty)
+
+
+class EquityPctSize:
+    """Mode 5 (`equity_pct`): Allocates `pct%` of current realized equity (`usd / level_price`) per bullet."""
+
+    def __init__(
+        self,
+        equity_pct: float = 0.85,
+        *,
+        min_qty: float = 0.005,
+        max_qty: float = 0.25,
+        name: str | None = None,
+    ) -> None:
+        if not math.isfinite(equity_pct) or not (0.05 <= equity_pct <= 20.0):
+            raise ValueError(f"EquityPctSize equity_pct must be in [0.05, 20.0], got {equity_pct!r}")
+        if not (0.001 <= min_qty <= max_qty <= 2.0):
+            raise ValueError(f"invalid EquityPctSize bounds [{min_qty}, {max_qty}]")
+        self.equity_pct = float(equity_pct)
+        self._min_qty = float(min_qty)
+        self._max_qty = float(max_qty)
+        self._name = name or f"size_eqpct_{self.equity_pct:g}"
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "equity_pct"
+
+    @property
+    def is_dynamic(self) -> bool:
+        return True
+
+    @property
+    def min_order_qty(self) -> float:
+        return self._min_qty
+
+    @property
+    def max_order_qty(self) -> float:
+        return self._max_qty
+
+    def reset(self) -> None:
+        return None
+
+    def on_closed_bar(self, bar: Bar) -> None:
+        return None
+
+    def compute_order_qty(
+        self,
+        *,
+        level_price: float,
+        zone_high: float,
+        zone_low: float,
+        inventory_ratio: float = 0.0,
+        current_equity_usd: float = 10000.0,
+    ) -> float:
+        usd_alloc = max(1000.0, float(current_equity_usd)) * (self.equity_pct / 100.0)
+        return _clamp_float(usd_alloc / max(float(level_price), 1e-6), self._min_qty, self._max_qty)
+
+
+def create_size_provider(spec: str) -> SizeProvider:
+    """Factory creating built-in SizeProviders from compact spec strings.
+
+    Supported formats:
+    1. `size_fixed_<qty>` (e.g. `size_fixed_0.01`, `size_fixed_0.03`)
+    2. `size_usd_<usd>[_<min_q>_<max_q>]` (e.g. `size_usd_85`)
+    3. `size_prog_<base_q>_<max_q>[_<power>]` (e.g. `size_prog_0.015_0.055`)
+    4. `size_invvol_<base_q>_<period>[_<ref_atr_pct>]` (e.g. `size_invvol_0.03_60_0.10`)
+    5. `size_eqpct_<pct>[_<min_q>_<max_q>]` (e.g. `size_eqpct_0.85`)
+    """
+    key = spec.strip().lower()
+    parts = key.split("_")
+    if len(parts) == 3 and parts[0] == "size" and parts[1] == "fixed":
+        return FixedOrderSize(float(parts[2]), name=key)
+    if len(parts) in {3, 5} and parts[0] == "size" and parts[1] == "usd":
+        kw = {"min_qty": float(parts[3]), "max_qty": float(parts[4])} if len(parts) == 5 else {}
+        return ConstantUsdSize(float(parts[2]), name=key, **kw)
+    if len(parts) in {4, 5} and parts[0] == "size" and parts[1] == "prog":
+        pwr = float(parts[4]) if len(parts) == 5 else 1.15
+        return DepthProgressiveSize(float(parts[2]), float(parts[3]), pwr, name=key)
+    if len(parts) in {4, 5} and parts[0] == "size" and parts[1] == "invvol":
+        ref_atr = float(parts[4]) if len(parts) == 5 else 0.10
+        return InverseVolSize(float(parts[2]), int(parts[3]), ref_atr, name=key)
+    if len(parts) in {3, 5} and parts[0] == "size" and parts[1] == "eqpct":
+        kw = {"min_qty": float(parts[3]), "max_qty": float(parts[4])} if len(parts) == 5 else {}
+        return EquityPctSize(float(parts[2]), name=key, **kw)
+    raise ValueError(
+        f"unknown size spec {spec!r}; try size_fixed_0.03, size_usd_85, "
+        "size_prog_0.015_0.055, size_invvol_0.03_60_0.10, or size_eqpct_0.85"
+    )
