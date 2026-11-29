@@ -19,6 +19,6 @@
   "hypothesis": "1-month D1 time-series momentum (Moskowitz-Ooi-Pedersen) applied to gold.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-11-29T09:00:21Z",
-  "spec_sha256": "sha256:e0886cb5a0daf1d85a8c8f92c391eed7c4a04e39704ca73d2a48309928d239ca"
+  "updated_at_utc": "2026-11-29T09:15:25Z",
+  "spec_sha256": "sha256:7c20152747209229f47dc406ebe6c00a48aaede1537fbe68b7bbc4209ce9851d"
 }
