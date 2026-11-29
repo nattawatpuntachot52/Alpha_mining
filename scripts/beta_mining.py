@@ -46,9 +46,10 @@ from alpha_mining.strategy.lgb154 import (  # noqa: E402
     RpRange,
     build_grid_levels,
     create_signal_provider,
+    create_size_provider,
     create_spacing_provider,
     create_tp_policy,
-    parse_beta_model_spec,
+    parse_beta_model_spec_full,
 )
 
 DEFAULT_STORE_DIR = REPO_ROOT / "beta_mining"
@@ -138,7 +139,7 @@ def select_next_queue_batch(
             sig = str(entry["signal_spec"]).strip()
             slug = _slugify_signal(sig)
             next_idx += 1
-            mid = f"beta_{next_idx:03d}_{slug}"[:64]
+            mid = f"beta_{next_idx:03d}_{slug}"[:64].rstrip("_")
             tags = ["beta_mining"]
             if entry.get("theme"):
                 tags.append(str(entry["theme"]))
@@ -204,7 +205,7 @@ def _load_batch_specs(args: argparse.Namespace, store: BetaModelStore) -> list[d
             mid = matched
         else:
             next_idx += 1
-            mid = f"beta_{next_idx:03d}_{slug}"[:64]
+            mid = f"beta_{next_idx:03d}_{slug}"[:64].rstrip("_")
         out.append({"model_id": mid, "signal_spec": sig})
     return out
 
@@ -318,22 +319,26 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
     for item in batch_specs:
         mid = str(item["model_id"])
         sig_spec = str(item["signal_spec"])
-        sig_only, sp_part, tp_part = parse_beta_model_spec(
+        sig_only, sp_part, tp_part, sz_part = parse_beta_model_spec_full(
             sig_spec,
             default_spacing=str(item.get("spacing_spec") or args.spacing_spec or f"fixed_{args.spacing_pct:g}"),
             default_tp=str(item.get("tp_spec") or args.tp_spec or "legacy_ppc"),
+            default_size=str(item.get("size_spec") or args.size_spec or f"size_fixed_{float(cfg.order_quantity):g}"),
         )
         use_custom_spacing = ("@" in sig_spec) or bool(item.get("spacing_spec")) or bool(args.spacing_spec)
         use_custom_tp = ("@" in sig_spec) or bool(item.get("tp_spec")) or bool(args.tp_spec)
+        use_custom_size = (sig_spec.count("@") >= 3) or bool(item.get("size_spec")) or bool(args.size_spec)
         sp = create_signal_provider(sig_only)
         spacing_prov = create_spacing_provider(sp_part) if use_custom_spacing else None
         tp_pol = create_tp_policy(tp_part) if use_custom_tp else None
+        size_prov = create_size_provider(sz_part) if use_custom_size else None
         res = run_lgb154_backtest(
             bars,
             cfg,
             signal_provider=sp,
             spacing_provider=spacing_prov,
             tp_policy=tp_pol,
+            size_provider=size_prov,
             options=opt,
             funding_rates_8h=funding_rates,
         )
@@ -342,12 +347,14 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
         if crash_bars is not None and stress_cfg is not None:
             sp_crash = create_signal_provider(sig_only)
             spacing_crash = create_spacing_provider(sp_part) if use_custom_spacing else None
+            size_crash = create_size_provider(sz_part) if use_custom_size else None
             crash_res = run_lgb154_backtest(
                 crash_bars,
                 stress_cfg,
                 signal_provider=sp_crash,
                 spacing_provider=spacing_crash,
                 tp_policy=tp_pol,
+                size_provider=size_crash,
                 options=opt,
                 funding_rates_8h=funding_rates,
             )
@@ -683,7 +690,8 @@ def _build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--low", type=float, default=500.0)
     rd.add_argument("--spacing-pct", type=float, default=0.20)
     rd.add_argument("--spacing-spec", default=None, help="Optional SpacingProvider spec (e.g. fixed_0.45, parkinson_60_4.0, logret_90_4.2).")
-    rd.add_argument("--tp-spec", default=None, help="Optional DynamicTpPolicy spec (e.g. net_dyn, net_fixed_0.25, legacy_ppc).")
+    rd.add_argument("--tp-spec", default=None, help="Optional DynamicTpPolicy spec (e.g. net_dyn, net_fixed_2.0, legacy_ppc).")
+    rd.add_argument("--size-spec", default=None, help="Optional SizeProvider spec (e.g. size_fixed_0.03, size_usd_85, size_prog_0.015_0.055).")
     rd.add_argument("--order-qty", type=float, default=None)
     rd.add_argument("--max-position-qty", type=float, default=2.0)
     rd.add_argument("--max-notional", type=float, default=10000.0)
