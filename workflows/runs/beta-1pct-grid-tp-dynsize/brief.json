@@ -1,0 +1,90 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-beta-1pct-grid-tp-dynsize-20261129",
+  "title": "Beta Mining 1% Fixed Grid x NET TP (2%, 3%, 4%, 5%) x Pluggable Dynamic Order Sizing",
+  "public_summary": "Evaluate 1.0% fixed grid spacing across funding-protected NET TP targets (2%, 3%, 4%, 5%) and pluggable causal SizeProvider modes (Fixed Qty, Constant-USD Value Averaging, Depth-Progressive, Inverse-ATR, Equity-%) on both simultaneous Pure Grid and trend-filtered signals under the strict 2.0 ETH max inventory cap.",
+  "domain": "quant_research",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "1000-day Binance Vision ETHUSDT USD-M 1m klines and historical 8h funding rates",
+    "Beta Mining catalog on main (110 prior trials)"
+  ],
+  "outputs": [
+    "PureGridSignal and pluggable SizeProvider framework in python/alpha_mining/strategy/lgb154.py",
+    "Simultaneous two-sided Pure Grid execution and causal dynamic order sizing in python/alpha_mining/research/backtest_lgb154.py",
+    "22 isolated 1,000-day Beta models comparing 1.0% grid spacing x TP (2%, 3%, 4%, 5%) x Fixed vs Dynamic Size across pure_grid, ha_1m, and rsi_trend_28_50_50"
+  ],
+  "variables": [
+    "tp_spec (net_fixed_2.0, net_fixed_3.0, net_fixed_4.0, net_fixed_5.0)",
+    "size_spec (size_fixed_0.01, size_fixed_0.03, size_usd_85, size_prog_0.015_0.055, size_invvol_0.03_60_0.10)",
+    "signal_spec (pure_grid, ha_1m, rsi_trend_28_50_50)"
+  ],
+  "constraints": [
+    "max_position_quantity strictly locked at <= 2.0 ETH and initial_capital at 10000 USDT",
+    "strictly causal closed-bar evaluation (t_signal = t - 1 < t_execution) with zero same-bar buy+sell roundtrip",
+    "strict isolation from live production bot.py",
+    "preserve all 110 existing Beta models and trial counters monotonically"
+  ],
+  "assumptions": [
+    "strict_cross limit fills with 1-tick half-spread and 2 bps maker fee + historical 8h funding settlement"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "PureGridSignal and all SizeProvider implementations pass zero-lookahead prefix, <= 2.0 ETH cap, and 100% net-positive TP cycle unit tests",
+    "All 22 pre-specified 1% grid x TP 2%-5% x SizeProvider models complete 1,000-day ETHUSDT 1m + 30-day crash stress evaluation",
+    "cargo fmt/check/test/clippy --locked and python unit tests exit 0 with 0 gitleaks findings"
+  ],
+  "hypothesis": {
+    "statement": "On a wider 1.0% grid under a 2.0 ETH cap, legacy 0.01 ETH order size severely under-utilizes capital, whereas spacing-calibrated dynamic sizing (Constant-USD Value Averaging and Depth-Progressive sizing) lowers average cost basis on dips and improves net MTM return and cashflow across 2%–5% funding-protected NET TP targets.",
+    "economic_rationale": "A 1.0% geometric grid has ~5x fewer levels per drawdown than a 0.20% grid; buying more ETH units per dollar at lower prices (Constant-USD / Depth-Progressive) accelerates breakeven recovery on 2%–5% swing rebounds without exceeding the 2.0 ETH exposure cap.",
+    "alternative_explanations": [
+      "Higher TP targets (4%–5%) increase average holding time and cumulative 8h funding drag relative to 2%–3% TP",
+      "Simultaneous Pure Grid captures intra-range swings missed by lagging trend indicators"
+    ],
+    "falsification_criteria": [
+      "Dynamic sizing produces worse 1,000-day MTM return and worse CF/DD efficiency than fixed sizing across all TP targets, or breaches the 2.0 ETH cap"
+    ]
+  },
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "2 bps maker fee per leg, 1-tick half-spread, strict_cross fills, and real 8h historical Binance UM funding rates"
+    ],
+    "leakage_controls": [
+      "SizeProvider.on_closed_bar(B_{t-1}) executes strictly prior to B_t order placement; PureGrid arms resting TP only for prior-bar open groups"
+    ],
+    "multiple_testing_plan": "Pre-specify the structured 22-model factorial matrix (TP 2/3/4/5% x Sizing x Signal) prior to running and increment catalog total_trials monotonically",
+    "oos_validation_plan": "Evaluate across full 1,000-day rolling window, 30-day worst crash stress window, and consecutive ISO-week positive cashflow hit-rate",
+    "target_proof_level": "correctness"
+  },
+  "governance": {
+    "solver_actor": "engineer-beta-dynsize",
+    "verifier_actor": "verifier-ci-suite",
+    "reviewer_actor": "ovca-reviewer-bot",
+    "auditor_actor": "katherine-conditioner-audit"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-beta-1pct-tp-dynsize-001",
+    "granted_by": "owner",
+    "objective": "Implement SizeProvider & PureGrid and evaluate 1% grid x TP 2%-5% x Dynamic Size over 1,000 days",
+    "scope": [
+      "python/alpha_mining",
+      "python/tests",
+      "scripts",
+      "config/beta_mining",
+      "beta_mining",
+      "workflows/runs"
+    ],
+    "constraints": [
+      "keep max_position_quantity <= 2.0 ETH",
+      "do not modify live bot.py or governance charters"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-11-29T00:46:00Z"
+}

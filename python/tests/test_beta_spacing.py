@@ -26,9 +26,11 @@ from alpha_mining.strategy.lgb154 import (  # noqa: E402
     RpRange,
     build_grid_levels,
     create_signal_provider,
+    create_size_provider,
     create_spacing_provider,
     create_tp_policy,
     parse_beta_model_spec,
+    parse_beta_model_spec_full,
 )
 
 
@@ -202,6 +204,93 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
                 board = store.compute_ranking(rank_by="consistent_profit", write_file=False)
                 self.assertEqual([x["model_id"] for x in board["top_ranked"]], ["beta_002_pos_mtm"])
                 self.assertIn("NEGATIVE_OR_ZERO_MTM_PNL", board["disqualified"][0]["disqualify_reasons"])
+
+    def test_pure_grid_1pct_tp_2_to_5pct_and_all_size_providers_causal_and_capped(self) -> None:
+        bars = _synth_crash_rebound_bars(900)
+        cfg = _cfg_2eth()
+        opt = BacktestOptions(
+            initial_capital=Decimal("10000"),
+            fill_mode="strict_cross",
+            default_funding_rate_8h=0.0004,
+            use_funding=True,
+            record_trades=True,
+        )
+
+        size_specs = [
+            ("size_fixed_0.03", "fixed_qty", False),
+            ("size_usd_85", "constant_usd", True),
+            ("size_prog_0.015_0.055", "depth_progressive", True),
+            ("size_invvol_0.03_60_0.10", "inverse_vol", True),
+            ("size_eqpct_0.85", "equity_pct", True),
+        ]
+        for sz_raw, expected_mode, expected_dyn in size_specs:
+            sz = create_size_provider(sz_raw)
+            self.assertEqual(sz.mode, expected_mode)
+            self.assertEqual(sz.is_dynamic, expected_dyn)
+            for b in bars[:120]:
+                sz.on_closed_bar(b)
+            q_hi = sz.compute_order_qty(level_price=3500.0, zone_high=5000.0, zone_low=500.0, inventory_ratio=0.0)
+            q_lo = sz.compute_order_qty(level_price=2000.0, zone_high=5000.0, zone_low=500.0, inventory_ratio=0.8)
+            self.assertGreaterEqual(q_hi, sz.min_order_qty - 1e-9)
+            self.assertLessEqual(q_hi, sz.max_order_qty + 1e-9)
+            self.assertGreaterEqual(q_lo, sz.min_order_qty - 1e-9)
+            self.assertLessEqual(q_lo, sz.max_order_qty + 1e-9)
+            if expected_mode in {"constant_usd", "depth_progressive"}:
+                self.assertGreater(q_lo, q_hi)
+
+        matrix_specs = [
+            "pure_grid@fixed_1.0@net_fixed_2.0@size_fixed_0.03",
+            "pure_grid@fixed_1.0@net_fixed_3.0@size_usd_85",
+            "pure_grid@fixed_1.0@net_fixed_4.0@size_prog_0.015_0.055",
+            "pure_grid@fixed_1.0@net_fixed_5.0@size_invvol_0.03_60_0.10",
+            "rsi_trend_28_50_50@fixed_1.0@net_fixed_2.0@size_eqpct_0.85",
+        ]
+        for raw in matrix_specs:
+            sig_s, sp_s, tp_s, sz_s = parse_beta_model_spec_full(raw)
+            res = run_lgb154_backtest(
+                bars,
+                cfg,
+                signal_provider=create_signal_provider(sig_s),
+                spacing_provider=create_spacing_provider(sp_s),
+                tp_policy=create_tp_policy(tp_s),
+                size_provider=create_size_provider(sz_s),
+                options=opt,
+            )
+            self.assertLessEqual(res.max_open_qty, 2.0 + 1e-9, f"{raw} breached 2.0 ETH cap")
+            for tr in res.trades:
+                self.assertGreater(tr.net_pnl, 0.0, f"{raw} closed non-positive cycle: {tr}")
+                # No same-bar buy+sell roundtrip allowed
+                self.assertGreater(tr.exit_time_ms, tr.entry_time_ms)
+            if res.closed_trades_count > 0:
+                self.assertEqual(res.win_rate_pct, 100.0)
+
+        # Prefix causality proof for PureGrid + DepthProgressiveSize & InverseVolSize
+        mutated = list(bars)
+        for j in range(450, len(mutated)):
+            b = mutated[j]
+            mutated[j] = Bar(b.open_time_ms, b.open * 0.4, b.high * 0.4, b.low * 0.4, b.close * 0.4, b.volume)
+        for dyn_sz in ("size_prog_0.015_0.055", "size_invvol_0.03_60_0.10"):
+            r1 = run_lgb154_backtest(
+                bars[:450],
+                cfg,
+                signal_provider=create_signal_provider("pure_grid"),
+                spacing_provider=create_spacing_provider("fixed_1.0"),
+                tp_policy=create_tp_policy("net_fixed_2.0"),
+                size_provider=create_size_provider(dyn_sz),
+                options=opt,
+            )
+            r2 = run_lgb154_backtest(
+                mutated[:450],
+                cfg,
+                signal_provider=create_signal_provider("pure_grid"),
+                spacing_provider=create_spacing_provider("fixed_1.0"),
+                tp_policy=create_tp_policy("net_fixed_2.0"),
+                size_provider=create_size_provider(dyn_sz),
+                options=opt,
+            )
+            self.assertEqual(r1.realized_net_pnl, r2.realized_net_pnl)
+            self.assertEqual(r1.buy_fills, r2.buy_fills)
+            self.assertEqual(r1.buy_volume_eth, r2.buy_volume_eth)
 
 
 if __name__ == "__main__":

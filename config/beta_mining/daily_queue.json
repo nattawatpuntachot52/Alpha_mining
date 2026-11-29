@@ -151,6 +151,33 @@
     {"signal_spec": "rsi_reversion_14_40_60@parkinson_60_4.0", "theme": "spacing_5types_rsi_rev", "hypothesis": "Family 2 (Parkinson 60m 4.0x) paired with rsi_reversion_14_40_60 + NET Dynamic TP under 2.0 ETH cap."},
     {"signal_spec": "rsi_reversion_14_40_60@logret_90_4.2", "theme": "spacing_5types_rsi_rev", "hypothesis": "Family 3 (90m Log-Return 4.2x sigma) paired with rsi_reversion_14_40_60 + NET Dynamic TP under 2.0 ETH cap."},
     {"signal_spec": "rsi_reversion_14_40_60@ewma_logret_45_4.0_1.6", "theme": "spacing_5types_rsi_rev", "hypothesis": "Family 4 (EWMA Asymmetric Log-Return) paired with rsi_reversion_14_40_60 + NET Dynamic TP under 2.0 ETH cap."},
-    {"signal_spec": "rsi_reversion_14_40_60@inv_step_0.20_3.0_2.2", "theme": "spacing_5types_rsi_rev", "hypothesis": "Family 5 (Inventory-Progressive Hybrid) paired with rsi_reversion_14_40_60 + NET Dynamic TP under 2.0 ETH cap."}
+    {"signal_spec": "rsi_reversion_14_40_60@inv_step_0.20_3.0_2.2", "theme": "spacing_5types_rsi_rev", "hypothesis": "Family 5 (Inventory-Progressive Hybrid) paired with rsi_reversion_14_40_60 + NET Dynamic TP under 2.0 ETH cap."},
+
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_2.0@size_fixed_0.01", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 2.0% + legacy 0.01 ETH micro-size baseline to quantify capital under-utilization on wide grids."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_2.0@size_fixed_0.03", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 2.0% + spacing-scaled fixed 0.03 ETH size under 2.0 ETH cap."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_3.0@size_fixed_0.03", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 3.0% + spacing-scaled fixed 0.03 ETH size under 2.0 ETH cap."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_4.0@size_fixed_0.03", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 4.0% + spacing-scaled fixed 0.03 ETH size under 2.0 ETH cap."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_5.0@size_fixed_0.03", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 5.0% + spacing-scaled fixed 0.03 ETH size under 2.0 ETH cap."},
+
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_2.0@size_usd_85", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 2.0% + Constant-USD ($85/level) Value-Averaging dynamic size buying more ETH at lower prices."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_3.0@size_usd_85", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 3.0% + Constant-USD ($85/level) Value-Averaging dynamic size under 2.0 ETH cap."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_4.0@size_usd_85", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 4.0% + Constant-USD ($85/level) Value-Averaging dynamic size under 2.0 ETH cap."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_5.0@size_usd_85", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 5.0% + Constant-USD ($85/level) Value-Averaging dynamic size under 2.0 ETH cap."},
+
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_2.0@size_prog_0.015_0.055", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 2.0% + Depth-Progressive dynamic size (0.015 ETH near tops -> 0.055 ETH on deep drawdowns)."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_3.0@size_prog_0.015_0.055", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 3.0% + Depth-Progressive dynamic size (0.015 -> 0.055 ETH) under 2.0 ETH cap."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_4.0@size_prog_0.015_0.055", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 4.0% + Depth-Progressive dynamic size (0.015 -> 0.055 ETH) under 2.0 ETH cap."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_5.0@size_prog_0.015_0.055", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 5.0% + Depth-Progressive dynamic size (0.015 -> 0.055 ETH) under 2.0 ETH cap."},
+
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_2.0@size_invvol_0.03_60_0.10", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 2.0% + Inverse-ATR dynamic size cutting size in crash spikes and expanding in calm chop."},
+    {"signal_spec": "pure_grid@fixed_1.0@net_fixed_3.0@size_invvol_0.03_60_0.10", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "1.0% Pure Grid + NET TP 3.0% + Inverse-ATR dynamic size under 2.0 ETH cap."},
+
+    {"signal_spec": "rsi_trend_28_50_50@fixed_1.0@net_fixed_2.0@size_fixed_0.03", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "Signal-filtered rsi_trend_28_50_50 on 1.0% grid + NET TP 2.0% + Fixed 0.03 ETH size."},
+    {"signal_spec": "rsi_trend_28_50_50@fixed_1.0@net_fixed_2.0@size_usd_85", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "Signal-filtered rsi_trend_28_50_50 on 1.0% grid + NET TP 2.0% + Constant-USD ($85) dynamic size."},
+    {"signal_spec": "rsi_trend_28_50_50@fixed_1.0@net_fixed_3.0@size_usd_85", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "Signal-filtered rsi_trend_28_50_50 on 1.0% grid + NET TP 3.0% + Constant-USD ($85) dynamic size."},
+    {"signal_spec": "rsi_trend_28_50_50@fixed_1.0@net_fixed_4.0@size_usd_85", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "Signal-filtered rsi_trend_28_50_50 on 1.0% grid + NET TP 4.0% + Constant-USD ($85) dynamic size."},
+    {"signal_spec": "rsi_trend_28_50_50@fixed_1.0@net_fixed_5.0@size_usd_85", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "Signal-filtered rsi_trend_28_50_50 on 1.0% grid + NET TP 5.0% + Constant-USD ($85) dynamic size."},
+    {"signal_spec": "rsi_trend_28_50_50@fixed_1.0@net_fixed_2.0@size_prog_0.015_0.055", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "Signal-filtered rsi_trend_28_50_50 on 1.0% grid + NET TP 2.0% + Depth-Progressive (0.015->0.055 ETH) dynamic size."},
+    {"signal_spec": "ha_1m@fixed_1.0@net_fixed_2.0@size_usd_85", "theme": "grid1pct_tp2to5_dynsize", "hypothesis": "Heikin-Ashi ha_1m on 1.0% grid + NET TP 2.0% + Constant-USD ($85) dynamic size."}
   ]
 }
