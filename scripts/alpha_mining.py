@@ -27,6 +27,7 @@ from alpha_mining.research.alpha_dashboard import (  # noqa: E402
     render_portal_index_html,
 )
 from alpha_mining.research.alpha_data import ASSETS, load_asset_series  # noqa: E402
+from alpha_mining.research.alpha_innovator import generate_novel_alpha_specs  # noqa: E402
 from alpha_mining.research.alpha_signals import build_positions  # noqa: E402
 from alpha_mining.research.alpha_spec import AlphaSpec, KNOWN_SYMBOLS, make_model_id, parse_spec  # noqa: E402
 from alpha_mining.research.alpha_store import (  # noqa: E402
@@ -85,6 +86,19 @@ def select_next_queue_batch(
             modes.add("queue_unmined")
 
         shortfall = quota - len(unmined)
+        if shortfall > 0:
+            if bool(raw.get("auto_innovate", False)):
+                novel_specs = generate_novel_alpha_specs(
+                    store,
+                    sym,
+                    shortfall,
+                    exclude_keys=mined_keys | {s["spec"].key() for s in selected},
+                )
+                for spec in novel_specs:
+                    next_idx += 1
+                    selected.append({"model_id": make_model_id(next_idx, spec), "spec": spec})
+                    modes.add("autonomous_signal_innovation")
+                shortfall = quota - len(unmined) - len(novel_specs)
         if shortfall > 0:
             board = store.compute_ranking(
                 top_n=max(shortfall, DEFAULT_TOP_N),

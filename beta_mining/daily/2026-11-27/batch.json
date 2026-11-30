@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "batch_date": "2026-11-27",
-  "generated_at_utc": "2026-11-27T08:55:42Z",
+  "generated_at_utc": "2026-11-30T02:15:51Z",
   "model_count": 20,
   "rounds": [
     1,
@@ -516,7 +516,7 @@
         "would_liquidate": false,
         "closed_trades_count": 359
       },
-      "current_top9_rank": 4
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -599,7 +599,7 @@
         "would_liquidate": false,
         "closed_trades_count": 432
       },
-      "current_top9_rank": 6
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -682,7 +682,7 @@
         "would_liquidate": false,
         "closed_trades_count": 398
       },
-      "current_top9_rank": 1
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -765,7 +765,7 @@
         "would_liquidate": false,
         "closed_trades_count": 412
       },
-      "current_top9_rank": 3
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",

@@ -1,0 +1,94 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-autonomous-alpha-beta-innovation-20261130",
+  "title": "Autonomous Innovation Generators: Signal-Only Discovery for Alpha & Multi-Axis (Signal/Spacing/TP/Size <=2 ETH) Discovery for Beta",
+  "public_summary": "Replace static queue exhaustion repetition with open-ended, deduplicated innovation generators: Alpha varies strictly the causal Signal (adding 6 structural/orderflow/compositional signal families while keeping execution/sizing untouched), and Beta varies Signal, Spacing %, TP %, and optional Dynamic Size per round strictly under the <= 2.0 ETH cap.",
+  "domain": "quant_research",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Existing Alpha catalog (140 trials) and Beta catalog (132 trials) on main",
+    "Multi-timeframe Binance Vision XAUUSD (PAXG proxy) and ETHUSDT OHLCV + 8h funding datasets"
+  ],
+  "outputs": [
+    "6 new causal Alpha signal families + volume-aware Series in python/alpha_mining/research/alpha_signals.py",
+    "Signal-only autonomous generator in python/alpha_mining/research/alpha_innovator.py",
+    "3 new causal Beta grid signals in python/alpha_mining/strategy/lgb154.py + round-adaptive <=2.0 ETH generator in python/alpha_mining/research/beta_innovator.py",
+    "Live autonomous innovation batches (Alpha 141..150 and Beta 133..137) breaking out of static queue repetition"
+  ],
+  "variables": [
+    "Alpha: signal family, signal params, timeframe, direction ONLY (sl_pct=0, tp_pct=0, time_stop_bars=0)",
+    "Beta: signal_spec, spacing_spec, tp_spec, and round-dependent size_spec under max_position_quantity <= 2.0 ETH"
+  ],
+  "constraints": [
+    "Alpha execution, sizing, and cost model remain 100% locked (vary Signal only)",
+    "Beta max_position_quantity strictly locked <= 2.0 ETH across all rounds",
+    "Zero duplicate spec_key / signal_spec generation across rounds",
+    "Strict closed-bar causality (prefix truncation invariance) across all new Alpha and Beta signals"
+  ],
+  "assumptions": [
+    "Deflated Sharpe Ratio (DSR) and total_trials increment monotonically for every new autonomous trial"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "All 19 Alpha signal families pass strict prefix-truncation causality unit tests",
+    "Autonomous Alpha generator produces strictly unmined Signal-only specs (sl_pct=0, tp_pct=0, time_stop_bars=0)",
+    "Autonomous Beta generator produces strictly unmined round-varied (Signal, Spacing %, TP %, Fixed/Dynamic Size) specs with max_position_quantity <= 2.0 ETH",
+    "cargo fmt/check/test/clippy --locked and python unit tests exit 0 with 0 gitleaks findings"
+  ],
+  "hypothesis": {
+    "statement": "Adding structural regime-switching (Variance Ratio, Kalman Efficiency, Semivariance Skew), volume/liquidity-sweep microstructure, and compositional signal combinators enables continuous generation of genuinely uncorrelated out-of-sample Alpha signals and higher-efficiency Beta grid configurations without repeating exhausted static queues.",
+    "economic_rationale": "Static indicator parameter sweeps saturate quickly, whereas conditioning directional triggers on statistical variance ratios, volume absorption, and stop-sweep rejections captures distinct market participant behaviors across trend and range regimes.",
+    "alternative_explanations": [
+      "Higher structural expressiveness increases multiple-testing variance if DSR haircuts are ignored",
+      "Volume proxy behavior differs between 24/7 crypto perpetuals and PAXG gold spot"
+    ],
+    "falsification_criteria": [
+      "Autonomous generators emit duplicate specs, violate Alpha Signal-only or Beta <=2.0 ETH constraints, or fail prefix-truncation causality tests"
+    ]
+  },
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "Alpha: 2 bps/side XAUUSD, 5 bps/side ETHUSDT, 30% OOS split, DSR haircut across cumulative N_trials",
+      "Beta: 2 bps maker fee, 1-tick half-spread, strict_cross fills, real 8h funding, max_position_quantity <= 2.0 ETH"
+    ],
+    "leakage_controls": [
+      "Prefix-truncation equality test enforced across all 19 Alpha families and all Beta signals/sizers"
+    ],
+    "multiple_testing_plan": "Every autonomously generated candidate increments total_trials monotonically and undergoes full DSR / OOS / Crash-Stress evaluation",
+    "oos_validation_plan": "30% out-of-sample chronological holdout on Alpha; 1,000-day rolling + 30-day worst-crash stress on Beta",
+    "target_proof_level": "correctness"
+  },
+  "governance": {
+    "solver_actor": "engineer-autonomous-innovation",
+    "verifier_actor": "verifier-ci-suite",
+    "reviewer_actor": "ovca-reviewer-bot",
+    "auditor_actor": "katherine-conditioner-audit"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-alpha-beta-innovator-001",
+    "granted_by": "owner",
+    "objective": "Enable continuous autonomous innovation (Alpha: Signal-only; Beta: Signal/Spacing%/TP%/DynamicSize <=2 ETH)",
+    "scope": [
+      "python/alpha_mining",
+      "python/tests",
+      "scripts",
+      "config",
+      "alpha_mining",
+      "beta_mining",
+      "workflows/runs"
+    ],
+    "constraints": [
+      "Alpha: vary Signal only",
+      "Beta: max_position_quantity <= 2.0 ETH",
+      "do not modify live bot.py or governance charters"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-11-30T02:01:00Z"
+}

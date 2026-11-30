@@ -42,7 +42,7 @@ class AlphaSpecError(ValueError):
 
 @dataclass(frozen=True)
 class Series:
-    """Struct-of-arrays OHLC series (UTC bar open times in ms)."""
+    """Struct-of-arrays OHLCV series (UTC bar open times in ms)."""
 
     t: tuple[int, ...]
     o: tuple[float, ...]
@@ -50,6 +50,7 @@ class Series:
     l: tuple[float, ...]
     c: tuple[float, ...]
     tf_ms: int
+    v: tuple[float, ...] = ()
 
     def __len__(self) -> int:
         return len(self.c)
@@ -63,10 +64,19 @@ class Series:
             l=tuple(float(b.low) for b in bars),
             c=tuple(float(b.close) for b in bars),
             tf_ms=int(tf_ms),
+            v=tuple(float(getattr(b, "volume", 0.0)) for b in bars),
         )
 
     def truncate(self, n: int) -> "Series":
-        return Series(self.t[:n], self.o[:n], self.h[:n], self.l[:n], self.c[:n], self.tf_ms)
+        return Series(
+            self.t[:n],
+            self.o[:n],
+            self.h[:n],
+            self.l[:n],
+            self.c[:n],
+            self.tf_ms,
+            self.v[:n] if self.v else (),
+        )
 
 
 # --------------------------------------------------------------------------- indicators
@@ -632,6 +642,295 @@ def sig_calendar_turn(s: Series, p: dict[str, Any], allow_long: bool, allow_shor
     return out
 
 
+def sig_hurst_variance_regime(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Statistical Lo-MacKinlay Variance Ratio regime switcher (trend when VR > 1+band, mean-revert when VR < 1-band, flat in noise)."""
+    q = max(2, _p(p, "lag_q", 4, int))
+    w = max(q * 4, _p(p, "window", 48, int))
+    band = max(0.02, _p(p, "vr_band", 0.14))
+    z_entry = max(0.5, _p(p, "z_entry", 1.6))
+    n = len(s)
+    out = [0] * n
+    if n <= w + q:
+        return out
+
+    r1 = [0.0] * n
+    rq = [0.0] * n
+    for i in range(1, n):
+        r1[i] = math.log(max(s.c[i], 1e-9) / max(s.c[i - 1], 1e-9))
+        if i >= q:
+            rq[i] = math.log(max(s.c[i], 1e-9) / max(s.c[i - q], 1e-9))
+
+    v1 = rolling_std(r1, w)
+    vq = rolling_std(rq, w)
+    mean_c = sma(s.c, q * 3)
+    sd_c = rolling_std(s.c, q * 3)
+
+    pos = 0
+    for i in range(w + q, n):
+        s1 = v1[i]
+        sq = vq[i]
+        mc = mean_c[i]
+        sc = sd_c[i]
+        if not _finite(s1, sq, mc, sc) or s1 <= 1e-12 or sc <= 1e-12:
+            continue
+        vr = (sq * sq) / (q * s1 * s1)
+        z = (s.c[i] - mc) / sc
+        if vr > 1.0 + band:
+            mom = rq[i]
+            if mom > 0 and allow_long:
+                pos = 1
+            elif mom < 0 and allow_short:
+                pos = -1
+            else:
+                pos = 0
+        elif vr < 1.0 - band:
+            if pos == 1 and z >= 0.0:
+                pos = 0
+            elif pos == -1 and z <= 0.0:
+                pos = 0
+            if pos == 0:
+                if z <= -z_entry and allow_long:
+                    pos = 1
+                elif z >= z_entry and allow_short:
+                    pos = -1
+        else:
+            pos = 0
+        out[i] = pos
+    return out
+
+
+def sig_vwap_volume_dislocation(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Rolling VWAP dislocation gated by relative volume surge (absorption_reversion or thrust_breakout)."""
+    w = max(5, _p(p, "window", 24, int))
+    k = max(0.3, _p(p, "z_vwap", 1.8))
+    vol_mult = max(0.5, _p(p, "vol_mult", 1.3))
+    mode = str(p.get("mode", "absorption_reversion")).lower()
+    hold = max(1, _p(p, "max_hold", 10, int))
+    if mode not in {"absorption_reversion", "thrust_breakout"}:
+        raise AlphaSpecError(f"invalid vwap_volume_dislocation mode {mode!r}")
+
+    n = len(s)
+    vols = list(s.v) if len(s.v) == n and any(v > 0 for v in s.v) else [max(s.h[i] - s.l[i], 1e-9) for i in range(n)]
+    typ = [(s.h[i] + s.l[i] + s.c[i]) / 3.0 for i in range(n)]
+    vol_ma = sma(vols, w)
+
+    pv_sum = 0.0
+    p2v_sum = 0.0
+    v_sum = 0.0
+    out = [0] * n
+    pos = 0
+    held = 0
+    for i in range(n):
+        vi = max(vols[i], 1e-9)
+        pi = typ[i]
+        pv_sum += pi * vi
+        p2v_sum += pi * pi * vi
+        v_sum += vi
+        if i >= w:
+            vo = max(vols[i - w], 1e-9)
+            po = typ[i - w]
+            pv_sum -= po * vo
+            p2v_sum -= po * po * vo
+            v_sum -= vo
+        if i < w - 1 or v_sum <= 1e-12 or not _finite(vol_ma[i]) or vol_ma[i] <= 1e-12:
+            continue
+        vwap = pv_sum / v_sum
+        var_vw = max(0.0, p2v_sum / v_sum - vwap * vwap)
+        sd_vw = math.sqrt(var_vw)
+        if sd_vw <= 1e-12:
+            continue
+        z = (s.c[i] - vwap) / sd_vw
+        rel_v = vols[i] / vol_ma[i]
+
+        if pos != 0:
+            held += 1
+            if mode == "absorption_reversion" and ((pos == 1 and z >= 0.0) or (pos == -1 and z <= 0.0) or held >= hold):
+                pos, held = 0, 0
+            elif mode == "thrust_breakout" and ((pos == 1 and z < 0.0) or (pos == -1 and z > 0.0) or held >= hold):
+                pos, held = 0, 0
+
+        if pos == 0 and rel_v >= vol_mult:
+            if mode == "absorption_reversion":
+                if z <= -k and s.c[i] > s.l[i] + 0.25 * (s.h[i] - s.l[i]) and allow_long:
+                    pos, held = 1, 0
+                elif z >= k and s.c[i] < s.h[i] - 0.25 * (s.h[i] - s.l[i]) and allow_short:
+                    pos, held = -1, 0
+            else:
+                if z >= k and allow_long:
+                    pos, held = 1, 0
+                elif z <= -k and allow_short:
+                    pos, held = -1, 0
+        out[i] = pos
+    return out
+
+
+def sig_liquidity_sweep_reversal(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Stop-hunt / liquidity-sweep microstructure signal: wick sweeps prior N-bar extreme and closes back inside."""
+    lb = max(5, _p(p, "lookback", 24, int))
+    wick_min = _p(p, "min_wick_ratio", 0.30)
+    hold = max(1, _p(p, "hold_bars", 8, int))
+    prev_hi = prev_window_extreme(s.h, lb, is_max=True)
+    prev_lo = prev_window_extreme(s.l, lb, is_max=False)
+
+    out = [0] * len(s)
+    side = 0
+    rem = 0
+    for i in range(len(s)):
+        ph, pl = prev_hi[i], prev_lo[i]
+        rng = s.h[i] - s.l[i]
+        if _finite(ph, pl) and rng > 1e-12:
+            lower_wick = (min(s.o[i], s.c[i]) - s.l[i]) / rng
+            upper_wick = (s.h[i] - max(s.o[i], s.c[i])) / rng
+            if s.l[i] < pl and s.c[i] > pl and lower_wick >= wick_min and allow_long:
+                side, rem = 1, hold
+            elif s.h[i] > ph and s.c[i] < ph and upper_wick >= wick_min and allow_short:
+                side, rem = -1, hold
+        if rem > 0:
+            out[i] = side
+            rem -= 1
+    return out
+
+
+def sig_kalman_efficiency_trend(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Adaptive Signal-to-Noise (Efficiency-Ratio Kalman Gain) filter entering only on normalized slope thrusts."""
+    er_n = max(4, _p(p, "er_period", 16, int))
+    slope_lb = max(2, _p(p, "slope_bars", 4, int))
+    slope_z = max(0.05, _p(p, "slope_atr_thresh", 0.35))
+    fast_sc = 2.0 / (max(2, _p(p, "fast", 3, int)) + 1.0)
+    slow_sc = 2.0 / (max(10, _p(p, "slow", 30, int)) + 1.0)
+
+    n = len(s)
+    out = [0] * n
+    if n <= er_n + slope_lb:
+        return out
+    atr = atr_wilder(s.h, s.l, s.c, er_n)
+    k_est = [NAN] * n
+    diff_abs = [0.0] + [abs(s.c[i] - s.c[i - 1]) for i in range(1, n)]
+    vol_sum = sum(diff_abs[1 : er_n + 1])
+    est = s.c[er_n]
+    k_est[er_n] = est
+
+    for i in range(er_n + 1, n):
+        vol_sum += diff_abs[i] - diff_abs[i - er_n]
+        net_d = abs(s.c[i] - s.c[i - er_n])
+        er = (net_d / vol_sum) if vol_sum > 1e-12 else 0.0
+        gain = (er * (fast_sc - slow_sc) + slow_sc) ** 2
+        est = est + gain * (s.c[i] - est)
+        k_est[i] = est
+
+    pos = 0
+    for i in range(er_n + slope_lb, n):
+        a = atr[i]
+        e_now = k_est[i]
+        e_prev = k_est[i - slope_lb]
+        if not _finite(a, e_now, e_prev) or a <= 1e-12:
+            continue
+        norm_slope = (e_now - e_prev) / a
+        if norm_slope >= slope_z and allow_long:
+            pos = 1
+        elif norm_slope <= -slope_z and allow_short:
+            pos = -1
+        elif (pos == 1 and norm_slope <= 0.0) or (pos == -1 and norm_slope >= 0.0):
+            pos = 0
+        out[i] = pos
+    return out
+
+
+def sig_asymmetric_semivariance(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Upside vs Downside Realized Semivariance Asymmetry (detects quiet accumulation vs distribution skew)."""
+    w = max(8, _p(p, "window", 36, int))
+    thresh = max(0.05, _p(p, "skew_thresh", 0.30))
+    mode = str(p.get("mode", "momentum")).lower()
+    if mode not in {"momentum", "contrarian"}:
+        raise AlphaSpecError(f"invalid asymmetric_semivariance mode {mode!r}")
+
+    n = len(s)
+    out = [0] * n
+    if n <= w:
+        return out
+    up_sq = [0.0] * n
+    dn_sq = [0.0] * n
+    for i in range(1, n):
+        r = math.log(max(s.c[i], 1e-9) / max(s.c[i - 1], 1e-9))
+        if r > 0:
+            up_sq[i] = r * r
+        elif r < 0:
+            dn_sq[i] = r * r
+
+    u_sum = sum(up_sq[1 : w + 1])
+    d_sum = sum(dn_sq[1 : w + 1])
+    pos = 0
+    for i in range(w, n):
+        if i > w:
+            u_sum += up_sq[i] - up_sq[i - w]
+            d_sum += dn_sq[i] - dn_sq[i - w]
+        su = math.sqrt(max(u_sum / w, 0.0)) + 1e-8
+        sd = math.sqrt(max(d_sum / w, 0.0)) + 1e-8
+        ratio = math.log(su / sd)
+        if mode == "contrarian":
+            ratio = -ratio
+        if ratio >= thresh and allow_long:
+            pos = 1
+        elif ratio <= -thresh and allow_short:
+            pos = -1
+        elif abs(ratio) < thresh * 0.25:
+            pos = 0
+        out[i] = pos
+    return out
+
+
+def sig_compositional_signal(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Compositional two-layer Signal Combinator (Regime Gate x Trigger Signal) — strictly Signal-only."""
+    gate_fam = str(p.get("gate_family", ""))
+    entry_fam = str(p.get("entry_family", ""))
+    combine = str(p.get("combine", "filter")).lower()
+    if gate_fam == "compositional_signal" or entry_fam == "compositional_signal":
+        raise AlphaSpecError("nested compositional_signal is disallowed")
+    if gate_fam not in FAMILIES or entry_fam not in FAMILIES:
+        raise AlphaSpecError(f"unknown compositional component(s): gate={gate_fam!r}, entry={entry_fam!r}")
+    if combine not in {"agree", "filter", "dip_in_regime"}:
+        raise AlphaSpecError(f"invalid combine mode {combine!r}")
+    gate_params = p.get("gate_params") or {}
+    entry_params = p.get("entry_params") or {}
+    if not isinstance(gate_params, dict) or not isinstance(entry_params, dict):
+        raise AlphaSpecError("gate_params and entry_params must be dicts")
+
+    gate_vec = FAMILIES[gate_fam](s, dict(gate_params), True, True)
+    entry_vec = FAMILIES[entry_fam](s, dict(entry_params), True, True)
+    n = len(s)
+    out = [0] * n
+    pos = 0
+    for i in range(n):
+        g = gate_vec[i]
+        e = entry_vec[i]
+        if combine == "agree":
+            raw = e if (g == e and e != 0) else 0
+        elif combine == "filter":
+            if pos != 0 and (e == 0 or g == -pos):
+                pos = 0
+            if pos == 0 and e != 0 and g == e:
+                pos = e
+            raw = pos
+        else:  # dip_in_regime: mean-reversion trigger aligned with structural regime
+            if pos == 1 and (e == -1 or g == -1):
+                pos = 0
+            elif pos == -1 and (e == 1 or g == 1):
+                pos = 0
+            if pos == 0:
+                if g == 1 and e == 1:
+                    pos = 1
+                elif g == -1 and e == -1:
+                    pos = -1
+            raw = pos
+
+        if raw == 1 and not allow_long:
+            raw = 0
+        elif raw == -1 and not allow_short:
+            raw = 0
+        out[i] = raw
+    return out
+
+
 FAMILIES: dict[str, Callable[[Series, dict[str, Any], bool, bool], list[int]]] = {
     "momentum_roc": sig_momentum_roc,
     "ma_cross": sig_ma_cross,
@@ -646,6 +945,12 @@ FAMILIES: dict[str, Callable[[Series, dict[str, Any], bool, bool], list[int]]] =
     "vol_expansion_breakout": sig_vol_expansion_breakout,
     "asia_range_breakout": sig_asia_range_breakout,
     "calendar_turn": sig_calendar_turn,
+    "hurst_variance_regime": sig_hurst_variance_regime,
+    "vwap_volume_dislocation": sig_vwap_volume_dislocation,
+    "liquidity_sweep_reversal": sig_liquidity_sweep_reversal,
+    "kalman_efficiency_trend": sig_kalman_efficiency_trend,
+    "asymmetric_semivariance": sig_asymmetric_semivariance,
+    "compositional_signal": sig_compositional_signal,
 }
 
 

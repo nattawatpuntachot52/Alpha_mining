@@ -43,12 +43,18 @@ class AlphaSpec:
         return json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
     def slug(self) -> str:
-        bits = [self.family]
-        for v in self.params.values():
-            if isinstance(v, (list, tuple, dict)):
-                bits.append("x")
-            else:
-                bits.append(str(v))
+        if self.family == "compositional_signal":
+            gf = str(self.params.get("gate_family", "g"))[:10]
+            ef = str(self.params.get("entry_family", "e"))[:10]
+            cb = str(self.params.get("combine", "f"))[:6]
+            bits = ["comp", gf, ef, cb]
+        else:
+            bits = [self.family]
+            for v in self.params.values():
+                if isinstance(v, (list, tuple, dict)):
+                    bits.append("x")
+                else:
+                    bits.append(str(v))
         bits.append(_DIR_CODE[self.direction])
         if self.sl_pct > 0 or self.tp_pct > 0:
             bits.append(f"sl{self.sl_pct:g}tp{self.tp_pct:g}")

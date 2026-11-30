@@ -6,6 +6,7 @@
   "models_per_round": 10,
   "models_per_symbol_per_round": 5,
   "rounds_per_day": 2,
+  "auto_innovate": true,
   "symbols": ["XAUUSD", "ETHUSDT"],
   "defaults": {
     "oos_fraction": 0.3,

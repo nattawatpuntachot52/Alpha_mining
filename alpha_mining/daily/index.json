@@ -1,9 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-11-29T04:15:20Z",
-  "latest_date": "2026-11-29",
-  "total_days": 6,
+  "generated_at_utc": "2026-11-30T02:15:49Z",
+  "latest_date": "2026-11-30",
+  "total_days": 7,
   "dates": [
+    "2026-11-30",
     "2026-11-29",
     "2026-11-28",
     "2026-11-27",
@@ -13,8 +14,39 @@
   ],
   "days": [
     {
+      "batch_date": "2026-11-30",
+      "generated_at_utc": "2026-11-30T02:15:49Z",
+      "model_count": 10,
+      "rounds": [
+        1
+      ],
+      "by_symbol": {
+        "XAUUSD": 5,
+        "ETHUSDT": 5
+      },
+      "model_ids": [
+        "alpha_141_xauusd_4h_hurst_variance_regime_3_36_0_12_1_6_lo",
+        "alpha_142_xauusd_4h_vwap_volume_dislocation_20_1_6_1_25_absorpti",
+        "alpha_143_xauusd_4h_kalman_efficiency_trend_12_3_0_25_3_30_lo",
+        "alpha_144_xauusd_4h_liquidity_sweep_reversal_16_0_28_6_lo",
+        "alpha_145_xauusd_4h_comp_kalman_eff_liquidity_dip_in_lo",
+        "alpha_146_ethusdt_1d_hurst_variance_regime_3_36_0_12_1_6_ls",
+        "alpha_147_ethusdt_1d_vwap_volume_dislocation_20_1_6_1_25_absorpt",
+        "alpha_148_ethusdt_1d_kalman_efficiency_trend_12_3_0_25_3_30_ls",
+        "alpha_149_ethusdt_1d_liquidity_sweep_reversal_16_0_28_6_ls",
+        "alpha_150_ethusdt_1d_comp_kalman_eff_liquidity_dip_in_ls"
+      ],
+      "best_oos_sharpe_model_id": "alpha_148_ethusdt_1d_kalman_efficiency_trend_12_3_0_25_3_30_ls",
+      "best_oos_sharpe": 0.818,
+      "profitable_oos_count": 3,
+      "has_dashboard": true,
+      "has_summary": true,
+      "dashboard_rel_path": "daily/2026-11-30/dashboard.html",
+      "summary_rel_path": "daily/2026-11-30/daily_summary.md"
+    },
+    {
       "batch_date": "2026-11-29",
-      "generated_at_utc": "2026-11-29T04:15:20Z",
+      "generated_at_utc": "2026-11-30T02:15:49Z",
       "model_count": 11,
       "rounds": [
         1,
@@ -47,7 +79,7 @@
     },
     {
       "batch_date": "2026-11-28",
-      "generated_at_utc": "2026-11-28T07:39:36Z",
+      "generated_at_utc": "2026-11-30T02:15:49Z",
       "model_count": 13,
       "rounds": [
         1,
@@ -83,7 +115,7 @@
     },
     {
       "batch_date": "2026-11-27",
-      "generated_at_utc": "2026-11-27T08:18:33Z",
+      "generated_at_utc": "2026-11-30T02:15:49Z",
       "model_count": 40,
       "rounds": [
         1,
@@ -147,7 +179,7 @@
     },
     {
       "batch_date": "2026-11-26",
-      "generated_at_utc": "2026-11-26T15:15:50Z",
+      "generated_at_utc": "2026-11-30T02:15:49Z",
       "model_count": 40,
       "rounds": [
         1,
@@ -211,7 +243,7 @@
     },
     {
       "batch_date": "2026-11-25",
-      "generated_at_utc": "2026-11-26T15:15:50Z",
+      "generated_at_utc": "2026-11-30T02:15:49Z",
       "model_count": 40,
       "rounds": [
         1,
@@ -275,7 +307,7 @@
     },
     {
       "batch_date": "2026-11-24",
-      "generated_at_utc": "2026-11-26T15:15:50Z",
+      "generated_at_utc": "2026-11-30T02:15:49Z",
       "model_count": 20,
       "rounds": [
         1,

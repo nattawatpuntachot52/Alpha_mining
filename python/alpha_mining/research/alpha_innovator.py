@@ -1,0 +1,260 @@
+"""Autonomous Signal-Only Hypothesis Generator for Alpha Mining (`sl_pct=0, tp_pct=0, time_stop_bars=0`).
+
+Eliminates stale `top_leaders_refresh` repetition when the static queue finishes by synthesizing
+strictly unmined, economically interpretable causal Signal candidates across:
+1. Statistical Regime Switchers (`hurst_variance_regime`, `kalman_efficiency_trend`, `asymmetric_semivariance`)
+2. Volume & Liquidity Microstructure (`vwap_volume_dislocation`, `liquidity_sweep_reversal`)
+3. Open-Ended Two-Layer Compositional Signals (`compositional_signal` pairing Regime Gates x Entry Triggers)
+4. OOS-Winner-Guided Signal Horizon Mutations (mutating Signal structure only — execution/sizing locked!)
+"""
+
+from __future__ import annotations
+
+from typing import Iterator
+
+from .alpha_spec import AlphaSpec, parse_spec
+from .alpha_store import AlphaModelStore
+
+
+def _candidate_stream_for_symbol(symbol: str, preferred_tfs: tuple[str, ...]) -> Iterator[AlphaSpec]:
+    """Deterministic, open-ended generator of Signal-only AlphaSpecs (`sl=0, tp=0, time_stop=0`)."""
+    tfs = list(dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m", "1d", "5m"]))
+    dirs_for_sym = ("long_only", "long_short") if symbol == "XAUUSD" else ("long_short", "long_only")
+
+    # 1. Interleaved round-robin streams across all novel & compositional mechanisms
+    streams: list[list[AlphaSpec]] = []
+
+    # Stream A: Hurst Variance-Ratio Statistical Regime Switchers
+    s_hurst: list[AlphaSpec] = []
+    for tf in tfs:
+        for lag_q in (3, 4, 6, 8):
+            for win in (36, 48, 72, 96):
+                if win < lag_q * 4:
+                    continue
+                for band, z_e in ((0.12, 1.6), (0.16, 1.8), (0.20, 2.0)):
+                    for d in dirs_for_sym:
+                        s_hurst.append(
+                            parse_spec(
+                                {
+                                    "symbol": symbol,
+                                    "timeframe": tf,
+                                    "family": "hurst_variance_regime",
+                                    "params": {"lag_q": lag_q, "window": win, "vr_band": band, "z_entry": z_e},
+                                    "direction": d,
+                                    "theme": "innov_hurst_variance_regime",
+                                    "hypothesis": (
+                                        f"Signal-only Variance-Ratio VR({lag_q},{win}) on {symbol} {tf}: "
+                                        f"follows momentum when VR>{1+band:.2f}, fades |z|>={z_e} when VR<{1-band:.2f}, flat in random walk."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_hurst)
+
+    # Stream B: Rolling VWAP + Volume Surge Dislocation (Absorption vs Thrust)
+    s_vwap: list[AlphaSpec] = []
+    for tf in tfs:
+        for mode in ("absorption_reversion", "thrust_breakout"):
+            for win in (20, 32, 48, 72):
+                for z_v, v_m in ((1.6, 1.25), (2.0, 1.45), (2.3, 1.70)):
+                    for hold in (6, 12):
+                        for d in dirs_for_sym:
+                            s_vwap.append(
+                                parse_spec(
+                                    {
+                                        "symbol": symbol,
+                                        "timeframe": tf,
+                                        "family": "vwap_volume_dislocation",
+                                        "params": {
+                                            "window": win,
+                                            "z_vwap": z_v,
+                                            "vol_mult": v_m,
+                                            "mode": mode,
+                                            "max_hold": hold,
+                                        },
+                                        "direction": d,
+                                        "theme": f"innov_vwap_{mode[:6]}",
+                                        "hypothesis": (
+                                            f"Signal-only VWAP({win}) {mode} on {symbol} {tf}: "
+                                            f"requires |z|>={z_v} with relative volume >={v_m}x."
+                                        ),
+                                    }
+                                )
+                            )
+    streams.append(s_vwap)
+
+    # Stream C: Adaptive Kalman-Efficiency Signal-to-Noise Trend Filter
+    s_kalman: list[AlphaSpec] = []
+    for tf in tfs:
+        for er_p in (12, 18, 28, 40):
+            for sl_b in (3, 5, 8):
+                for sl_th in (0.25, 0.40, 0.55):
+                    for d in dirs_for_sym:
+                        s_kalman.append(
+                            parse_spec(
+                                {
+                                    "symbol": symbol,
+                                    "timeframe": tf,
+                                    "family": "kalman_efficiency_trend",
+                                    "params": {
+                                        "er_period": er_p,
+                                        "slope_bars": sl_b,
+                                        "slope_atr_thresh": sl_th,
+                                        "fast": 3,
+                                        "slow": 30,
+                                    },
+                                    "direction": d,
+                                    "theme": "innov_kalman_efficiency",
+                                    "hypothesis": (
+                                        f"Signal-only Adaptive Kalman-ER({er_p}) on {symbol} {tf}: "
+                                        f"enters only when {sl_b}-bar normalized slope >= {sl_th} ATR."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_kalman)
+
+    # Stream D: Stop-Hunt / Liquidity Sweep Microstructure & Semivariance Skew
+    s_micro: list[AlphaSpec] = []
+    for tf in tfs:
+        for lb in (16, 24, 40, 60):
+            for wk in (0.28, 0.38):
+                for hold in (6, 10, 16):
+                    for d in dirs_for_sym:
+                        s_micro.append(
+                            parse_spec(
+                                {
+                                    "symbol": symbol,
+                                    "timeframe": tf,
+                                    "family": "liquidity_sweep_reversal",
+                                    "params": {"lookback": lb, "min_wick_ratio": wk, "hold_bars": hold},
+                                    "direction": d,
+                                    "theme": "innov_liquidity_sweep",
+                                    "hypothesis": (
+                                        f"Signal-only {lb}-bar liquidity sweep rejection (wick>={wk:.0%}) on {symbol} {tf}."
+                                    ),
+                                }
+                            )
+                        )
+        for sw in (24, 36, 60):
+            for sth in (0.22, 0.32, 0.42):
+                for smode in ("momentum", "contrarian"):
+                    for d in dirs_for_sym:
+                        s_micro.append(
+                            parse_spec(
+                                {
+                                    "symbol": symbol,
+                                    "timeframe": tf,
+                                    "family": "asymmetric_semivariance",
+                                    "params": {"window": sw, "skew_thresh": sth, "mode": smode},
+                                    "direction": d,
+                                    "theme": "innov_semivariance_skew",
+                                    "hypothesis": (
+                                        f"Signal-only realized semivariance skew ({sw}b, thresh={sth}, {smode}) on {symbol} {tf}."
+                                    ),
+                                }
+                            )
+                        )
+    streams.append(s_micro)
+
+    # Stream E: Open-Ended Two-Layer Compositional Signals (Regime Gate x Trigger)
+    s_comp: list[AlphaSpec] = []
+    gates = [
+        ("kalman_efficiency_trend", {"er_period": 16, "slope_bars": 4, "slope_atr_thresh": 0.25}),
+        ("hurst_variance_regime", {"lag_q": 4, "window": 48, "vr_band": 0.12, "z_entry": 1.6}),
+        ("asymmetric_semivariance", {"window": 36, "skew_thresh": 0.24, "mode": "momentum"}),
+        ("rsi_regime", {"period": 14, "upper": 54, "mid": 50, "lower": 46}),
+        ("heiken_ma_cross", {"ma": "ema", "fast": 9, "slow": 26}),
+    ]
+    triggers = [
+        ("liquidity_sweep_reversal", {"lookback": 20, "min_wick_ratio": 0.28, "hold_bars": 8}, "dip_in_regime"),
+        ("vwap_volume_dislocation", {"window": 24, "z_vwap": 1.6, "vol_mult": 1.25, "mode": "absorption_reversion", "max_hold": 8}, "dip_in_regime"),
+        ("vwap_volume_dislocation", {"window": 24, "z_vwap": 1.5, "vol_mult": 1.30, "mode": "thrust_breakout", "max_hold": 10}, "filter"),
+        ("donchian_breakout", {"entry": 24, "exit": 10}, "filter"),
+        ("ibs_reversion", {"low_threshold": 0.20, "high_threshold": 0.80, "exit_long": 0.65, "exit_short": 0.35, "max_hold": 6}, "dip_in_regime"),
+        ("impulse_efficiency", {"k": 3, "w": 20, "z_threshold": 1.8, "er_threshold": 0.72, "hold_bars": 10, "mode": "continuation"}, "agree"),
+    ]
+    for tf in tfs:
+        for g_fam, g_p in gates:
+            for e_fam, e_p, comb in triggers:
+                if g_fam == e_fam:
+                    continue
+                for d in dirs_for_sym:
+                    s_comp.append(
+                        parse_spec(
+                            {
+                                "symbol": symbol,
+                                "timeframe": tf,
+                                "family": "compositional_signal",
+                                "params": {
+                                    "gate_family": g_fam,
+                                    "gate_params": g_p,
+                                    "entry_family": e_fam,
+                                    "entry_params": e_p,
+                                    "combine": comb,
+                                },
+                                "direction": d,
+                                "theme": "innov_compositional_signal",
+                                "hypothesis": (
+                                    f"Compositional Signal ({g_fam} [{comb}] {e_fam}) on {symbol} {tf} — pure Signal innovation."
+                                ),
+                            }
+                        )
+                    )
+    streams.append(s_comp)
+
+    max_len = max(len(st) for st in streams)
+    for idx in range(max_len):
+        for st in streams:
+            if idx < len(st):
+                cand = st[idx]
+                assert cand.sl_pct == 0.0 and cand.tp_pct == 0.0 and cand.time_stop_bars == 0
+                yield cand
+
+
+def generate_novel_alpha_specs(
+    store: AlphaModelStore,
+    symbol: str,
+    quota: int,
+    *,
+    exclude_keys: set[str] | None = None,
+) -> list[AlphaSpec]:
+    """Generate `quota` strictly unmined Signal-only AlphaSpecs informed by store OOS leaders."""
+    if quota <= 0:
+        return []
+    catalog = store.load_catalog()
+    mined_keys = {str(info.get("spec_key", "")) for info in (catalog.get("models") or {}).values()}
+    if exclude_keys:
+        mined_keys |= set(exclude_keys)
+
+    # Inspect OOS Sharpe by timeframe for this symbol so high-signal timeframes are prioritized first
+    tf_scores: dict[str, list[float]] = {}
+    for mid, info in (catalog.get("models") or {}).items():
+        if info.get("symbol") != symbol:
+            continue
+        m_path = store.models_dir / mid / "latest_metrics.json"
+        if m_path.is_file():
+            try:
+                import json
+
+                m = json.loads(m_path.read_text(encoding="utf-8"))
+                tf = str(m.get("timeframe", ""))
+                oos_sr = float(m.get("oos_sharpe_ann", 0.0))
+                if tf:
+                    tf_scores.setdefault(tf, []).append(oos_sr)
+            except OSError:
+                pass
+    preferred_tfs = tuple(
+        tf for tf, vals in sorted(tf_scores.items(), key=lambda kv: -(sum(kv[1]) / max(1, len(kv[1]))))
+    ) or ("1h", "4h", "30m")
+
+    picked: list[AlphaSpec] = []
+    for spec in _candidate_stream_for_symbol(symbol, preferred_tfs):
+        k = spec.key()
+        if k in mined_keys:
+            continue
+        mined_keys.add(k)
+        picked.append(spec)
+        if len(picked) >= quota:
+            break
+    return picked

@@ -1,7 +1,7 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-11-27)
 
-- **Generated (UTC):** `2026-11-27T08:55:42Z`
-- **Batch Models Tested Today:** `20` | **Cumulative Total Trials (`N_trials`):** `90`
+- **Generated (UTC):** `2026-11-30T02:15:50Z`
+- **Batch Models Tested Today:** `20` | **Cumulative Total Trials (`N_trials`):** `137`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
 ## 1. สรุปโมเดลที่ Mine วันนี้ (2026-11-27 — 20 โมเดล)
@@ -33,12 +33,12 @@
 
 | Rank | Model ID | Trial # | Batch Date | Realized Cashflow | Max DD (%) | CF / DD | MTM Return | Liquidated? |
 |---:|---|---:|---|---:|---:|---:|---:|---|
-| **#1** | `beta_078_rsi_reversion_5_30_70` | #78 | `2026-11-27` | **+3331.04** | 33.22% | 1.00x | -11.77% | NO |
-| **#2** | `beta_005_rsi_reversion_14_40_60` | #5 | `2026-11-23` | **+3282.71** | 32.67% | 1.00x | -11.90% | NO |
-| **#3** | `beta_079_rsi_reversion_14_45_55` | #79 | `2026-11-27` | **+3277.64** | 33.06% | 0.99x | -12.01% | NO |
-| **#4** | `beta_076_rsi_reversion_9_35_65` | #76 | `2026-11-27` | **+3268.31** | 31.91% | 1.02x | -11.01% | NO |
-| **#5** | `beta_001_ha_1m` | #1 | `2026-11-23` | **+3166.40** | 30.70% | 1.03x | -10.02% | NO |
-| **#6** | `beta_077_rsi_reversion_9_40_60` | #77 | `2026-11-27` | **+3145.99** | 34.64% | 0.91x | -14.56% | NO |
-| **#7** | `beta_018_rsi_reversion_7_30_70` | #18 | `2026-11-25` | **+3137.62** | 31.64% | 0.99x | -11.03% | NO |
-| **#8** | `beta_019_rsi_reversion_21_40_60` | #19 | `2026-11-25` | **+3072.85** | 30.35% | 1.01x | -9.72% | NO |
-| **#9** | `beta_011_supertrend_7_2` | #11 | `2026-11-24` | **+3022.50** | 21.84% | 1.38x | -0.04% | NO |
+| **#1** | `beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055` | #123 | `2026-11-29` | **+4312.72** | 25.43% | 1.70x | +3.80% | NO |
+| **#2** | `beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055` | #122 | `2026-11-29` | **+4234.06** | 25.58% | 1.66x | +2.90% | NO |
+| **#3** | `beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055` | #121 | `2026-11-29` | **+4166.89** | 25.28% | 1.65x | +2.73% | NO |
+| **#4** | `beta_120_pure_grid_fixed_1_0_net_fixed_2_0_size_prog_0_015_0_055` | #120 | `2026-11-29` | **+4131.20** | 25.09% | 1.65x | +2.62% | NO |
+| **#5** | `beta_136_pure_grid_fixed_0_80_net_fixed_3_0_size_usd_85` | #136 | `2026-11-30` | **+3944.91** | 25.33% | 1.56x | +1.73% | NO |
+| **#6** | `beta_134_vwap_z_60_0_6_0_4_fixed_1_0_net_fixed_3_0_size_prog_0_0` | #134 | `2026-11-30` | **+3884.36** | 25.86% | 1.50x | -0.08% | NO |
+| **#7** | `beta_115_pure_grid_fixed_1_0_net_fixed_5_0_size_fixed_0_03` | #115 | `2026-11-29` | **+3818.70** | 27.74% | 1.38x | -2.14% | NO |
+| **#8** | `beta_133_kalman_er_30_0_55_fixed_0_80_net_fixed_2_5_size_usd_85` | #133 | `2026-11-30` | **+3774.95** | 25.61% | 1.47x | +0.23% | NO |
+| **#9** | `beta_113_pure_grid_fixed_1_0_net_fixed_3_0_size_fixed_0_03` | #113 | `2026-11-29` | **+3763.57** | 27.65% | 1.36x | -2.33% | NO |
