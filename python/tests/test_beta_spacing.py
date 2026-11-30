@@ -317,12 +317,12 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
             self.assertEqual(len(b1), 15)
             specs1 = {m["signal_spec"] for m in b1}
             self.assertEqual(len(specs1), 15)
-            # Confirm round generator mixes 0.01 ETH fixed and <=0.05 ETH dynamic sizing
+            # Confirm round generator mixes 0.01 ETH fixed and >=$20 / <=0.03 ETH dynamic sizing
             self.assertTrue(any("size_usd_" in s or "size_prog_" in s for s in specs1))
             self.assertTrue(any("size_fixed_0.01" in s for s in specs1))
             for s in specs1:
                 sz_part = s.split("@")[3]
-                self.assertLessEqual(create_size_provider(sz_part).max_order_qty, 0.05 + 1e-12)
+                self.assertLessEqual(create_size_provider(sz_part).max_order_qty, 0.03 + 1e-12)
             b2 = generate_novel_beta_batch(store, 15, exclude_specs=specs1)
             self.assertTrue(specs1.isdisjoint({m["signal_spec"] for m in b2}))
 

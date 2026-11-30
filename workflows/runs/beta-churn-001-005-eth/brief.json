@@ -1,8 +1,8 @@
 {
   "contract_version": "1.0",
   "brief_id": "brief-beta-churn-001-005-eth-20261130",
-  "title": "Beta Innovator: Broad-Coverage 0.01 ETH Fixed & <=0.05 ETH Dynamic Per-Order Sizing",
-  "public_summary": "Refine autonomous Beta innovation in beta_innovator.py to prioritize broad grid coverage and high-turnover churning using 0.01 ETH base fixed sizing and dynamic per-order sizing strictly capped at <= 0.05 ETH (within the <= 2.0 ETH total portfolio cap).",
+  "title": "Beta Innovator: Broad-Coverage >=$20 Min & <=0.03 ETH Max Per-Order Sizing",
+  "public_summary": "Refine autonomous Beta innovation in beta_innovator.py to prioritize broad grid coverage and high-turnover churning with >= $20 USD minimum and <= 0.03 ETH maximum per-order sizing (within the <= 2.0 ETH total portfolio cap).",
   "domain": "quant_research",
   "target_evidence_status": "reproducible",
   "inputs": [
@@ -18,7 +18,7 @@
   ],
   "constraints": [
     "Beta max_position_quantity strictly locked <= 2.0 ETH across all rounds",
-    "Every autonomous Beta candidate order size strictly bounded <= 0.05 ETH (max_order_qty <= 0.05)",
+    "Every autonomous Beta candidate order size strictly bounded <= 0.03 ETH (max_order_qty <= 0.03) with >= $20 target/base floor",
     "Zero duplicate signal_spec generation across rounds"
   ],
   "assumptions": [
