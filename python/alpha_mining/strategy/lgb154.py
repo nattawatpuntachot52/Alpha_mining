@@ -716,6 +716,155 @@ class CallableSignal:
         return val
 
 
+class KalmanEfficiencySignal:
+    """Adaptive Signal-to-Noise Grid Regime (`kalman_er_<period>_<er_max>`): arms BUY grid in uptrends or low-ER mean-reverting chop, switches to TP SELL in clean waterfall downtrends."""
+
+    def __init__(self, period: int = 30, er_max: float = 0.55, *, name: str | None = None) -> None:
+        if period < 4 or not (0.05 <= er_max <= 0.99):
+            raise ValueError("invalid KalmanEfficiencySignal parameters")
+        self.period = int(period)
+        self.er_max = float(er_max)
+        self._name = name or f"kalman_er_{self.period}_{self.er_max:g}"
+        self._closes: deque[float] = deque()
+        self._diffs: deque[float] = deque()
+        self._diff_sum = 0.0
+        self._est: float | None = None
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._closes.clear()
+        self._diffs.clear()
+        self._diff_sum = 0.0
+        self._est = None
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        c = float(bar.close)
+        if self._closes:
+            d = abs(c - self._closes[-1])
+            self._diffs.append(d)
+            self._diff_sum += d
+            if len(self._diffs) > self.period:
+                self._diff_sum -= self._diffs.popleft()
+        self._closes.append(c)
+        if len(self._closes) > self.period + 1:
+            self._closes.popleft()
+        if len(self._closes) <= self.period:
+            self._est = c
+            return 0
+        net = abs(c - self._closes[0])
+        er = (net / self._diff_sum) if self._diff_sum > 1e-12 else 0.0
+        fast_sc = 2.0 / 4.0
+        slow_sc = 2.0 / 31.0
+        gain = (er * (fast_sc - slow_sc) + slow_sc) ** 2
+        prev_est = self._est if self._est is not None else c
+        self._est = prev_est + gain * (c - prev_est)
+        slope_up = self._est >= prev_est
+        # In high-efficiency clean downtrends, switch to -1 (TP harvest / block catching waterfall); otherwise alternate BUY/TP cleanly
+        if not slope_up and er >= self.er_max:
+            return -1
+        return 1 if bar.close <= bar.open or slope_up and er < self.er_max * 0.6 else -1
+
+
+class VwapZScoreSignal:
+    """Rolling 1m VWAP Z-Score Regime (`vwap_z_<window>_<z_buy>_<z_sell>`): arms grid BUYs on negative VWAP stretch, arms TP SELLs on positive stretch."""
+
+    def __init__(self, window: int = 60, z_buy: float = -0.6, z_sell: float = 0.4, *, name: str | None = None) -> None:
+        if window < 5 or z_buy >= z_sell:
+            raise ValueError("invalid VwapZScoreSignal parameters")
+        self.window = int(window)
+        self.z_buy = float(z_buy)
+        self.z_sell = float(z_sell)
+        self._name = name or f"vwap_z_{self.window}_{self.z_buy:g}_{self.z_sell:g}"
+        self._buf: deque[tuple[float, float]] = deque()
+        self._pv = 0.0
+        self._p2v = 0.0
+        self._vv = 0.0
+        self._state = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._buf.clear()
+        self._pv = 0.0
+        self._p2v = 0.0
+        self._vv = 0.0
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        p = (float(bar.high) + float(bar.low) + float(bar.close)) / 3.0
+        v = max(float(bar.volume), max(float(bar.high) - float(bar.low), 1e-6))
+        self._buf.append((p, v))
+        self._pv += p * v
+        self._p2v += p * p * v
+        self._vv += v
+        if len(self._buf) > self.window:
+            po, vo = self._buf.popleft()
+            self._pv -= po * vo
+            self._p2v -= po * po * vo
+            self._vv -= vo
+        if (len(self._buf) == self.window) and (int(bar.open_time_ms // 60_000) & 4095 == 0):
+            self._pv = sum(px * vx for px, vx in self._buf)
+            self._p2v = sum(px * px * vx for px, vx in self._buf)
+            self._vv = sum(vx for _, vx in self._buf)
+        if len(self._buf) < min(10, self.window) or self._vv <= 1e-12:
+            return 0
+        vwap = self._pv / self._vv
+        sd = math.sqrt(max(0.0, self._p2v / self._vv - vwap * vwap))
+        if sd <= 1e-9:
+            return self._state
+        z = (float(bar.close) - vwap) / sd
+        if z <= self.z_buy:
+            self._state = 1
+        elif z >= self.z_sell:
+            self._state = -1
+        return self._state
+
+
+class LiquiditySweepGridSignal:
+    """Microstructure Stop-Sweep Grid Signal (`sweep_rev_<lookback>`): arms BUYs on downside liquidity sweeps/pullbacks, arms TP SELLs on upside pops."""
+
+    def __init__(self, lookback: int = 30, *, name: str | None = None) -> None:
+        if lookback < 5:
+            raise ValueError("LiquiditySweepGridSignal lookback must be >= 5")
+        self.lookback = int(lookback)
+        self._name = name or f"sweep_rev_{self.lookback}"
+        self._lows: deque[float] = deque()
+        self._highs: deque[float] = deque()
+        self._state = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._lows.clear()
+        self._highs.clear()
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        lo_f = float(bar.low)
+        hi_f = float(bar.high)
+        cl_f = float(bar.close)
+        if len(self._lows) >= self.lookback:
+            prev_lo = min(self._lows)
+            prev_hi = max(self._highs)
+            if lo_f < prev_lo and cl_f > prev_lo:
+                self._state = 1
+            elif cl_f >= (prev_lo + prev_hi) * 0.52:
+                self._state = -1
+        self._lows.append(lo_f)
+        self._highs.append(hi_f)
+        if len(self._lows) > self.lookback:
+            self._lows.popleft()
+            self._highs.popleft()
+        return self._state
+
+
 class PureGridSignal:
     """Simultaneous two-sided Pure Grid (`pure_grid` / `always_on`): keeps limit BUY levels and resting NET TP SELLs active simultaneously without indicator lag."""
 
@@ -832,9 +981,21 @@ def create_signal_provider(spec: str) -> SignalProvider:
             if not math.isfinite(val_mult):
                 raise ValueError(f"invalid supertrend multiplier: {spec!r}")
             return SupertrendSignal(int(parts[1]), val_mult, name=key)
+    if key.startswith("kalman_er_"):
+        parts = key.split("_")
+        if len(parts) == 4:
+            return KalmanEfficiencySignal(int(parts[2]), float(parts[3]), name=key)
+    if key.startswith("vwap_z_"):
+        parts = key.split("_")
+        if len(parts) == 5:
+            return VwapZScoreSignal(int(parts[2]), float(parts[3]), float(parts[4]), name=key)
+    if key.startswith("sweep_rev_"):
+        parts = key.split("_")
+        if len(parts) == 3:
+            return LiquiditySweepGridSignal(int(parts[2]), name=key)
     raise ValueError(
-        f"unknown signal spec {spec!r}; try one of: ha_1m, ema_9_21, ema_12_26, "
-        "rsi_reversion, rsi_trend, supertrend, supertrend_10_3"
+        f"unknown signal spec {spec!r}; try one of: pure_grid, ha_1m, ema_9_21, "
+        "rsi_reversion, rsi_trend, supertrend_10_3, kalman_er_30_0.55, vwap_z_60_-0.6_0.4, sweep_rev_30"
     )
 
 

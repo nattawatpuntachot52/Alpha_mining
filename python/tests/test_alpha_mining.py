@@ -55,6 +55,18 @@ SAMPLE_PARAMS: dict[str, dict] = {
     "vol_expansion_breakout": {"atr_period": 14, "k_atr": 1.2, "hold_bars": 6},
     "asia_range_breakout": {"range_start_hour_utc": 0, "range_end_hour_utc": 7, "eod_hour_utc": 20},
     "calendar_turn": {"days_of_month": [[1, 10]], "side": "long"},
+    "hurst_variance_regime": {"lag_q": 4, "window": 36, "vr_band": 0.12, "z_entry": 1.6},
+    "vwap_volume_dislocation": {"window": 24, "z_vwap": 1.6, "vol_mult": 1.2, "mode": "absorption_reversion", "max_hold": 8},
+    "liquidity_sweep_reversal": {"lookback": 20, "min_wick_ratio": 0.25, "hold_bars": 6},
+    "kalman_efficiency_trend": {"er_period": 16, "slope_bars": 4, "slope_atr_thresh": 0.3, "fast": 3, "slow": 30},
+    "asymmetric_semivariance": {"window": 36, "skew_thresh": 0.25, "mode": "momentum"},
+    "compositional_signal": {
+        "gate_family": "kalman_efficiency_trend",
+        "gate_params": {"er_period": 16, "slope_bars": 4, "slope_atr_thresh": 0.25},
+        "entry_family": "liquidity_sweep_reversal",
+        "entry_params": {"lookback": 20, "min_wick_ratio": 0.25, "hold_bars": 6},
+        "combine": "dip_in_regime",
+    },
 }
 
 
@@ -303,6 +315,23 @@ class TestAlphaQueueAndTwoRoundCLI(unittest.TestCase):
             r5 = subprocess.run(cli4, capture_output=True, text=True, check=False)
             self.assertEqual(r5.returncode, 0, r5.stderr)
             self.assertIn("nothing to mine", r5.stdout)
+
+    def test_autonomous_signal_only_innovation_when_queue_exhausted(self) -> None:
+        from alpha_mining.research.alpha_innovator import generate_novel_alpha_specs
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = AlphaModelStore(Path(tmp) / "store")
+            batch1 = generate_novel_alpha_specs(store, "ETHUSDT", 12)
+            self.assertEqual(len(batch1), 12)
+            keys1 = {s.key() for s in batch1}
+            self.assertEqual(len(keys1), 12)
+            for s in batch1:
+                self.assertEqual(s.sl_pct, 0.0, "Alpha innovation must vary Signal only (sl_pct=0)")
+                self.assertEqual(s.tp_pct, 0.0, "Alpha innovation must vary Signal only (tp_pct=0)")
+                self.assertEqual(s.time_stop_bars, 0, "Alpha innovation must vary Signal only (time_stop_bars=0)")
+            batch2 = generate_novel_alpha_specs(store, "ETHUSDT", 12, exclude_keys=keys1)
+            self.assertEqual(len(batch2), 12)
+            self.assertTrue(keys1.isdisjoint({s.key() for s in batch2}))
 
 
 if __name__ == "__main__":

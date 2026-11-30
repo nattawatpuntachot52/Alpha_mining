@@ -4,6 +4,7 @@
   "models_per_day": 10,
   "models_per_round": 5,
   "rounds_per_day": 2,
+  "auto_innovate": true,
   "defaults": {
     "profile": "usdm",
     "symbol": "ETHUSDT",

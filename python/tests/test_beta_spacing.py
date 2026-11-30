@@ -292,6 +292,55 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
             self.assertEqual(r1.buy_fills, r2.buy_fills)
             self.assertEqual(r1.buy_volume_eth, r2.buy_volume_eth)
 
+    def test_novel_beta_signals_autonomous_innovator_and_strict_2eth_guard(self) -> None:
+        from alpha_mining.research.beta_innovator import generate_novel_beta_batch
+        import subprocess as sp_mod
+
+        bars = _synth_crash_rebound_bars(320)
+        cfg = _cfg_2eth()
+        opt = BacktestOptions(initial_capital=Decimal("10000"), fill_mode="strict_cross", record_trades=True)
+        for sig_name in ("kalman_er_30_0.55", "vwap_z_60_-0.6_0.4", "sweep_rev_30"):
+            r_full = run_lgb154_backtest(
+                bars,
+                cfg,
+                signal_provider=create_signal_provider(sig_name),
+                spacing_provider=create_spacing_provider("fixed_0.50"),
+                tp_policy=create_tp_policy("net_fixed_1.5"),
+                size_provider=create_size_provider("size_usd_85"),
+                options=opt,
+            )
+            self.assertLessEqual(r_full.max_open_qty, 2.0 + 1e-9)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            store = BetaModelStore(Path(tmp) / "beta_store")
+            b1 = generate_novel_beta_batch(store, 15)
+            self.assertEqual(len(b1), 15)
+            specs1 = {m["signal_spec"] for m in b1}
+            self.assertEqual(len(specs1), 15)
+            # Confirm round generator mixes both dynamic-size and fixed-size rounds
+            self.assertTrue(any("size_usd_" in s or "size_prog_" in s for s in specs1))
+            self.assertTrue(any("size_fixed_" in s for s in specs1))
+            b2 = generate_novel_beta_batch(store, 15, exclude_specs=specs1)
+            self.assertTrue(specs1.isdisjoint({m["signal_spec"] for m in b2}))
+
+            # Verify CLI strictly rejects --max-position-qty > 2.0 ETH
+            bad = sp_mod.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "scripts" / "beta_mining.py"),
+                    "--store-dir",
+                    str(Path(tmp) / "beta_store"),
+                    "run-daily",
+                    "--max-position-qty",
+                    "2.5",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(bad.returncode, 0)
+            self.assertIn("2.0 ETH", bad.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

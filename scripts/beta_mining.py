@@ -28,6 +28,7 @@ from alpha_mining.research.beta_dashboard import (  # noqa: E402
     render_dashboard_html,
     render_portal_index_html,
 )
+from alpha_mining.research.beta_innovator import generate_novel_beta_batch  # noqa: E402
 from alpha_mining.research.beta_store import (  # noqa: E402
     BetaModelStore,
     DEFAULT_MAX_DD_GATE_PCT,
@@ -71,6 +72,8 @@ def _build_grid_cfg(
     max_notional: float,
     order_qty: float | None = None,
 ) -> Lgb154Config:
+    if float(max_position_qty) > 2.0 + 1e-9:
+        raise ValueError(f"Beta Mining strictly locks max_position_qty <= 2.0 ETH, got {max_position_qty!r}")
     base = Lgb154Config.ethusd_coinm_default() if profile == "coinm" else Lgb154Config.ethusdt_usdm_default()
     d_high = Decimal(str(high))
     d_low = Decimal(str(low))
@@ -153,7 +156,12 @@ def select_next_queue_batch(
             )
         return out, "queue_unmined"
 
-    # All queued candidates are already mined -> refresh current top leaders on the rolling window.
+    # All queued candidates are already mined -> generate novel candidates if auto_innovate is enabled, else refresh top leaders.
+    if bool(raw.get("auto_innovate", False)):
+        novel = generate_novel_beta_batch(store, limit, exclude_specs=existing_specs)
+        if novel:
+            return novel, "autonomous_beta_innovation"
+
     board = store.compute_ranking(top_n=max(limit, DEFAULT_TOP_N), max_dd_pct=DEFAULT_MAX_DD_GATE_PCT, write_file=False)
     top_rows = board.get("top_ranked") or []
     refresh_ids = [str(r["model_id"]) for r in top_rows[:limit]]

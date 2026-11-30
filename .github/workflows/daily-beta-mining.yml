@@ -100,7 +100,7 @@ jobs:
             exit 1
           fi
           SIGNALS="${INPUT_SIGNALS:-}"
-          if [[ -n "$SIGNALS" ]] && [[ ! "$SIGNALS" =~ ^[A-Za-z0-9_.,[:space:]-]+$ ]]; then
+          if [[ -n "$SIGNALS" ]] && [[ ! "$SIGNALS" =~ ^[A-Za-z0-9_.,@[:space:]-]+$ ]]; then
             echo "Invalid characters in signals override: $SIGNALS" >&2
             exit 1
           fi
