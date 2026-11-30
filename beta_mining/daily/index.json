@@ -1,9 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-11-29T07:50:10Z",
-  "latest_date": "2026-11-29",
-  "total_days": 7,
+  "generated_at_utc": "2026-11-30T00:17:43Z",
+  "latest_date": "2026-11-30",
+  "total_days": 8,
   "dates": [
+    "2026-11-30",
     "2026-11-29",
     "2026-11-28",
     "2026-11-27",
@@ -13,6 +14,30 @@
     "2026-11-23"
   ],
   "days": [
+    {
+      "batch_date": "2026-11-30",
+      "generated_at_utc": "2026-11-30T00:17:43Z",
+      "model_count": 5,
+      "qualified_count": 5,
+      "model_ids": [
+        "beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055",
+        "beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055",
+        "beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055",
+        "beta_120_pure_grid_fixed_1_0_net_fixed_2_0_size_prog_0_015_0_055",
+        "beta_115_pure_grid_fixed_1_0_net_fixed_5_0_size_fixed_0_03"
+      ],
+      "best_cashflow_model_id": "beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055",
+      "best_cashflow_usd": 4299.1,
+      "lowest_dd_model_id": "beta_120_pure_grid_fixed_1_0_net_fixed_2_0_size_prog_0_015_0_055",
+      "lowest_dd_pct": 25.1,
+      "window_start_utc": "2024-03-05T00:00:00Z",
+      "window_end_utc": "2026-11-28T23:59:00Z",
+      "days_covered": 999.0,
+      "has_dashboard": true,
+      "has_summary": true,
+      "dashboard_rel_path": "daily/2026-11-30/dashboard.html",
+      "summary_rel_path": "daily/2026-11-30/daily_summary.md"
+    },
     {
       "batch_date": "2026-11-29",
       "generated_at_utc": "2026-11-29T07:50:10Z",

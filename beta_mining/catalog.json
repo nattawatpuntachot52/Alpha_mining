@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-11-29T07:50:09Z",
+  "updated_at_utc": "2026-11-30T00:17:42Z",
   "total_trials": 132,
   "models": {
     "beta_001_ha_1m": {
@@ -1722,11 +1722,11 @@
       "symbol": "ETHUSDT",
       "product_type": "USD_M",
       "created_batch_date": "2026-11-29",
-      "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run02",
+      "latest_batch_date": "2026-11-30",
+      "latest_run_id": "2026-11-30_run03",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:4f6134f6ee5201510bd3e573c48c19c3cb337be2a6d7017fc76625e135839d9f",
-      "updated_at_utc": "2026-11-29T07:50:09Z"
+      "spec_sha256": "sha256:0ad08ad3c887f785ea518e396472783405bbb236b55835c760ef1addb1dc35a1",
+      "updated_at_utc": "2026-11-30T00:17:42Z"
     },
     "beta_116_pure_grid_fixed_1_0_net_fixed_2_0_size_usd_85": {
       "model_id": "beta_116_pure_grid_fixed_1_0_net_fixed_2_0_size_usd_85",
@@ -1797,11 +1797,11 @@
       "symbol": "ETHUSDT",
       "product_type": "USD_M",
       "created_batch_date": "2026-11-29",
-      "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run02",
+      "latest_batch_date": "2026-11-30",
+      "latest_run_id": "2026-11-30_run03",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:dc1958df9b8719dcc98b0d19fe47608b7cf7653ce359dfc0b636a13f006bf81d",
-      "updated_at_utc": "2026-11-29T07:49:57Z"
+      "spec_sha256": "sha256:b1bddaccd6ae54dcf3d0ed466d385848aeffb5eabb836d109446eeb470b85585",
+      "updated_at_utc": "2026-11-30T00:17:28Z"
     },
     "beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055": {
       "model_id": "beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055",
@@ -1812,11 +1812,11 @@
       "symbol": "ETHUSDT",
       "product_type": "USD_M",
       "created_batch_date": "2026-11-29",
-      "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run02",
+      "latest_batch_date": "2026-11-30",
+      "latest_run_id": "2026-11-30_run03",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:1aa01e3fb7a25a3c861355be770671393002bf8f7ba092f8c4e6456de5872dd8",
-      "updated_at_utc": "2026-11-29T07:49:44Z"
+      "spec_sha256": "sha256:83cf762be5165e10a532b7a12e95613626801b346369a32771a993865a109e81",
+      "updated_at_utc": "2026-11-30T00:17:13Z"
     },
     "beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055": {
       "model_id": "beta_122_pure_grid_fixed_1_0_net_fixed_4_0_size_prog_0_015_0_055",
@@ -1827,11 +1827,11 @@
       "symbol": "ETHUSDT",
       "product_type": "USD_M",
       "created_batch_date": "2026-11-29",
-      "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run02",
+      "latest_batch_date": "2026-11-30",
+      "latest_run_id": "2026-11-30_run03",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:15302e02e6941f6c2d4c5e53749ef39a9c057c9fc2af2a44edba91fa86c2a78f",
-      "updated_at_utc": "2026-11-29T07:49:31Z"
+      "spec_sha256": "sha256:a2401f8dac6e765be41270f8d43b37cb2611818b639ca07d130a71ae8bbf1950",
+      "updated_at_utc": "2026-11-30T00:16:58Z"
     },
     "beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055": {
       "model_id": "beta_123_pure_grid_fixed_1_0_net_fixed_5_0_size_prog_0_015_0_055",
@@ -1842,11 +1842,11 @@
       "symbol": "ETHUSDT",
       "product_type": "USD_M",
       "created_batch_date": "2026-11-29",
-      "latest_batch_date": "2026-11-29",
-      "latest_run_id": "2026-11-29_run02",
+      "latest_batch_date": "2026-11-30",
+      "latest_run_id": "2026-11-30_run03",
       "evidence_status": "reproducible",
-      "spec_sha256": "sha256:4d51bfbe59e771783b2ab75488232ae425cc2f1b655477dfcbd1d65f08a952c0",
-      "updated_at_utc": "2026-11-29T07:49:19Z"
+      "spec_sha256": "sha256:a4caeeb0105cd0b599e832a32d848ee67998e9403e5437cfa8169369c3b013c2",
+      "updated_at_utc": "2026-11-30T00:16:43Z"
     },
     "beta_124_pure_grid_fixed_1_0_net_fixed_2_0_size_invvol_0_03_60_0": {
       "model_id": "beta_124_pure_grid_fixed_1_0_net_fixed_2_0_size_invvol_0_03_60_0",
