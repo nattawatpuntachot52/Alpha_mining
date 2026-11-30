@@ -1,10 +1,10 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-11-30)
 
-- **Generated (UTC):** `2026-11-30T04:17:48Z`
-- **Batch Models Tested Today:** `10` | **Cumulative Total Trials (`N_trials`):** `142`
+- **Generated (UTC):** `2026-11-30T08:51:05Z`
+- **Batch Models Tested Today:** `20` | **Cumulative Total Trials (`N_trials`):** `152`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
-## 1. สรุปโมเดลที่ Mine วันนี้ (2026-11-30 — 10 โมเดล)
+## 1. สรุปโมเดลที่ Mine วันนี้ (2026-11-30 — 20 โมเดล)
 
 | Model ID | Signal | Spacing (Avg%) | Realized Cashflow | Wk+ % | Max DD (%) | CF / DD | MTM Return | Crash -46% DD | Trades (Win%) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -18,6 +18,16 @@
 | `beta_140_pure_grid_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85` | `pure_grid` | `atr_60_4.5_0.40_1.60` (0.61%) | +3272.04 (+32.72%) | 60.1% | 30.64% | 1.07x | -10.41% | 15.18% | 8,776 (100.0%) |
 | `beta_141_kalman_er_30_0_55_fixed_0_60_net_fixed_1_5_size_usd_85` | `kalman_er_30_0.55` | `fixed_0.60` (0.60%) | +3773.46 (+37.73%) | 58.7% | 28.86% | 1.31x | -5.19% | 11.91% | 2,578 (100.0%) |
 | `beta_142_kalman_er_30_0_55_fixed_0_50_net_fixed_1_0_size_fixed_0` | `kalman_er_30_0.55` | `fixed_0.50` (0.50%) | +3332.18 (+33.32%) | 72.0% | 28.61% | 1.16x | -7.03% | 7.88% | 5,573 (100.0%) |
+| `beta_143_kalman_er_30_0_55_atr_60_4_5_0_40_1_60_net_dyn_size_usd` | `kalman_er_30_0.55` | `atr_60_4.5_0.40_1.60` (0.56%) | +3207.74 (+32.08%) | 60.1% | 30.83% | 1.04x | -10.78% | 15.19% | 5,942 (100.0%) |
+| `beta_144_vwap_z_60_0_6_0_4_fixed_0_60_net_fixed_1_5_size_usd_85` | `vwap_z_60_-0.6_0.4` | `fixed_0.60` (0.60%) | +3600.76 (+36.01%) | 59.4% | 29.03% | 1.24x | -6.43% | 11.89% | 2,614 (100.0%) |
+| `beta_145_vwap_z_60_0_6_0_4_fixed_0_50_net_fixed_1_0_size_fixed_0` | `vwap_z_60_-0.6_0.4` | `fixed_0.50` (0.50%) | +3047.64 (+30.48%) | 76.2% | 27.89% | 1.09x | -7.36% | 7.51% | 5,706 (100.0%) |
+| `beta_146_vwap_z_60_0_6_0_4_atr_60_4_5_0_40_1_60_net_dyn_size_usd` | `vwap_z_60_-0.6_0.4` | `atr_60_4.5_0.40_1.60` (0.52%) | +3097.37 (+30.97%) | 59.4% | 30.70% | 1.01x | -11.70% | 13.64% | 6,962 (100.0%) |
+| `beta_147_sweep_rev_30_fixed_0_60_net_fixed_1_5_size_usd_85` | `sweep_rev_30` | `fixed_0.60` (0.60%) | +2077.94 (+20.78%) | 3.5% | 14.05% | 1.48x | +13.08% | 2.06% | 45 (100.0%) |
+| `beta_148_sweep_rev_30_fixed_0_50_net_fixed_1_0_size_fixed_0_015` | `sweep_rev_30` | `fixed_0.50` (0.50%) | +785.85 (+7.86%) | 3.5% | 7.47% | 1.05x | +2.77% | 1.22% | 47 (100.0%) |
+| `beta_149_sweep_rev_30_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85` | `sweep_rev_30` | `atr_60_4.5_0.40_1.60` (1.42%) | +1776.99 (+17.77%) | 4.2% | 11.96% | 1.49x | +10.73% | 2.06% | 46 (100.0%) |
+| `beta_150_rsi_trend_28_50_50_fixed_0_60_net_fixed_1_5_size_usd_85` | `rsi_trend_28_50_50` | `fixed_0.60` (0.60%) | +3275.26 (+32.75%) | 87.4% | 21.68% | 1.51x | +3.66% | 4.55% | 1,646 (100.0%) |
+| `beta_151_rsi_trend_28_50_50_fixed_0_50_net_fixed_1_0_size_fixed` | `rsi_trend_28_50_50` | `fixed_0.50` (0.50%) | +2067.67 (+20.68%) | 100.0% | 15.38% | 1.34x | +0.13% | 3.23% | 2,712 (100.0%) |
+| `beta_152_rsi_trend_28_50_50_atr_60_4_5_0_40_1_60_net_dyn_size_us` | `rsi_trend_28_50_50` | `atr_60_4.5_0.40_1.60` (0.52%) | +3036.61 (+30.37%) | 89.5% | 20.54% | 1.48x | +2.53% | 5.96% | 3,372 (100.0%) |
 
 ## 2. Cumulative Top-9 Ranking Board (Cashflow สูงสุด → DD ต่ำสุด)
 
