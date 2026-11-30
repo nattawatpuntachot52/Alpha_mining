@@ -203,6 +203,68 @@ def _candidate_stream_for_symbol(symbol: str, preferred_tfs: tuple[str, ...]) ->
                     )
     streams.append(s_comp)
 
+    # Stream F: Physics-Inspired OHLC Signals (Kinematics, Damped Oscillator, Thermo Entropy, Fluid Reynolds)
+    s_physics: list[AlphaSpec] = []
+    for tf in tfs:
+        for d in dirs_for_sym:
+            for v_p, a_p, v_th in ((8, 5, 0.12), (12, 6, 0.15)):
+                s_physics.append(
+                    parse_spec(
+                        {
+                            "symbol": symbol,
+                            "timeframe": tf,
+                            "family": "kinematic_jerk_momentum",
+                            "params": {"vel_period": v_p, "acc_period": a_p, "atr_period": 14, "v_thresh": v_th},
+                            "direction": d,
+                            "theme": "innov_physics_kinematic",
+                            "hypothesis": f"Physics Kinematic Momentum (v={v_p}, a={a_p}, thr={v_th}) on {symbol} {tf}.",
+                        }
+                    )
+                )
+            for eq_p, c_d, z_e in ((24, 1.5, 1.5), (36, 1.8, 1.8)):
+                s_physics.append(
+                    parse_spec(
+                        {
+                            "symbol": symbol,
+                            "timeframe": tf,
+                            "family": "damped_oscillator_reversion",
+                            "params": {"eq_period": eq_p, "atr_period": 14, "k": 1.0, "damping": c_d, "z_entry": z_e},
+                            "direction": d,
+                            "theme": "innov_physics_oscillator",
+                            "hypothesis": f"Physics Hooke Damped Oscillator (eq={eq_p}, damp={c_d}, z={z_e}) on {symbol} {tf}.",
+                        }
+                    )
+                )
+            for win, h_m, dr_m in ((30, 1.25, 0.15), (45, 1.20, 0.25)):
+                s_physics.append(
+                    parse_spec(
+                        {
+                            "symbol": symbol,
+                            "timeframe": tf,
+                            "family": "thermo_entropy_regime",
+                            "params": {"window": win, "entropy_max": h_m, "drift_min": dr_m},
+                            "direction": d,
+                            "theme": "innov_physics_entropy",
+                            "hypothesis": f"Physics Thermo Shannon Entropy (win={win}, H<={h_m}) on {symbol} {tf}.",
+                        }
+                    )
+                )
+            for f_n, s_n, re_c in ((8, 28, 0.35), (10, 36, 0.45)):
+                s_physics.append(
+                    parse_spec(
+                        {
+                            "symbol": symbol,
+                            "timeframe": tf,
+                            "family": "fluid_reynolds_breakout",
+                            "params": {"fast": f_n, "slow": s_n, "visc_period": 20, "re_crit": re_c},
+                            "direction": d,
+                            "theme": "innov_physics_reynolds",
+                            "hypothesis": f"Physics Fluid Reynolds Breakout (fast={f_n}, slow={s_n}, Re>={re_c}) on {symbol} {tf}.",
+                        }
+                    )
+                )
+    streams.insert(0, s_physics)
+
     max_len = max(len(st) for st in streams)
     for idx in range(max_len):
         for st in streams:

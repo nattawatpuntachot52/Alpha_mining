@@ -931,6 +931,155 @@ def sig_compositional_signal(s: Series, p: dict[str, Any], allow_long: bool, all
     return out
 
 
+def _mask_direction(desired: list[int], allow_long: bool, allow_short: bool) -> list[int]:
+    return [
+        (1 if (v == 1 and allow_long) else (-1 if (v == -1 and allow_short) else 0))
+        for v in desired
+    ]
+
+
+def sig_kinematic_jerk_momentum(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Classical mechanics: normalized velocity v, acceleration a, and jerk j of log-price."""
+    n_vel = max(2, _p(p, "vel_period", 8, int))
+    n_acc = max(2, _p(p, "acc_period", 5, int))
+    atr_n = max(2, _p(p, "atr_period", 14, int))
+    v_thresh = _p(p, "v_thresh", 0.12)
+
+    n = len(s)
+    c = s.c
+    atr = atr_wilder(s.h, s.l, c, atr_n)
+    raw_v = [0.0] * n
+    for i in range(1, n):
+        a = atr[i]
+        if _finite(a) and a > 0.0:
+            raw_v[i] = (c[i] - c[i - 1]) / a
+    vel = ema(raw_v, n_vel)
+    raw_a = [0.0] * n
+    for i in range(1, n):
+        if _finite(vel[i], vel[i - 1]):
+            raw_a[i] = vel[i] - vel[i - 1]
+    acc = ema(raw_a, n_acc)
+
+    desired = [0] * n
+    for i in range(max(n_vel, atr_n) + n_acc, n):
+        if not _finite(vel[i], acc[i]):
+            continue
+        if vel[i] > v_thresh and acc[i] > 0.0:
+            desired[i] = 1
+        elif vel[i] < -v_thresh and acc[i] < 0.0:
+            desired[i] = -1
+    return _mask_direction(desired, allow_long, allow_short)
+
+
+def sig_damped_oscillator_reversion(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Hooke's law damped harmonic oscillator: F = -k*x - c*v around EMA equilibrium."""
+    eq_n = max(5, _p(p, "eq_period", 24, int))
+    atr_n = max(2, _p(p, "atr_period", 14, int))
+    k_spring = _p(p, "k", 1.0)
+    c_damp = _p(p, "damping", 1.5)
+    z_entry = _p(p, "z_entry", 1.5)
+
+    n = len(s)
+    c = s.c
+    eq = ema(c, eq_n)
+    atr = atr_wilder(s.h, s.l, c, atr_n)
+
+    out = [0] * n
+    pos = 0
+    for i in range(max(eq_n, atr_n), n):
+        a = atr[i]
+        e = eq[i]
+        if not (_finite(a, e) and a > 0.0):
+            out[i] = 0
+            continue
+        disp = (c[i] - e) / a
+        vel = (c[i] - c[i - 1]) / a
+        force = -k_spring * disp - c_damp * vel
+
+        if pos == 1 and (disp >= 0.0 or force < -0.5):
+            pos = 0
+        elif pos == -1 and (disp <= 0.0 or force > 0.5):
+            pos = 0
+
+        if pos == 0:
+            if disp <= -z_entry and force > 0.0 and allow_long:
+                pos = 1
+            elif disp >= z_entry and force < 0.0 and allow_short:
+                pos = -1
+        out[i] = pos
+    return out
+
+
+def sig_thermo_entropy_regime(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Statistical mechanics: Shannon entropy of bar returns + drift in low-entropy ordered flow."""
+    win = max(12, _p(p, "window", 30, int))
+    h_max = _p(p, "entropy_max", 1.25)
+    drift_min = _p(p, "drift_min", 0.15)
+
+    n = len(s)
+    c = s.c
+    atr = atr_wilder(s.h, s.l, c, min(14, win))
+    desired = [0] * n
+    for i in range(win, n):
+        a = atr[i]
+        if not (_finite(a) and a > 0.0):
+            continue
+        # 4 thermodynamic microstates: strong down, mild down, mild up, strong up
+        counts = [0, 0, 0, 0]
+        net = (c[i] - c[i - win]) / a
+        for j in range(i - win + 1, i + 1):
+            r = (c[j] - c[j - 1]) / a
+            if r <= -0.5:
+                counts[0] += 1
+            elif r < 0.0:
+                counts[1] += 1
+            elif r < 0.5:
+                counts[2] += 1
+            else:
+                counts[3] += 1
+        entropy = 0.0
+        for cnt in counts:
+            if cnt > 0:
+                prob = cnt / win
+                entropy -= prob * math.log(prob)
+        if entropy <= h_max:
+            if net >= drift_min:
+                desired[i] = 1
+            elif net <= -drift_min:
+                desired[i] = -1
+    return _mask_direction(desired, allow_long, allow_short)
+
+
+def sig_fluid_reynolds_breakout(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Fluid dynamics: Reynolds-like ratio (inertial directional flow / turbulent viscosity)."""
+    fast_n = max(3, _p(p, "fast", 8, int))
+    slow_n = max(fast_n + 2, _p(p, "slow", 28, int))
+    visc_n = max(5, _p(p, "visc_period", 20, int))
+    re_crit = _p(p, "re_crit", 0.35)
+
+    n = len(s)
+    c = s.c
+    f_ema = ema(c, fast_n)
+    s_ema = ema(c, slow_n)
+    atr = atr_wilder(s.h, s.l, c, visc_n)
+
+    desired = [0] * n
+    for i in range(max(slow_n, visc_n), n):
+        a = atr[i]
+        fe = f_ema[i]
+        se = s_ema[i]
+        if not (_finite(a, fe, se) and a > 0.0):
+            continue
+        inertial = fe - se
+        path = 0.0
+        for j in range(i - visc_n + 1, i + 1):
+            path += abs(c[j] - c[j - 1])
+        re_num = (abs(inertial) / a) * (abs(c[i] - c[i - visc_n]) / max(path, 1e-12))
+        if re_num >= re_crit:
+            desired[i] = 1 if inertial > 0.0 else -1
+    return _mask_direction(desired, allow_long, allow_short)
+
+
 FAMILIES: dict[str, Callable[[Series, dict[str, Any], bool, bool], list[int]]] = {
     "momentum_roc": sig_momentum_roc,
     "ma_cross": sig_ma_cross,
@@ -951,6 +1100,10 @@ FAMILIES: dict[str, Callable[[Series, dict[str, Any], bool, bool], list[int]]] =
     "kalman_efficiency_trend": sig_kalman_efficiency_trend,
     "asymmetric_semivariance": sig_asymmetric_semivariance,
     "compositional_signal": sig_compositional_signal,
+    "kinematic_jerk_momentum": sig_kinematic_jerk_momentum,
+    "damped_oscillator_reversion": sig_damped_oscillator_reversion,
+    "thermo_entropy_regime": sig_thermo_entropy_regime,
+    "fluid_reynolds_breakout": sig_fluid_reynolds_breakout,
 }
 
 
