@@ -67,6 +67,10 @@ SAMPLE_PARAMS: dict[str, dict] = {
         "entry_params": {"lookback": 20, "min_wick_ratio": 0.25, "hold_bars": 6},
         "combine": "dip_in_regime",
     },
+    "kinematic_jerk_momentum": {"vel_period": 8, "acc_period": 5, "atr_period": 14, "v_thresh": 0.12},
+    "damped_oscillator_reversion": {"eq_period": 24, "atr_period": 14, "k": 1.0, "damping": 1.5, "z_entry": 1.5},
+    "thermo_entropy_regime": {"window": 30, "entropy_max": 1.25, "drift_min": 0.15},
+    "fluid_reynolds_breakout": {"fast": 8, "slow": 28, "visc_period": 20, "re_crit": 0.35},
 }
 
 

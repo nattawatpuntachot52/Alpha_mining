@@ -299,7 +299,14 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
         bars = _synth_crash_rebound_bars(320)
         cfg = _cfg_2eth()
         opt = BacktestOptions(initial_capital=Decimal("10000"), fill_mode="strict_cross", record_trades=True)
-        for sig_name in ("kalman_er_30_0.55", "vwap_z_60_-0.6_0.4", "sweep_rev_30"):
+        for sig_name in (
+            "kalman_er_30_0.55",
+            "vwap_z_60_-0.6_0.4",
+            "sweep_rev_30",
+            "spring_hooke_45_-0.5_0.6",
+            "reynolds_lam_30_0.45",
+            "kinematic_brake_20_0.25",
+        ):
             r_full = run_lgb154_backtest(
                 bars,
                 cfg,

@@ -22,12 +22,18 @@ def _candidate_stream() -> Iterator[tuple[str, str, str]]:
     """Open-ended interleaved generator of `(signal_spec, theme, hypothesis)` across 4 round archetypes."""
     signals_core = [
         "pure_grid",
+        "spring_hooke_45_-0.5_0.6",
+        "reynolds_lam_30_0.45",
+        "kinematic_brake_20_0.25",
         "kalman_er_30_0.55",
         "vwap_z_60_-0.6_0.4",
         "sweep_rev_30",
         "rsi_trend_28_50_50",
         "ema_20_50",
         "supertrend_14_4",
+        "spring_hooke_60_-0.7_0.5",
+        "reynolds_lam_45_0.40",
+        "kinematic_brake_30_0.20",
         "kalman_er_45_0.50",
         "vwap_z_90_-0.8_0.5",
         "sweep_rev_45",
