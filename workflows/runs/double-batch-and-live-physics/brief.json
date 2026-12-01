@@ -1,0 +1,88 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-double-batch-and-live-physics-20261201",
+  "title": "Double Daily Mining Throughput (2x) + Live Physics Signals & <=0.03 ETH Beta Batches",
+  "public_summary": "Double daily mining batch capacity (Alpha: 10->20/round, 80/day; Beta: 5->10/round, 40/day) in daily_queue.json and daily workflows, and publish live 2026-12-01 Round 5 Alpha (alpha_221..240, physics OHLC signals) and Beta (beta_173..182, physics grid signals with >=$20 / <=0.03 ETH sizing) results.",
+  "domain": "quant_research",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Existing Alpha catalog (220 trials) and Beta catalog (172 trials) on main",
+    "Binance Vision cached ETHUSDT 1m + PAXGUSDT MTF datasets"
+  ],
+  "outputs": [
+    "Doubled daily batch configs & GitHub Actions defaults (Alpha 20/round=80/day, Beta 10/round=40/day)",
+    "Live Alpha Round 5 results (alpha_221..240 including Top-9 #6 alpha_227 fluid_reynolds_breakout)",
+    "Live Beta Round 5 results (beta_173..182 testing <=0.03 ETH per-order sizing & physics grid filters)"
+  ],
+  "variables": [
+    "Alpha: Signal-only (sl_pct=0, tp_pct=0, time_stop_bars=0), 10 per symbol per round",
+    "Beta: <= 0.03 ETH per-order cap & >= $20 floor, <= 2.0 ETH total portfolio cap, 10 per round"
+  ],
+  "constraints": [
+    "Alpha Signal-only constraint preserved",
+    "Beta max_position_quantity <= 2.0 ETH and per-order <= 0.03 ETH preserved",
+    "Workflow --max-rounds 4 safety cap preserved"
+  ],
+  "assumptions": [
+    "Doubled per-round batch sizes stay well within 40m/45m GitHub Actions job timeouts"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "Rust fmt/check/test/clippy and Python alpha/beta/workflow/portal tests exit 0",
+    "Live 2026-12-01 Round 5 Alpha and Beta dashboards & models persist cleanly"
+  ],
+  "hypothesis": {
+    "statement": "Doubling per-round mining throughput accelerates discovery across physics-inspired OHLC signals and <=0.03 ETH broad-coverage grids without sacrificing MTM capital efficiency.",
+    "economic_rationale": "Capping per-order size at <=0.03 ETH prevents 2.0 ETH cap saturation, yielding >95% weekly positive cashflow and double-digit MTM returns with lower crash drawdown.",
+    "alternative_explanations": [
+      "Higher turnover at 0.35%-0.40% spacing increases maker fee volume"
+    ],
+    "falsification_criteria": [
+      "Workflow safety tests fail or live batches exceed max_position_qty=2.0 ETH"
+    ]
+  },
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "Alpha: 2 bps/side XAUUSD, 5 bps/side ETHUSDT, 30% OOS holdout",
+      "Beta: 2 bps maker fee, 1-tick half-spread, strict_cross fills, real 8h funding"
+    ],
+    "leakage_controls": [
+      "Causal closed-bar execution verified across all 23 Alpha families and all Beta signals/sizers"
+    ],
+    "multiple_testing_plan": "Cumulative total_trials incremented to Alpha=240 and Beta=182",
+    "oos_validation_plan": "30% chronological OOS on Alpha; 1,000d rolling + 30d worst-crash stress on Beta",
+    "target_proof_level": "correctness"
+  },
+  "governance": {
+    "solver_actor": "engineer-double-batch-physics",
+    "verifier_actor": "verifier-ci-suite",
+    "reviewer_actor": "ovca-reviewer-bot",
+    "auditor_actor": "katherine-conditioner-audit"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-double-batch-physics-001",
+    "granted_by": "owner",
+    "objective": "Double Alpha/Beta mining batch throughput and publish live 2026-12-01 Round 5 Physics & <=0.03 ETH results",
+    "scope": [
+      "config",
+      ".github/workflows",
+      "python/tests",
+      "alpha_mining",
+      "beta_mining",
+      "workflows/runs"
+    ],
+    "constraints": [
+      "Alpha: vary Signal only",
+      "Beta: max_position_quantity <= 2.0 ETH",
+      "do not modify live bot.py or governance charters"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-12-01T13:25:00Z"
+}

@@ -1,11 +1,11 @@
 {
   "schema_version": "1.0",
-  "description": "Curated daily 20-model Alpha Mining queue (10 XAUUSD + 10 ETHUSDT per day, split into 2 rounds x 10 models = 5 XAUUSD + 5 ETHUSDT per round) across M5, M15, M30, H1, H4, and D1.",
-  "models_per_day": 20,
-  "models_per_symbol_per_day": 10,
-  "models_per_round": 10,
-  "models_per_symbol_per_round": 5,
-  "rounds_per_day": 2,
+  "description": "Curated daily 80-model Alpha Mining queue (40 XAUUSD + 40 ETHUSDT per day, split into 4 rounds x 20 models = 10 XAUUSD + 10 ETHUSDT per round) across M5, M15, M30, H1, H4, and D1.",
+  "models_per_day": 80,
+  "models_per_symbol_per_day": 40,
+  "models_per_round": 20,
+  "models_per_symbol_per_round": 10,
+  "rounds_per_day": 4,
   "auto_innovate": true,
   "symbols": ["XAUUSD", "ETHUSDT"],
   "defaults": {

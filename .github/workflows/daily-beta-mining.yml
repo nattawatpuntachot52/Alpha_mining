@@ -1,26 +1,26 @@
-name: Daily Beta Mining Factory (4 Rounds x 5 = 20 Models/Day + 9-Panel Dashboard)
+name: Daily Beta Mining Factory (4 Rounds x 10 = 40 Models/Day + 9-Panel Dashboard)
 
 on:
   schedule:
-    # Round 1: Daily 07:30 ICT (00:30 UTC) — 5 models before Katherine-HQ 08:00 ICT Morning Digest
+    # Round 1: Daily 07:30 ICT (00:30 UTC) — 10 models before Katherine-HQ 08:00 ICT Morning Digest
     - cron: "30 0 * * *"
-    # Round 2: Daily 11:30 ICT (04:30 UTC) — +5 models (10/day)
+    # Round 2: Daily 11:30 ICT (04:30 UTC) — +10 models (20/day)
     - cron: "30 4 * * *"
-    # Round 3: Daily 15:30 ICT (08:30 UTC) — +5 models (15/day)
+    # Round 3: Daily 15:30 ICT (08:30 UTC) — +10 models (30/day)
     - cron: "30 8 * * *"
-    # Round 4: Daily 19:30 ICT (12:30 UTC) — +5 models (accumulates to 20 models/day)
+    # Round 4: Daily 19:30 ICT (12:30 UTC) — +10 models (accumulates to 40 models/day)
     - cron: "30 12 * * *"
   workflow_dispatch:
     inputs:
       signals:
-        description: "Optional comma-separated signal specs override (leave blank to auto-pick next 5 unmined models from daily_queue.json)"
+        description: "Optional comma-separated signal specs override (leave blank to auto-pick next 10 unmined models from daily_queue.json)"
         required: false
         default: ""
         type: string
       batch_size:
-        description: "Number of models to mine per round from daily_queue.json when signals is blank (default: 5)"
+        description: "Number of models to mine per round from daily_queue.json when signals is blank (default: 10)"
         required: false
-        default: "5"
+        default: "10"
         type: string
       round:
         description: "Optional round number (0 = auto next round up to 4/day)"
@@ -54,7 +54,7 @@ concurrency:
 jobs:
   daily-beta-mining:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -89,8 +89,8 @@ jobs:
             echo "Invalid days: $DAYS" >&2
             exit 1
           fi
-          BATCH_SIZE="${INPUT_BATCH_SIZE:-5}"
-          if [[ ! "$BATCH_SIZE" =~ ^[0-9]+$ ]] || [[ "$BATCH_SIZE" -lt 1 ]] || [[ "$BATCH_SIZE" -gt 15 ]]; then
+          BATCH_SIZE="${INPUT_BATCH_SIZE:-10}"
+          if [[ ! "$BATCH_SIZE" =~ ^[0-9]+$ ]] || [[ "$BATCH_SIZE" -lt 1 ]] || [[ "$BATCH_SIZE" -gt 20 ]]; then
             echo "Invalid batch_size: $BATCH_SIZE" >&2
             exit 1
           fi

@@ -1,10 +1,10 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-12-01)
 
-- **Generated (UTC):** `2026-12-01T12:16:29Z`
-- **Batch Models Tested Today:** `20` | **Cumulative Total Trials (`N_trials`):** `172`
+- **Generated (UTC):** `2026-12-01T13:24:41Z`
+- **Batch Models Tested Today:** `30` | **Cumulative Total Trials (`N_trials`):** `182`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
-## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-01 — 20 โมเดล)
+## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-01 — 30 โมเดล)
 
 | Model ID | Signal | Spacing (Avg%) | Realized Cashflow | Wk+ % | Max DD (%) | CF / DD | MTM Return | Crash -46% DD | Trades (Win%) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -28,6 +28,16 @@
 | `beta_170_rsi_trend_21_50_50_atr_60_4_5_0_40_1_60_net_dyn_size_us` | `rsi_trend_21_50_50` | `atr_60_4.5_0.40_1.60` (0.53%) | +3077.24 (+30.77%) | 90.7% | 21.08% | 1.46x | +13.01% | 6.54% | 3,577 (100.0%) |
 | `beta_171_ema_13_55_fixed_0_60_net_fixed_1_5_size_usd_85` | `ema_13_55` | `fixed_0.60` (0.60%) | +3108.74 (+31.09%) | 88.5% | 21.02% | 1.48x | +13.83% | 5.12% | 1,569 (100.0%) |
 | `beta_172_ema_13_55_fixed_0_50_net_fixed_1_0_size_fixed_0_015` | `ema_13_55` | `fixed_0.50` (0.50%) | +1978.47 (+19.78%) | 100.0% | 15.55% | 1.27x | +7.58% | 3.19% | 2,577 (100.0%) |
+| `beta_173_pure_grid_fixed_0_40_net_fixed_1_0_size_usd_25_0_005_0` | `pure_grid` | `fixed_0.40` (0.40%) | +3014.65 (+30.15%) | 95.0% | 17.42% | 1.73x | +15.59% | 5.23% | 12,250 (100.0%) |
+| `beta_174_pure_grid_fixed_0_35_net_fixed_0_8_size_fixed_0_01` | `pure_grid` | `fixed_0.35` (0.35%) | +3403.67 (+34.04%) | 75.5% | 27.74% | 1.23x | +7.13% | 7.69% | 13,182 (100.0%) |
+| `beta_175_pure_grid_atr_60_4_5_0_35_1_40_net_dyn_size_usd_30_0_00` | `pure_grid` | `atr_60_4.5_0.35_1.40` (0.58%) | +2081.15 (+20.81%) | 100.0% | 16.16% | 1.29x | +8.61% | 5.31% | 15,814 (100.0%) |
+| `beta_176_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0_size_u` | `spring_hooke_45_-0.5_0.6` | `fixed_0.40` (0.40%) | +2561.37 (+25.61%) | 99.3% | 16.33% | 1.57x | +12.72% | 4.47% | 9,259 (100.0%) |
+| `beta_177_spring_hooke_45_0_5_0_6_fixed_0_35_net_fixed_0_8_size_f` | `spring_hooke_45_-0.5_0.6` | `fixed_0.35` (0.35%) | +2969.05 (+29.69%) | 88.5% | 24.76% | 1.20x | +7.65% | 6.43% | 10,488 (100.0%) |
+| `beta_178_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_dyn_si` | `spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.48%) | +2030.43 (+20.30%) | 100.0% | 16.68% | 1.22x | +8.31% | 4.90% | 12,969 (100.0%) |
+| `beta_179_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size_usd` | `reynolds_lam_30_0.45` | `fixed_0.40` (0.40%) | +2735.85 (+27.36%) | 99.3% | 16.29% | 1.68x | +15.25% | 4.34% | 3,952 (100.0%) |
+| `beta_180_reynolds_lam_30_0_45_fixed_0_35_net_fixed_0_8_size_fixe` | `reynolds_lam_30_0.45` | `fixed_0.35` (0.35%) | +3131.79 (+31.32%) | 84.2% | 25.70% | 1.22x | +8.30% | 6.69% | 4,036 (100.0%) |
+| `beta_181_reynolds_lam_30_0_45_atr_60_4_5_0_35_1_40_net_dyn_size` | `reynolds_lam_30_0.45` | `atr_60_4.5_0.35_1.40` (0.56%) | +2286.23 (+22.86%) | 100.0% | 15.65% | 1.46x | +11.64% | 4.72% | 3,662 (100.0%) |
+| `beta_182_kinematic_brake_20_0_25_fixed_0_40_net_fixed_1_0_size_u` | `kinematic_brake_20_0.25` | `fixed_0.40` (0.40%) | +2280.78 (+22.81%) | 99.3% | 14.03% | 1.63x | +12.36% | 4.04% | 2,464 (100.0%) |
 
 ## 2. Cumulative Top-9 Ranking Board (Cashflow สูงสุด → DD ต่ำสุด)
 
