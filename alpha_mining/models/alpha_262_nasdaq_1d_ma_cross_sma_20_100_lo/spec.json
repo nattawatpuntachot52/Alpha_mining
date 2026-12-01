@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_262_nasdaq_1d_ma_cross_sma_20_100_lo",
+  "trial_number": 262,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"ma_cross\",\"params\":{\"fast\":20,\"ma\":\"sma\",\"slow\":100},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "ma_cross",
+  "params": {
+    "ma": "sma",
+    "fast": 20,
+    "slow": 100
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_core_trend",
+  "hypothesis": "D1 SMA 20/100 medium-macro trend filter avoids bear-market drawdowns on NQ=F.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-24",
+  "updated_at_utc": "2026-12-01T16:12:26Z",
+  "spec_sha256": "sha256:ebb6d13b4f4fad0f1e223f401a7a7e9d289937d913ecf08446247e678e8c6d1c"
+}

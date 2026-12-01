@@ -10,7 +10,7 @@ from typing import Any, Mapping
 
 from .alpha_signals import DIRECTIONS, FAMILIES, TIMEFRAME_MS, AlphaSpecError
 
-KNOWN_SYMBOLS = ("XAUUSD", "ETHUSDT")
+KNOWN_SYMBOLS = ("XAUUSD", "ETHUSDT", "NASDAQ")
 _DIR_CODE = {"long_only": "lo", "short_only": "so", "long_short": "ls"}
 
 

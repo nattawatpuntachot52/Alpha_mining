@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_276_nasdaq_30m_bollinger_reversion_20_2_0_0_0_lo",
+  "trial_number": 276,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"bollinger_reversion\",\"params\":{\"exit_z\":0.0,\"k\":2.0,\"period\":20},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "30m",
+  "family": "bollinger_reversion",
+  "params": {
+    "period": 20,
+    "k": 2.0,
+    "exit_z": 0.0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_reversion",
+  "hypothesis": "M30 Bollinger -2sigma pullback long on NQ=F futures.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-25",
+  "updated_at_utc": "2026-12-01T16:12:28Z",
+  "spec_sha256": "sha256:b055dab106eb0d2552ff2969fbbd225d92b6261c7e52913cee0b2b7df9d10703"
+}

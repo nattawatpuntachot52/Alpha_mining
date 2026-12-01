@@ -150,11 +150,12 @@ class TestAlphaQueueAndTwoRoundCLI(unittest.TestCase):
         qpath = REPO_ROOT / "config" / "alpha_mining" / "daily_queue.json"
         self.assertTrue(qpath.is_file())
         q = json.loads(qpath.read_text(encoding="utf-8"))
-        self.assertEqual(q["models_per_day"], 80)
+        self.assertEqual(q["models_per_day"], 120)
         self.assertEqual(q["models_per_symbol_per_day"], 40)
-        self.assertEqual(q["models_per_round"], 20)
+        self.assertEqual(q["models_per_round"], 30)
         self.assertEqual(q["models_per_symbol_per_round"], 10)
         self.assertEqual(q["rounds_per_day"], 4)
+        self.assertEqual(q["symbols"], ["XAUUSD", "ETHUSDT", "NASDAQ"])
 
         cands = q["candidates"]
         self.assertGreaterEqual(len(cands), 140)
@@ -193,8 +194,8 @@ class TestAlphaQueueAndTwoRoundCLI(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 0, proc.stderr)
             nb = json.loads(proc.stdout)
-            self.assertEqual(nb["count"], 10)
-            self.assertEqual(nb["by_symbol"], {"XAUUSD": 5, "ETHUSDT": 5})
+            self.assertEqual(nb["count"], 15)
+            self.assertEqual(nb["by_symbol"], {"XAUUSD": 5, "ETHUSDT": 5, "NASDAQ": 5})
 
     def test_two_rounds_accumulate_on_same_date_and_render_offline_dashboard(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -249,6 +250,8 @@ class TestAlphaQueueAndTwoRoundCLI(unittest.TestCase):
                 str(mini_queue),
                 "--per-symbol",
                 "2",
+                "--symbols",
+                "XAUUSD,ETHUSDT",
                 "--local-dir",
                 str(local_dir),
                 "--min-trades",
@@ -304,6 +307,8 @@ class TestAlphaQueueAndTwoRoundCLI(unittest.TestCase):
                 str(mini_queue),
                 "--per-symbol",
                 "1",
+                "--symbols",
+                "XAUUSD,ETHUSDT",
                 "--local-dir",
                 str(local_dir),
                 "--min-trades",
@@ -336,6 +341,58 @@ class TestAlphaQueueAndTwoRoundCLI(unittest.TestCase):
             batch2 = generate_novel_alpha_specs(store, "ETHUSDT", 12, exclude_keys=keys1)
             self.assertEqual(len(batch2), 12)
             self.assertTrue(keys1.isdisjoint({s.key() for s in batch2}))
+
+    def test_nasdaq_yahoo_loader_and_4h_resample(self) -> None:
+        from alpha_mining.research.alpha_data import load_asset_series
+
+        t0_sec = 1_704_067_200
+        ts = [t0_sec + i * 3600 for i in range(900)]
+        opens = [20000.0 + i * 0.5 for i in range(900)]
+        highs = [o + 25.0 for o in opens]
+        lows = [o - 20.0 for o in opens]
+        closes = [o + 5.0 for o in opens]
+        vols = [1000.0 for _ in range(900)]
+        fake_json = json.dumps(
+            {
+                "chart": {
+                    "result": [
+                        {
+                            "timestamp": ts,
+                            "indicators": {
+                                "quote": [
+                                    {
+                                        "open": opens,
+                                        "high": highs,
+                                        "low": lows,
+                                        "close": closes,
+                                        "volume": vols,
+                                    }
+                                ]
+                            },
+                        }
+                    ]
+                }
+            }
+        ).encode("utf-8")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache_dir = Path(tmp) / "cache"
+            calls: list[str] = []
+
+            def fake_transport(url: str) -> bytes:
+                calls.append(url)
+                return fake_json
+
+            s4h, meta = load_asset_series("NASDAQ", "4h", cache_dir=cache_dir, transport=fake_transport)
+            self.assertGreaterEqual(len(s4h), 220)
+            self.assertEqual(meta["asset"], "NASDAQ")
+            self.assertEqual(meta["source"], "yahoo_chart:NQ=F")
+            self.assertEqual(len(calls), 1)
+            # Second call reads from disk cache
+            s4h_cached, meta2 = load_asset_series("NASDAQ", "4h", cache_dir=cache_dir, transport=fake_transport)
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(meta2["cache_hits"], 1)
+            self.assertEqual(len(s4h_cached), len(s4h))
 
 
 if __name__ == "__main__":

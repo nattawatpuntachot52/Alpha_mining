@@ -1,26 +1,26 @@
-name: "Daily Alpha Mining Factory (4 Rounds x 20 = 80 Models/Day | XAUUSD + ETHUSDT)"
+name: "Daily Alpha Mining Factory (4 Rounds x 30 = 120 Models/Day | XAUUSD + ETHUSDT + NASDAQ)"
 
 on:
   schedule:
-    # Round 1: Daily 07:15 ICT (00:15 UTC) — 20 models (10 XAUUSD + 10 ETHUSDT)
+    # Round 1: Daily 07:15 ICT (00:15 UTC) — 30 models (10 XAUUSD + 10 ETHUSDT + 10 NASDAQ)
     - cron: "15 0 * * *"
-    # Round 2: Daily 11:15 ICT (04:15 UTC) — +20 models (40/day)
+    # Round 2: Daily 11:15 ICT (04:15 UTC) — +30 models (60/day)
     - cron: "15 4 * * *"
-    # Round 3: Daily 15:15 ICT (08:15 UTC) — +20 models (60/day)
+    # Round 3: Daily 15:15 ICT (08:15 UTC) — +30 models (90/day)
     - cron: "15 8 * * *"
-    # Round 4: Daily 19:15 ICT (12:15 UTC) — +20 models (accumulates to 80 models/day: 40 XAUUSD + 40 ETHUSDT)
+    # Round 4: Daily 19:15 ICT (12:15 UTC) — +30 models (accumulates to 120 models/day: 40 XAUUSD + 40 ETHUSDT + 40 NASDAQ)
     - cron: "15 12 * * *"
   workflow_dispatch:
     inputs:
       per_symbol:
-        description: "Models per symbol per round (default: 10 -> 10 XAUUSD + 10 ETHUSDT = 20/round, 80/day)"
+        description: "Models per symbol per round (default: 10 -> 10 XAUUSD + 10 ETHUSDT + 10 NASDAQ = 30/round, 120/day)"
         required: false
         default: "10"
         type: string
       symbols:
-        description: "Comma-separated symbols (default: XAUUSD,ETHUSDT)"
+        description: "Comma-separated symbols (default: XAUUSD,ETHUSDT,NASDAQ)"
         required: false
-        default: "XAUUSD,ETHUSDT"
+        default: "XAUUSD,ETHUSDT,NASDAQ"
         type: string
       round:
         description: "Optional round number (0 = auto next round up to 4/day)"
@@ -89,7 +89,7 @@ jobs:
             echo "Invalid per_symbol: $PER_SYMBOL" >&2
             exit 1
           fi
-          SYMBOLS="${INPUT_SYMBOLS:-XAUUSD,ETHUSDT}"
+          SYMBOLS="${INPUT_SYMBOLS:-XAUUSD,ETHUSDT,NASDAQ}"
           if [[ ! "$SYMBOLS" =~ ^[A-Z0-9,]+$ ]]; then
             echo "Invalid symbols: $SYMBOLS" >&2
             exit 1
@@ -251,7 +251,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
           git add alpha_mining/
-          git commit -m "chore(alpha-mining): daily ${MODEL_COUNT}-model XAUUSD+ETH batch (${ROUNDS_TAG}) & 9-panel dashboard (${BATCH_DATE})"
+          git commit -m "chore(alpha-mining): daily ${MODEL_COUNT}-model XAUUSD+ETH+NASDAQ batch (${ROUNDS_TAG}) & 9-panel dashboard (${BATCH_DATE})"
           git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"
 
           PY_VER=$(python3 --version 2>&1)
@@ -286,7 +286,7 @@ jobs:
             echo '```'
           } > "$PR_BODY_FILE"
 
-          PR_TITLE="chore(alpha-mining): daily ${MODEL_COUNT}-model XAUUSD+ETH batch (${ROUNDS_TAG}) & 9-panel dashboard (${BATCH_DATE})"
+          PR_TITLE="chore(alpha-mining): daily ${MODEL_COUNT}-model XAUUSD+ETH+NASDAQ batch (${ROUNDS_TAG}) & 9-panel dashboard (${BATCH_DATE})"
           EXISTING_PR_NUM=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // ""')
           if [[ -n "$EXISTING_PR_NUM" ]]; then
             gh pr edit "$EXISTING_PR_NUM" -R "$REPO" --title "$PR_TITLE" --body-file "$PR_BODY_FILE"

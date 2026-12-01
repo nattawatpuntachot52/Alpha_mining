@@ -1,0 +1,29 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_275_nasdaq_1h_impulse_efficiency_3_20_1_6_0_68_8_continuat",
+  "trial_number": 275,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"impulse_efficiency\",\"params\":{\"er_threshold\":0.68,\"hold_bars\":8,\"k\":3,\"mode\":\"continuation\",\"w\":20,\"z_threshold\":1.6},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1h",
+  "family": "impulse_efficiency",
+  "params": {
+    "k": 3,
+    "w": 20,
+    "z_threshold": 1.6,
+    "er_threshold": 0.68,
+    "hold_bars": 8,
+    "mode": "continuation"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_impulse",
+  "hypothesis": "H1 Impulse Efficiency continuation catches clean institutional momentum legs on NQ=F.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-25",
+  "updated_at_utc": "2026-12-01T16:12:28Z",
+  "spec_sha256": "sha256:9799747b4546d0fb9ff6c4a58d32b71327b7ce8ae22193d6b46d7f1bf04ab502"
+}

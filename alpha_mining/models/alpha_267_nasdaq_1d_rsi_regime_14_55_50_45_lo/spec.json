@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_267_nasdaq_1d_rsi_regime_14_55_50_45_lo",
+  "trial_number": 267,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"rsi_regime\",\"params\":{\"lower\":45,\"mid\":50,\"period\":14,\"upper\":55},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "rsi_regime",
+  "params": {
+    "period": 14,
+    "upper": 55,
+    "mid": 50,
+    "lower": 45
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_core_trend",
+  "hypothesis": "D1 RSI(14) regime filter stays invested during equity bull impulses.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-24",
+  "updated_at_utc": "2026-12-01T16:12:26Z",
+  "spec_sha256": "sha256:63a589587d66a3ac745b32d1565efecbc32ec6e1c915511a6d6ec14b934748ae"
+}

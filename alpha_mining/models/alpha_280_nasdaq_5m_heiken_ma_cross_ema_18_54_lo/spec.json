@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_280_nasdaq_5m_heiken_ma_cross_ema_18_54_lo",
+  "trial_number": 280,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"heiken_ma_cross\",\"params\":{\"fast\":18,\"ma\":\"ema\",\"slow\":54},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "5m",
+  "family": "heiken_ma_cross",
+  "params": {
+    "ma": "ema",
+    "fast": 18,
+    "slow": 54
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_m5",
+  "hypothesis": "M5 Heikin-Ashi EMA 18/54 micro-trend on NQ=F.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-25",
+  "updated_at_utc": "2026-12-01T16:12:29Z",
+  "spec_sha256": "sha256:0ce4d43dabd4cec7822e0193df00d7dce2e89216d0fdc71a7b252e46d5240825"
+}

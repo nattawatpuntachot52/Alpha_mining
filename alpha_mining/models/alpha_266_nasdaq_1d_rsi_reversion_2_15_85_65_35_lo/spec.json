@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_266_nasdaq_1d_rsi_reversion_2_15_85_65_35_lo",
+  "trial_number": 266,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"rsi_reversion\",\"params\":{\"buy_below\":15,\"exit_long\":65,\"exit_short\":35,\"period\":2,\"sell_above\":85},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "rsi_reversion",
+  "params": {
+    "period": 2,
+    "buy_below": 15,
+    "sell_above": 85,
+    "exit_long": 65,
+    "exit_short": 35
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_reversion",
+  "hypothesis": "Connors RSI(2) < 15 classic NASDAQ pullback long-only signal.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-24",
+  "updated_at_utc": "2026-12-01T16:12:26Z",
+  "spec_sha256": "sha256:2a3f0d15606d6e34cf6c27a8db1ee5f52aef6b94463017590d64021cc1aac6fc"
+}

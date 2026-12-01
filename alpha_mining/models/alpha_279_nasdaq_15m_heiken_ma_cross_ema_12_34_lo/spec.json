@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_279_nasdaq_15m_heiken_ma_cross_ema_12_34_lo",
+  "trial_number": 279,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"heiken_ma_cross\",\"params\":{\"fast\":12,\"ma\":\"ema\",\"slow\":34},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "heiken_ma_cross",
+  "params": {
+    "ma": "ema",
+    "fast": 12,
+    "slow": 34
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_intraday",
+  "hypothesis": "M15 Heikin-Ashi EMA 12/34 intraday trend on NQ=F.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-25",
+  "updated_at_utc": "2026-12-01T16:12:29Z",
+  "spec_sha256": "sha256:07d4a75768a3cfadf90b16faf4d393bb8c5c37bfa5e4fd70c5563ec6dc586bd2"
+}

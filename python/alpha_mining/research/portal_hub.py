@@ -200,9 +200,11 @@ def collect_unified_portal_payload(
 
     xau_leaders, xau_qual = _leaders_for_symbol(alpha_rank, "XAUUSD", limit=3)
     eth_leaders, eth_qual = _leaders_for_symbol(alpha_rank, "ETHUSDT", limit=3)
+    nas_leaders, nas_qual = _leaders_for_symbol(alpha_rank, "NASDAQ", limit=3)
     all_alpha_models = list(alpha_rank.get("top_ranked") or []) + list(alpha_rank.get("disqualified") or [])
     xau_total = sum(1 for m in all_alpha_models if m.get("symbol") == "XAUUSD")
     eth_total = sum(1 for m in all_alpha_models if m.get("symbol") == "ETHUSDT")
+    nas_total = sum(1 for m in all_alpha_models if m.get("symbol") == "NASDAQ")
 
     all_dates = sorted(
         {d["batch_date"] for d in alpha_days} | {d["batch_date"] for d in beta_days},
@@ -231,6 +233,7 @@ def collect_unified_portal_payload(
             "qualified_count": int(alpha_rank.get("qualified_count", 0)),
             "xau": {"total": xau_total, "qualified": xau_qual, "leaders": xau_leaders},
             "eth": {"total": eth_total, "qualified": eth_qual, "leaders": eth_leaders},
+            "nas": {"total": nas_total, "qualified": nas_qual, "leaders": nas_leaders},
         },
         "beta": {
             "prefix": beta_prefix.strip("/"),
@@ -279,6 +282,8 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       --cyan-soft: rgba(6, 182, 212, 0.14);
       --blue: #3b82f6;
       --blue-soft: rgba(59, 130, 246, 0.14);
+      --purple: #a855f7;
+      --purple-soft: rgba(168, 85, 247, 0.14);
       --ok: #22c55e;
       --warn: #eab308;
     }}
@@ -296,6 +301,8 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       --cyan-soft: rgba(8, 145, 178, 0.10);
       --blue: #2563eb;
       --blue-soft: rgba(37, 99, 235, 0.10);
+      --purple: #7e22ce;
+      --purple-soft: rgba(126, 34, 206, 0.10);
       --ok: #16a34a;
       --warn: #ca8a04;
     }}
@@ -331,7 +338,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     .wrap {{ max-width: 1280px; margin: 24px auto 48px; padding: 0 20px; display: flex; flex-direction: column; gap: 22px; }}
     .intro h1 {{ margin: 0; font-size: 22px; font-weight: 800; }}
     .intro p {{ margin: 4px 0 0; color: var(--mut); font-size: 14px; }}
-    .cats {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; align-items: stretch; }}
+    .cats {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; }}
     @media (max-width: 1020px) {{ .cats {{ grid-template-columns: 1fr; }} }}
     .cat {{
       background: var(--card); border: 1px solid var(--bd); border-radius: 16px;
@@ -339,6 +346,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     }}
     .cat.gold {{ border-top: 4px solid var(--gold); }}
     .cat.cyan {{ border-top: 4px solid var(--cyan); }}
+    .cat.purple {{ border-top: 4px solid var(--purple); }}
     .cat.blue {{ border-top: 4px solid var(--blue); }}
     .badge {{
       display: inline-block; padding: 4px 10px; border-radius: 999px;
@@ -346,6 +354,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     }}
     .badge.gold {{ background: var(--gold-soft); color: var(--gold); }}
     .badge.cyan {{ background: var(--cyan-soft); color: var(--cyan); }}
+    .badge.purple {{ background: var(--purple-soft); color: var(--purple); }}
     .badge.blue {{ background: var(--blue-soft); color: var(--blue); }}
     .cat h2 {{ margin: 8px 0 4px; font-size: 19px; font-weight: 800; }}
     .cat-sub {{ margin: 0; color: var(--mut); font-size: 13px; }}
@@ -378,6 +387,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     .cta:hover {{ filter: brightness(1.08); }}
     .cta.gold {{ background: var(--gold); color: #0b1017; }}
     .cta.cyan {{ background: var(--cyan); color: #061318; }}
+    .cta.purple {{ background: var(--purple); color: #ffffff; }}
     .cta.blue {{ background: var(--blue); color: #ffffff; }}
     .history {{
       background: var(--card); border: 1px solid var(--bd); border-radius: 14px;
@@ -421,6 +431,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
         <a class="m-link" href="library.html">ห้องสมุดโมเดล</a>
         <a class="m-link" href="{a_base}#sym=XAUUSD">ALPHA · ทองคำ (XAUUSD)</a>
         <a class="m-link" href="{a_base}#sym=ETHUSDT">ALPHA · ETH</a>
+        <a class="m-link" href="{a_base}#sym=NASDAQ">ALPHA · NASDAQ</a>
         <a class="m-link" href="{b_base}">BETA · ETH Grid</a>
         <button id="theme-toggle" type="button" class="theme-btn">สลับสีพื้นหลัง</button>
       </div>
@@ -430,7 +441,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
   <main class="wrap">
     <div class="intro">
       <h1>เลือกหมวดที่ต้องการดูผลทดสอบ</h1>
-      <p id="intro-sub">แยกเป็น 3 หมวดชัดเจน ไม่ซ้ำซ้อน — กดปุ่มในกล่องเพื่อเข้าดูกราฟ 9 ช่องของหมวดนั้นได้ทันที</p>
+      <p id="intro-sub">แยกเป็น 4 หมวดชัดเจน ไม่ซ้ำซ้อน — กดปุ่มในกล่องเพื่อเข้าดูกราฟ 9 ช่องของหมวดนั้นได้ทันที</p>
     </div>
 
     <section class="cats">
@@ -439,7 +450,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
         <div>
           <span class="badge gold">หมวด 1 · ALPHA TRACK (XAUUSD)</span>
           <h2>ทองคำ — จับทิศทาง (XAUUSD)</h2>
-          <p class="cat-sub">ทดสอบทุก Timeframe (M5–D1) · วันละ 20 โมเดล (4 รอบ)</p>
+          <p class="cat-sub">ทดสอบทุก Timeframe (M5–D1) · วันละ 40 โมเดล (4 รอบ)</p>
           <div class="stat-strip" id="stat-xau"></div>
         </div>
         <div class="leader-list">
@@ -457,7 +468,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
         <div>
           <span class="badge cyan">หมวด 2 · ALPHA TRACK (ETHUSDT)</span>
           <h2>คริปโต — จับทิศทาง (ETHUSDT)</h2>
-          <p class="cat-sub">ทดสอบทุก Timeframe (M5–D1) · วันละ 20 โมเดล (4 รอบ)</p>
+          <p class="cat-sub">ทดสอบทุก Timeframe (M5–D1) · วันละ 40 โมเดล (4 รอบ)</p>
           <div class="stat-strip" id="stat-eth"></div>
         </div>
         <div class="leader-list">
@@ -470,12 +481,30 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
         </div>
       </article>
 
-      <!-- 3. BETA TRACK: ETH GRID -->
+      <!-- 3. ALPHA TRACK: NASDAQ -->
+      <article class="cat purple">
+        <div>
+          <span class="badge purple">หมวด 3 · ALPHA TRACK (NASDAQ)</span>
+          <h2>ดัชนีหุ้นสหรัฐฯ — จับทิศทาง (NASDAQ / NQ=F)</h2>
+          <p class="cat-sub">ทดสอบทุก Timeframe (M5–D1) · วันละ 40 โมเดล (4 รอบ)</p>
+          <div class="stat-strip" id="stat-nas"></div>
+        </div>
+        <div class="leader-list">
+          <div class="leader-hdr">โมเดลเด่น (เรียงตามผลงานนอกกลุ่มตัวอย่าง OOS)</div>
+          <div id="list-nas" class="leader-list"></div>
+        </div>
+        <div class="cta-row">
+          <a class="cta purple" href="{a_base}#sym=NASDAQ">เข้าดูกราฟ ALPHA NASDAQ →</a>
+          <a class="cta sub-cta" href="{a_base}#sym=NASDAQ&amp;tab=ranking">ดูอันดับ Top 9 แบบ 9-Panel →</a>
+        </div>
+      </article>
+
+      <!-- 4. BETA TRACK: ETH GRID -->
       <article class="cat blue">
         <div>
-          <span class="badge blue">หมวด 3 · BETA TRACK (GRID CASHFLOW)</span>
+          <span class="badge blue">หมวด 4 · BETA TRACK (GRID CASHFLOW)</span>
           <h2>ETH Grid — สร้างกระแสเงินสด</h2>
-          <p class="cat-sub">LGB154 โซน 5000→500 (1,000 วัน) · วันละ 20 โมเดล (4 รอบ)</p>
+          <p class="cat-sub">LGB154 โซน 5000→500 (1,000 วัน) · วันละ 40 โมเดล (4 รอบ)</p>
           <div class="stat-strip" id="stat-beta"></div>
         </div>
         <div class="leader-list">
@@ -581,6 +610,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
 
     renderAlphaCard("stat-xau", "list-xau", DATA.alpha && DATA.alpha.xau);
     renderAlphaCard("stat-eth", "list-eth", DATA.alpha && DATA.alpha.eth);
+    renderAlphaCard("stat-nas", "list-nas", DATA.alpha && DATA.alpha.nas);
     renderBetaCard();
     renderHistory();
   </script>
