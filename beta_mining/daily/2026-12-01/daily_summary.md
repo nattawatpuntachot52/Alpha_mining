@@ -1,10 +1,10 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-12-01)
 
-- **Generated (UTC):** `2026-12-01T13:24:41Z`
-- **Batch Models Tested Today:** `30` | **Cumulative Total Trials (`N_trials`):** `182`
+- **Generated (UTC):** `2026-12-01T15:05:09Z`
+- **Batch Models Tested Today:** `40` | **Cumulative Total Trials (`N_trials`):** `192`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
-## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-01 — 30 โมเดล)
+## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-01 — 40 โมเดล)
 
 | Model ID | Signal | Spacing (Avg%) | Realized Cashflow | Wk+ % | Max DD (%) | CF / DD | MTM Return | Crash -46% DD | Trades (Win%) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -38,6 +38,16 @@
 | `beta_180_reynolds_lam_30_0_45_fixed_0_35_net_fixed_0_8_size_fixe` | `reynolds_lam_30_0.45` | `fixed_0.35` (0.35%) | +3131.79 (+31.32%) | 84.2% | 25.70% | 1.22x | +8.30% | 6.69% | 4,036 (100.0%) |
 | `beta_181_reynolds_lam_30_0_45_atr_60_4_5_0_35_1_40_net_dyn_size` | `reynolds_lam_30_0.45` | `atr_60_4.5_0.35_1.40` (0.56%) | +2286.23 (+22.86%) | 100.0% | 15.65% | 1.46x | +11.64% | 4.72% | 3,662 (100.0%) |
 | `beta_182_kinematic_brake_20_0_25_fixed_0_40_net_fixed_1_0_size_u` | `kinematic_brake_20_0.25` | `fixed_0.40` (0.40%) | +2280.78 (+22.81%) | 99.3% | 14.03% | 1.63x | +12.36% | 4.04% | 2,464 (100.0%) |
+| `beta_183_kinematic_brake_20_0_25_fixed_0_35_net_fixed_0_8_size_f` | `kinematic_brake_20_0.25` | `fixed_0.35` (0.35%) | +2684.57 (+26.85%) | 97.8% | 21.18% | 1.27x | +9.29% | 5.81% | 2,687 (100.0%) |
+| `beta_184_kinematic_brake_20_0_25_atr_60_4_5_0_35_1_40_net_dyn_si` | `kinematic_brake_20_0.25` | `atr_60_4.5_0.35_1.40` (0.44%) | +2249.44 (+22.49%) | 100.0% | 15.07% | 1.49x | +11.21% | 4.37% | 2,666 (100.0%) |
+| `beta_185_kalman_er_30_0_55_fixed_0_40_net_fixed_1_0_size_usd_25` | `kalman_er_30_0.55` | `fixed_0.40` (0.40%) | +2802.19 (+28.02%) | 95.7% | 17.64% | 1.59x | +13.94% | 4.95% | 9,124 (100.0%) |
+| `beta_186_kalman_er_30_0_55_fixed_0_35_net_fixed_0_8_size_fixed_0` | `kalman_er_30_0.55` | `fixed_0.35` (0.35%) | +3200.33 (+32.00%) | 76.3% | 28.08% | 1.14x | +5.64% | 7.38% | 9,626 (100.0%) |
+| `beta_187_kalman_er_30_0_55_atr_60_4_5_0_35_1_40_net_dyn_size_usd` | `kalman_er_30_0.55` | `atr_60_4.5_0.35_1.40` (0.52%) | +2057.03 (+20.57%) | 100.0% | 16.92% | 1.22x | +8.25% | 5.09% | 10,764 (100.0%) |
+| `beta_188_vwap_z_60_0_6_0_4_fixed_0_40_net_fixed_1_0_size_usd_25` | `vwap_z_60_-0.6_0.4` | `fixed_0.40` (0.40%) | +2519.92 (+25.20%) | 99.3% | 16.31% | 1.54x | +12.74% | 4.29% | 9,109 (100.0%) |
+| `beta_189_vwap_z_60_0_6_0_4_fixed_0_35_net_fixed_0_8_size_fixed_0` | `vwap_z_60_-0.6_0.4` | `fixed_0.35` (0.35%) | +2907.27 (+29.07%) | 89.2% | 24.74% | 1.18x | +7.23% | 6.31% | 10,274 (100.0%) |
+| `beta_190_vwap_z_60_0_6_0_4_atr_60_4_5_0_35_1_40_net_dyn_size_usd` | `vwap_z_60_-0.6_0.4` | `atr_60_4.5_0.35_1.40` (0.48%) | +2003.77 (+20.04%) | 100.0% | 16.52% | 1.21x | +8.03% | 4.66% | 12,809 (100.0%) |
+| `beta_191_sweep_rev_30_fixed_0_40_net_fixed_1_0_size_usd_25_0_005` | `sweep_rev_30` | `fixed_0.40` (0.40%) | +594.57 (+5.95%) | 4.3% | 3.99% | 1.49x | +4.74% | 0.58% | 48 (100.0%) |
+| `beta_192_sweep_rev_30_fixed_0_35_net_fixed_0_8_size_fixed_0_01` | `sweep_rev_30` | `fixed_0.35` (0.35%) | +538.42 (+5.38%) | 4.3% | 4.87% | 1.11x | +3.19% | 0.82% | 49 (100.0%) |
 
 ## 2. Cumulative Top-9 Ranking Board (Cashflow สูงสุด → DD ต่ำสุด)
 
