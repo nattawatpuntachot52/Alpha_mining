@@ -18,9 +18,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_core_trend",
-  "hypothesis": "D1 EMA 10/50 trend following on NASDAQ-100 futures (NQ=F) rides secular tech bull regimes.",
+  "hypothesis": "D1 EMA 10/50 trend following on NASDAQ-100 proxy (QQQUSDT) rides secular tech bull regimes.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-12-01T16:12:26Z",
-  "spec_sha256": "sha256:efcf1140e31b9088c19a197d34ef0d49712bc492590f153240d63b94bc65111f"
+  "updated_at_utc": "2026-12-01T16:32:32Z",
+  "spec_sha256": "sha256:51b4e55921e760b89f1f5e717423e94234b00b7e5d2085605b01df78cc85b002"
 }

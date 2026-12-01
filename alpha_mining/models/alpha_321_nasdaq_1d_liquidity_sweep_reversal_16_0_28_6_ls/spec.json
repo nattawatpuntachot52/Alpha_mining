@@ -21,6 +21,6 @@
   "hypothesis": "Signal-only 16-bar liquidity sweep rejection (wick>=28%) on NASDAQ 1d.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-27",
-  "updated_at_utc": "2026-12-01T16:12:34Z",
-  "spec_sha256": "sha256:7ea2c9a494b07f684ce282b47db62f1771102387c867548481585439916d4028"
+  "updated_at_utc": "2026-12-01T16:32:52Z",
+  "spec_sha256": "sha256:e0b6de8aa60f3b499c83518667494f674d92419a089f3187a739863c4e226693"
 }

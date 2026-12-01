@@ -20,6 +20,6 @@
   "hypothesis": "H4 Donchian 30/12 captures multi-session NASDAQ breakouts.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-12-01T16:12:26Z",
-  "spec_sha256": "sha256:6f800f7c35638550fa96627c959264b270d91b2addd08fdd7bf4269c930399aa"
+  "updated_at_utc": "2026-12-01T16:32:33Z",
+  "spec_sha256": "sha256:ea43cc49d57b1c0b374d1ad05fcb97fd47ab565a655106c0e2c54cb10d1a461f"
 }

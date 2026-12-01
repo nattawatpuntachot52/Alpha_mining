@@ -19,9 +19,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_physics",
-  "hypothesis": "Fluid Reynolds laminar breakout on NQ=F D1 captures smooth trend transitions.",
+  "hypothesis": "Fluid Reynolds laminar breakout on QQQUSDT D1 captures smooth trend transitions.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-12-01T16:12:26Z",
-  "spec_sha256": "sha256:b30b4deaa27b9aba5ca766abba758067a9b8e2a3023f68c739b6822737942a61"
+  "updated_at_utc": "2026-12-01T16:32:32Z",
+  "spec_sha256": "sha256:dde10e57c48d3a958d400d2e31d34ecff85698cac969fdbb29c424a04080618b"
 }

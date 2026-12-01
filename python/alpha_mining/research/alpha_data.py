@@ -7,6 +7,8 @@ Assets
   the gold-backed ``PAXGUSDT`` spot market (Binance Vision ``spot``) which tracks LBMA gold. It trades
   24/7 (no weekend gaps) and so is a PROXY for broker XAUUSD; every run records this in the loader
   metadata. A local MT5/CSV export (``--local-dir``) overrides the proxy for exact broker data.
+* ``NASDAQ``  — NASDAQ-100 equity index proxy. Uses Binance USD-M ``QQQUSDT`` perpetual klines (Binance
+  Vision ``um``, listed ``2026-04-06``), trading 24/7 with ``5.0`` bps/side cost assumption.
 
 Timeframes
 ----------
@@ -19,11 +21,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-import json
 from pathlib import Path
 from typing import Any, Sequence
-from urllib.parse import quote
-import urllib.request
 
 from ..strategy.lgb154 import Bar
 from .alpha_signals import TIMEFRAME_MS, Series
@@ -39,6 +38,7 @@ class AssetConfig:
     is_proxy: bool
     description: str
     source: str = "binance_vision"
+    min_start_date: date | None = None
 
 
 ASSETS: dict[str, AssetConfig] = {
@@ -60,12 +60,13 @@ ASSETS: dict[str, AssetConfig] = {
     ),
     "NASDAQ": AssetConfig(
         symbol="NASDAQ",
-        vision_symbol="NQ=F",
-        market="yahoo",
-        cost_bps_per_side=2.0,
+        vision_symbol="QQQUSDT",
+        market="um",
+        cost_bps_per_side=5.0,
         is_proxy=True,
-        source="yahoo_chart",
-        description="NASDAQ-100. Public feed = NQ=F (E-mini Nasdaq-100 futures, ~23h/day) via Yahoo Finance; ~2 bps/side spread+slippage.",
+        source="binance_vision",
+        min_start_date=date(2026, 4, 6),
+        description="NASDAQ-100. Public feed = Binance USD-M QQQUSDT perpetual proxy (listed 2026-04-06); 5 bps/side (taker fee + slippage).",
     ),
 }
 
@@ -109,79 +110,6 @@ def _clean(bars: Sequence[Bar]) -> list[Bar]:
     return [b for b in bars if b.open > 0 and b.high > 0 and b.low > 0 and b.close > 0 and b.high >= b.low]
 
 
-def _fetch_yahoo_chart_klines(
-    *,
-    ticker: str,
-    timeframe: str,
-    start_date: date,
-    end_date: date,
-    cache_dir: Path,
-    transport: HttpGetTransport | None = None,
-) -> tuple[list[Bar], dict[str, int]]:
-    """Fetch OHLCV bars from Yahoo Finance chart API with disk cache and 4h resampling from 1h."""
-    tf_ms = TIMEFRAME_MS[timeframe]
-    fetch_iv = "1h" if timeframe == "4h" else timeframe
-    max_window_days = {"1m": 6, "5m": 58, "15m": 58, "30m": 58, "1h": 720, "4h": 720, "1d": 2190}.get(timeframe, 365)
-    eff_start = max(start_date, end_date - timedelta(days=max_window_days - 1))
-    p1 = int(datetime.combine(eff_start, datetime.min.time(), tzinfo=timezone.utc).timestamp())
-    p2 = int(datetime.combine(end_date + timedelta(days=1), datetime.min.time(), tzinfo=timezone.utc).timestamp())
-
-    safe_tk = ticker.replace("=", "_").replace("^", "_")
-    cache_file = cache_dir / "yahoo" / f"{safe_tk}_{fetch_iv}_{eff_start.isoformat()}_{end_date.isoformat()}.json"
-    cache_hits = 0
-    downloaded = 0
-    if cache_file.is_file():
-        raw_bytes = cache_file.read_bytes()
-        cache_hits = 1
-    else:
-        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{quote(ticker)}?interval={fetch_iv}&period1={p1}&period2={p2}"
-        if transport is not None:
-            raw_bytes = transport(url)
-        else:
-            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=30) as resp:
-                raw_bytes = resp.read()
-        cache_file.parent.mkdir(parents=True, exist_ok=True)
-        cache_file.write_bytes(raw_bytes)
-        downloaded = 1
-
-    payload = json.loads(raw_bytes.decode("utf-8"))
-    result = ((payload.get("chart") or {}).get("result") or [None])[0]
-    if not isinstance(result, dict):
-        raise RuntimeError(f"Yahoo chart missing result for {ticker} {fetch_iv}")
-    timestamps = result.get("timestamp") or []
-    quote_obj = ((result.get("indicators") or {}).get("quote") or [{}])[0]
-    opens = quote_obj.get("open") or []
-    highs = quote_obj.get("high") or []
-    lows = quote_obj.get("low") or []
-    closes = quote_obj.get("close") or []
-    volumes = quote_obj.get("volume") or []
-
-    fetch_ms = TIMEFRAME_MS[fetch_iv]
-    by_ts: dict[int, Bar] = {}
-    for i, ts_sec in enumerate(timestamps):
-        if ts_sec is None or i >= len(opens) or i >= len(highs) or i >= len(lows) or i >= len(closes):
-            continue
-        o, h, l, c = opens[i], highs[i], lows[i], closes[i]
-        if o is None or h is None or l is None or c is None:
-            continue
-        v = volumes[i] if (i < len(volumes) and volumes[i] is not None) else 0.0
-        ot = int(ts_sec) * 1000
-        by_ts[ot] = Bar(
-            open_time_ms=ot,
-            open=float(o),
-            high=float(h),
-            low=float(l),
-            close=float(c),
-            volume=max(0.0, float(v)),
-            close_time_ms=ot + fetch_ms - 1,
-        )
-    bars = [by_ts[k] for k in sorted(by_ts)]
-    if timeframe == "4h":
-        bars = resample_bars(bars, tf_ms)
-    return bars, {"cache_hits": cache_hits, "downloaded": downloaded}
-
-
 def load_asset_series(
     asset: str,
     timeframe: str,
@@ -203,6 +131,10 @@ def load_asset_series(
     n_days = int(days or DEFAULT_DAYS_BY_TIMEFRAME[timeframe])
     end_d = end_date or (datetime.now(timezone.utc).date() - timedelta(days=1))
     start_d = end_d - timedelta(days=max(2, n_days) - 1)
+    if cfg.min_start_date is not None and start_d < cfg.min_start_date:
+        start_d = cfg.min_start_date
+    if end_d < start_d:
+        end_d = start_d
 
     meta: dict[str, Any] = {
         "asset": asset,
@@ -222,17 +154,6 @@ def load_asset_series(
         elif base_1m.is_file():
             bars = resample_bars(load_local_klines(base_1m), tf_ms)
             meta.update({"source": "local_resampled_1m", "path": str(base_1m)})
-    if bars is None and cfg.source == "yahoo_chart":
-        bars, stats = _fetch_yahoo_chart_klines(
-            ticker=cfg.vision_symbol,
-            timeframe=timeframe,
-            start_date=start_d,
-            end_date=end_d,
-            cache_dir=cache_dir,
-            transport=transport,
-        )
-        meta.update({"source": f"yahoo_chart:{cfg.vision_symbol}"})
-        meta.update({k: int(v) for k, v in stats.items()})
     if bars is None:
         bars, stats = fetch_binance_vision_klines(
             symbol=cfg.vision_symbol,

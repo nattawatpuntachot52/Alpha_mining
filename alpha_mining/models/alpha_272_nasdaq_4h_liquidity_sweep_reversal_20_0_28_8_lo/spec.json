@@ -21,6 +21,6 @@
   "hypothesis": "H4 stop-sweep wick rejection captures institutional dip absorption on NASDAQ.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-12-01T16:12:28Z",
-  "spec_sha256": "sha256:026e0f79b0ffe938debf45ea49908fc2e95434e2ea82e96d5c551557aabd46ec"
+  "updated_at_utc": "2026-12-01T16:32:35Z",
+  "spec_sha256": "sha256:618e00f96567980b66aa38c60bf11e1f01da0568e99b266e299fce048bb198b1"
 }

@@ -23,6 +23,6 @@
   "hypothesis": "Signal-only Adaptive Kalman-ER(12) on NASDAQ 1d: enters only when 3-bar normalized slope >= 0.55 ATR.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-30",
-  "updated_at_utc": "2026-12-01T16:12:41Z",
-  "spec_sha256": "sha256:84c812d7d43df7e5e487302dfab458cf75339380e137ceafc04598485adc74d9"
+  "updated_at_utc": "2026-12-01T16:32:59Z",
+  "spec_sha256": "sha256:d1cde1cb4021010a4cad98c9ab9a50bbb608b33696c200655ad2c8f5eba28198"
 }

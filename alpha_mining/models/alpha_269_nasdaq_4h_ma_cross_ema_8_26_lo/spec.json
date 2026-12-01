@@ -18,9 +18,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_h4_trend",
-  "hypothesis": "H4 EMA 8/26 intraday-swing trend following on 23h NQ=F futures.",
+  "hypothesis": "H4 EMA 8/26 intraday-swing trend following on 24/7 QQQUSDT perp.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-12-01T16:12:26Z",
-  "spec_sha256": "sha256:ba9cdb2ad666d4909bc3473031ee4186be961843f53b10c4e39ba6d22ae12573"
+  "updated_at_utc": "2026-12-01T16:32:33Z",
+  "spec_sha256": "sha256:635f967ebb4d87eb401e9cb5b5b4bb8b87ee5264b938c212d1a3d64a6c05915f"
 }

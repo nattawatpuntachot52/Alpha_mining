@@ -485,7 +485,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       <article class="cat purple">
         <div>
           <span class="badge purple">หมวด 3 · ALPHA TRACK (NASDAQ)</span>
-          <h2>ดัชนีหุ้นสหรัฐฯ — จับทิศทาง (NASDAQ / NQ=F)</h2>
+          <h2>ดัชนีหุ้นสหรัฐฯ — จับทิศทาง (NASDAQ / QQQUSDT)</h2>
           <p class="cat-sub">ทดสอบทุก Timeframe (M5–D1) · วันละ 40 โมเดล (4 รอบ)</p>
           <div class="stat-strip" id="stat-nas"></div>
         </div>

@@ -18,9 +18,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_session",
-  "hypothesis": "Overnight Asia/globex range breakout into US equity session on NQ=F H1.",
+  "hypothesis": "Overnight Asia range breakout into US equity session on QQQUSDT H1.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-12-01T16:12:28Z",
-  "spec_sha256": "sha256:c155a1743bd89a80cfd7812b058b56b91dd1adf9bee2003dbdba58a700de03d2"
+  "updated_at_utc": "2026-12-01T16:32:35Z",
+  "spec_sha256": "sha256:6f571ced5f86ffcb3d116fe6250fef7f707f072ea46e2348730f1e7294e990b8"
 }

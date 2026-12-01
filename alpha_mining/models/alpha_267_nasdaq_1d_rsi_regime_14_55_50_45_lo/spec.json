@@ -22,6 +22,6 @@
   "hypothesis": "D1 RSI(14) regime filter stays invested during equity bull impulses.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-12-01T16:12:26Z",
-  "spec_sha256": "sha256:63a589587d66a3ac745b32d1565efecbc32ec6e1c915511a6d6ec14b934748ae"
+  "updated_at_utc": "2026-12-01T16:32:32Z",
+  "spec_sha256": "sha256:81e2305fa43d0ade67ecda54bab4084e6b79a2a3af5016e4ae9a382f847377aa"
 }

@@ -18,9 +18,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_session",
-  "hypothesis": "M15 globex overnight range breakout on NQ=F.",
+  "hypothesis": "M15 overnight range breakout on QQQUSDT.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-12-01T16:12:29Z",
-  "spec_sha256": "sha256:f34c4857b8a4d37765e0ca6cafbc8b3650099ab477294213be8f502cca350d7f"
+  "updated_at_utc": "2026-12-01T16:32:37Z",
+  "spec_sha256": "sha256:bd0d2636da601ebb63d4878600617a005b996dbce43a06d6e7fdd1622c462425"
 }

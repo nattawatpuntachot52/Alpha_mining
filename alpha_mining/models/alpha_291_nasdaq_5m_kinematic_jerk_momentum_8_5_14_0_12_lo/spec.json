@@ -22,6 +22,6 @@
   "hypothesis": "Physics Kinematic Momentum (v=8, a=5, thr=0.12) on NASDAQ 5m.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-26",
-  "updated_at_utc": "2026-12-01T16:12:31Z",
-  "spec_sha256": "sha256:a41b560b32447b7d950df97047377cc50250a2eec238d84a19cae43cbdb17950"
+  "updated_at_utc": "2026-12-01T16:32:43Z",
+  "spec_sha256": "sha256:979f844e9a9d9f244b80bb9f1e76bd68abb29a6a825de7326d83e9b1e73ffd1f"
 }

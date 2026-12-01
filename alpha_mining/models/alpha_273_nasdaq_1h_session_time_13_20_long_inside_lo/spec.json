@@ -18,9 +18,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_session",
-  "hypothesis": "NY cash-equity session (13-20 UTC) drift hypothesis on NQ=F H1.",
+  "hypothesis": "NY cash-equity session (13-20 UTC) drift hypothesis on QQQUSDT H1.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-12-01T16:12:28Z",
-  "spec_sha256": "sha256:cbf650b05897a8287904fbd005920318b4219bc8d3608bcb26e1e7f5480ba289"
+  "updated_at_utc": "2026-12-01T16:32:35Z",
+  "spec_sha256": "sha256:60d8f115ac7d3a2869c0df76a36f0f91c7cb2c2043382daf7bc720c758e86b37"
 }

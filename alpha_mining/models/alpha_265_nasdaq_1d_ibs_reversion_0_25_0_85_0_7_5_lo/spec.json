@@ -19,9 +19,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_reversion",
-  "hypothesis": "Classic US equity index IBS <= 0.25 mean reversion buys short-term NQ=F flushes.",
+  "hypothesis": "Classic US equity index IBS <= 0.25 mean reversion buys short-term QQQUSDT flushes.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-12-01T16:12:26Z",
-  "spec_sha256": "sha256:e25d941ec99a51a719c4406f1224c445140524102d7b5896121e5bdf9452e3d6"
+  "updated_at_utc": "2026-12-01T16:32:32Z",
+  "spec_sha256": "sha256:581b29d30cac6475dab923c67583f710a6bf38c623d8b8ee20ce60a207a3fb6f"
 }

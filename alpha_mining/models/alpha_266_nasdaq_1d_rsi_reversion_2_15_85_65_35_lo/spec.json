@@ -23,6 +23,6 @@
   "hypothesis": "Connors RSI(2) < 15 classic NASDAQ pullback long-only signal.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-12-01T16:12:26Z",
-  "spec_sha256": "sha256:2a3f0d15606d6e34cf6c27a8db1ee5f52aef6b94463017590d64021cc1aac6fc"
+  "updated_at_utc": "2026-12-01T16:32:32Z",
+  "spec_sha256": "sha256:5e5cb47d3b0c64f681ea03fc82cd820672e14d5dea6f5e19e53f64a69fe26519"
 }
