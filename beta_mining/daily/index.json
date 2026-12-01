@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-01T08:16:06Z",
+  "generated_at_utc": "2026-12-01T12:16:29Z",
   "latest_date": "2026-12-01",
   "total_days": 9,
   "dates": [
@@ -17,9 +17,9 @@
   "days": [
     {
       "batch_date": "2026-12-01",
-      "generated_at_utc": "2026-12-01T08:16:06Z",
-      "model_count": 15,
-      "qualified_count": 15,
+      "generated_at_utc": "2026-12-01T12:16:29Z",
+      "model_count": 20,
+      "qualified_count": 20,
       "model_ids": [
         "beta_153_ema_20_50_fixed_0_60_net_fixed_1_5_size_usd_85",
         "beta_154_ema_20_50_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
@@ -35,7 +35,12 @@
         "beta_164_vwap_z_90_0_8_0_5_atr_60_4_5_0_40_1_60_net_dyn_size_usd",
         "beta_165_sweep_rev_45_fixed_0_60_net_fixed_1_5_size_usd_85",
         "beta_166_sweep_rev_45_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
-        "beta_167_sweep_rev_45_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85"
+        "beta_167_sweep_rev_45_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85",
+        "beta_168_rsi_trend_21_50_50_fixed_0_60_net_fixed_1_5_size_usd_85",
+        "beta_169_rsi_trend_21_50_50_fixed_0_50_net_fixed_1_0_size_fixed",
+        "beta_170_rsi_trend_21_50_50_atr_60_4_5_0_40_1_60_net_dyn_size_us",
+        "beta_171_ema_13_55_fixed_0_60_net_fixed_1_5_size_usd_85",
+        "beta_172_ema_13_55_fixed_0_50_net_fixed_1_0_size_fixed_0_015"
       ],
       "best_cashflow_model_id": "beta_159_kalman_er_45_0_50_fixed_0_60_net_fixed_1_5_size_usd_85",
       "best_cashflow_usd": 3780.81,

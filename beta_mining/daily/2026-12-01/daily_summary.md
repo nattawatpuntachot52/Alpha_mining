@@ -1,10 +1,10 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-12-01)
 
-- **Generated (UTC):** `2026-12-01T08:16:06Z`
-- **Batch Models Tested Today:** `15` | **Cumulative Total Trials (`N_trials`):** `167`
+- **Generated (UTC):** `2026-12-01T12:16:29Z`
+- **Batch Models Tested Today:** `20` | **Cumulative Total Trials (`N_trials`):** `172`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
-## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-01 — 15 โมเดล)
+## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-01 — 20 โมเดล)
 
 | Model ID | Signal | Spacing (Avg%) | Realized Cashflow | Wk+ % | Max DD (%) | CF / DD | MTM Return | Crash -46% DD | Trades (Win%) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -23,6 +23,11 @@
 | `beta_165_sweep_rev_45_fixed_0_60_net_fixed_1_5_size_usd_85` | `sweep_rev_45` | `fixed_0.60` (0.60%) | +1965.58 (+19.66%) | 5.0% | 12.75% | 1.54x | +15.52% | 2.06% | 50 (100.0%) |
 | `beta_166_sweep_rev_45_fixed_0_50_net_fixed_1_0_size_fixed_0_015` | `sweep_rev_45` | `fixed_0.50` (0.50%) | +752.34 (+7.52%) | 5.0% | 6.64% | 1.13x | +4.30% | 1.22% | 52 (100.0%) |
 | `beta_167_sweep_rev_45_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85` | `sweep_rev_45` | `atr_60_4.5_0.40_1.60` (1.42%) | +1786.90 (+17.87%) | 5.8% | 11.10% | 1.61x | +13.86% | 2.06% | 51 (100.0%) |
+| `beta_168_rsi_trend_21_50_50_fixed_0_60_net_fixed_1_5_size_usd_85` | `rsi_trend_21_50_50` | `fixed_0.60` (0.60%) | +3241.42 (+32.41%) | 85.6% | 21.27% | 1.52x | +14.19% | 6.21% | 1,693 (100.0%) |
+| `beta_169_rsi_trend_21_50_50_fixed_0_50_net_fixed_1_0_size_fixed` | `rsi_trend_21_50_50` | `fixed_0.50` (0.50%) | +2176.29 (+21.76%) | 100.0% | 15.19% | 1.43x | +9.06% | 3.12% | 2,934 (100.0%) |
+| `beta_170_rsi_trend_21_50_50_atr_60_4_5_0_40_1_60_net_dyn_size_us` | `rsi_trend_21_50_50` | `atr_60_4.5_0.40_1.60` (0.53%) | +3077.24 (+30.77%) | 90.7% | 21.08% | 1.46x | +13.01% | 6.54% | 3,577 (100.0%) |
+| `beta_171_ema_13_55_fixed_0_60_net_fixed_1_5_size_usd_85` | `ema_13_55` | `fixed_0.60` (0.60%) | +3108.74 (+31.09%) | 88.5% | 21.02% | 1.48x | +13.83% | 5.12% | 1,569 (100.0%) |
+| `beta_172_ema_13_55_fixed_0_50_net_fixed_1_0_size_fixed_0_015` | `ema_13_55` | `fixed_0.50` (0.50%) | +1978.47 (+19.78%) | 100.0% | 15.55% | 1.27x | +7.58% | 3.19% | 2,577 (100.0%) |
 
 ## 2. Cumulative Top-9 Ranking Board (Cashflow สูงสุด → DD ต่ำสุด)
 
