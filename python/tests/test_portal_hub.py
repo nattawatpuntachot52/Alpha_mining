@@ -82,6 +82,13 @@ class TestUnifiedPortalHub(unittest.TestCase):
             self.assertIn("beta_001", lib_text)
             self.assertIn("ann_vol_pct", lib_text)
             self.assertIn("equity_r2", lib_text)
+            self.assertIn("entry_rule", lib_text)
+            self.assertIn("exit_rule", lib_text)
+            self.assertIn("size_rule", lib_text)
+            self.assertIn("signal_formula", lib_text)
+            self.assertIn("ระยะเข้า (Entry)", lib_text)
+            self.assertIn("ระยะออก (Exit / TP)", lib_text)
+            self.assertIn("วิธีคำนวณ Signal", lib_text)
 
             # Verify inline JS syntax if Node.js is available
             node_bin = shutil.which("node")

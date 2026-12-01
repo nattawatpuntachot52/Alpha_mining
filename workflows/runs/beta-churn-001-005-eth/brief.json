@@ -63,8 +63,8 @@
     "granted_by": "owner",
     "objective": "Enforce 0.01 ETH base and <= 0.05 ETH dynamic per-order sizing with broad-coverage churning grids in beta_innovator",
     "scope": [
-      "python/alpha_mining/research/beta_innovator.py",
-      "python/tests/test_beta_spacing.py",
+      "python/alpha_mining",
+      "python/tests",
       "workflows/runs"
     ],
     "constraints": [
