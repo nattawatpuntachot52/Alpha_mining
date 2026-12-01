@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-01T12:16:29Z",
+  "generated_at_utc": "2026-12-01T13:24:43Z",
   "latest_date": "2026-12-01",
   "total_days": 9,
   "dates": [
@@ -17,9 +17,9 @@
   "days": [
     {
       "batch_date": "2026-12-01",
-      "generated_at_utc": "2026-12-01T12:16:29Z",
-      "model_count": 20,
-      "qualified_count": 20,
+      "generated_at_utc": "2026-12-01T13:24:43Z",
+      "model_count": 30,
+      "qualified_count": 30,
       "model_ids": [
         "beta_153_ema_20_50_fixed_0_60_net_fixed_1_5_size_usd_85",
         "beta_154_ema_20_50_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
@@ -40,7 +40,17 @@
         "beta_169_rsi_trend_21_50_50_fixed_0_50_net_fixed_1_0_size_fixed",
         "beta_170_rsi_trend_21_50_50_atr_60_4_5_0_40_1_60_net_dyn_size_us",
         "beta_171_ema_13_55_fixed_0_60_net_fixed_1_5_size_usd_85",
-        "beta_172_ema_13_55_fixed_0_50_net_fixed_1_0_size_fixed_0_015"
+        "beta_172_ema_13_55_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
+        "beta_173_pure_grid_fixed_0_40_net_fixed_1_0_size_usd_25_0_005_0",
+        "beta_174_pure_grid_fixed_0_35_net_fixed_0_8_size_fixed_0_01",
+        "beta_175_pure_grid_atr_60_4_5_0_35_1_40_net_dyn_size_usd_30_0_00",
+        "beta_176_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0_size_u",
+        "beta_177_spring_hooke_45_0_5_0_6_fixed_0_35_net_fixed_0_8_size_f",
+        "beta_178_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_dyn_si",
+        "beta_179_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size_usd",
+        "beta_180_reynolds_lam_30_0_45_fixed_0_35_net_fixed_0_8_size_fixe",
+        "beta_181_reynolds_lam_30_0_45_atr_60_4_5_0_35_1_40_net_dyn_size",
+        "beta_182_kinematic_brake_20_0_25_fixed_0_40_net_fixed_1_0_size_u"
       ],
       "best_cashflow_model_id": "beta_159_kalman_er_45_0_50_fixed_0_60_net_fixed_1_5_size_usd_85",
       "best_cashflow_usd": 3780.81,

@@ -1,21 +1,21 @@
-name: "Daily Alpha Mining Factory (4 Rounds x 10 = 40 Models/Day | XAUUSD + ETHUSDT)"
+name: "Daily Alpha Mining Factory (4 Rounds x 20 = 80 Models/Day | XAUUSD + ETHUSDT)"
 
 on:
   schedule:
-    # Round 1: Daily 07:15 ICT (00:15 UTC) — 10 models (5 XAUUSD + 5 ETHUSDT)
+    # Round 1: Daily 07:15 ICT (00:15 UTC) — 20 models (10 XAUUSD + 10 ETHUSDT)
     - cron: "15 0 * * *"
-    # Round 2: Daily 11:15 ICT (04:15 UTC) — +10 models (20/day)
+    # Round 2: Daily 11:15 ICT (04:15 UTC) — +20 models (40/day)
     - cron: "15 4 * * *"
-    # Round 3: Daily 15:15 ICT (08:15 UTC) — +10 models (30/day)
+    # Round 3: Daily 15:15 ICT (08:15 UTC) — +20 models (60/day)
     - cron: "15 8 * * *"
-    # Round 4: Daily 19:15 ICT (12:15 UTC) — +10 models (accumulates to 40 models/day: 20 XAUUSD + 20 ETHUSDT)
+    # Round 4: Daily 19:15 ICT (12:15 UTC) — +20 models (accumulates to 80 models/day: 40 XAUUSD + 40 ETHUSDT)
     - cron: "15 12 * * *"
   workflow_dispatch:
     inputs:
       per_symbol:
-        description: "Models per symbol per round (default: 5 -> 5 XAUUSD + 5 ETHUSDT = 10/round, 40/day)"
+        description: "Models per symbol per round (default: 10 -> 10 XAUUSD + 10 ETHUSDT = 20/round, 80/day)"
         required: false
-        default: "5"
+        default: "10"
         type: string
       symbols:
         description: "Comma-separated symbols (default: XAUUSD,ETHUSDT)"
@@ -54,7 +54,7 @@ concurrency:
 jobs:
   daily-alpha-mining:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,8 +84,8 @@ jobs:
             echo "Invalid batch_date: $BATCH_DATE" >&2
             exit 1
           fi
-          PER_SYMBOL="${INPUT_PER_SYMBOL:-5}"
-          if [[ ! "$PER_SYMBOL" =~ ^[0-9]+$ ]] || [[ "$PER_SYMBOL" -lt 1 ]] || [[ "$PER_SYMBOL" -gt 20 ]]; then
+          PER_SYMBOL="${INPUT_PER_SYMBOL:-10}"
+          if [[ ! "$PER_SYMBOL" =~ ^[0-9]+$ ]] || [[ "$PER_SYMBOL" -lt 1 ]] || [[ "$PER_SYMBOL" -gt 25 ]]; then
             echo "Invalid per_symbol: $PER_SYMBOL" >&2
             exit 1
           fi

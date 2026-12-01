@@ -150,11 +150,11 @@ class TestAlphaQueueAndTwoRoundCLI(unittest.TestCase):
         qpath = REPO_ROOT / "config" / "alpha_mining" / "daily_queue.json"
         self.assertTrue(qpath.is_file())
         q = json.loads(qpath.read_text(encoding="utf-8"))
-        self.assertEqual(q["models_per_day"], 20)
-        self.assertEqual(q["models_per_symbol_per_day"], 10)
-        self.assertEqual(q["models_per_round"], 10)
-        self.assertEqual(q["models_per_symbol_per_round"], 5)
-        self.assertEqual(q["rounds_per_day"], 2)
+        self.assertEqual(q["models_per_day"], 80)
+        self.assertEqual(q["models_per_symbol_per_day"], 40)
+        self.assertEqual(q["models_per_round"], 20)
+        self.assertEqual(q["models_per_symbol_per_round"], 10)
+        self.assertEqual(q["rounds_per_day"], 4)
 
         cands = q["candidates"]
         self.assertGreaterEqual(len(cands), 140)
