@@ -1,12 +1,12 @@
 # Alpha_mining — Alpha Mining Daily Summary (2026-12-01)
 
-- **Generated (UTC):** `2026-12-01T00:15:18Z`
-- **Models Tested Today:** `10` (`ETHUSDT`: 5, `XAUUSD`: 5) | **Rounds:** `[1]` | **Cumulative Trials (`N_trials`):** `190`
+- **Generated (UTC):** `2026-12-01T01:56:33Z`
+- **Models Tested Today:** `20` (`ETHUSDT`: 10, `XAUUSD`: 10) | **Rounds:** `[1, 2]` | **Cumulative Trials (`N_trials`):** `200`
 - **Top-9 Rule:** `OOS Sharpe DESC -> Max DD ASC` | **Hard Gates:** `no liquidation`, `trades >= 30`, `OOS profit > 0`, `Max DD <= 50%`
-- **Multiple-testing:** expected max daily Sharpe under H0 for `N=190` trials = `0.21486`; `DSR≈` is the probability a model beats that haircut.
+- **Multiple-testing:** expected max daily Sharpe under H0 for `N=200` trials = `0.211971`; `DSR≈` is the probability a model beats that haircut.
 - **XAUUSD data:** public feed is `PAXGUSDT` (gold-backed, 24/7) as a PROXY for broker XAUUSD; costs 2 bps/side. ETHUSDT = Binance USD-M perp, 5 bps/side.
 
-## 1. โมเดลที่ Mine วันนี้ (2026-12-01 — 10 โมเดล)
+## 1. โมเดลที่ Mine วันนี้ (2026-12-01 — 20 โมเดล)
 
 | Model ID | Sym | TF | Dir | Return | CAGR | Max DD | Sharpe | IS Sh | OOS Sh | OOS Ret | Trades | Win% | PF | B&H |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -20,6 +20,16 @@
 | `alpha_188_ethusdt_1d_kalman_efficiency_trend_12_3_0_55_3_30_ls` | ETHUSDT | 1d | long_short | +226.3% | +22.1% | 51.6% | 0.66 | 0.59 | 0.85 | +62.4% | 31 | 61.3% | 2.07 | +277.7% |
 | `alpha_189_ethusdt_1d_liquidity_sweep_reversal_16_0_28_16_ls` | ETHUSDT | 1d | long_short | -88.1% | -30.2% | 95.7% | 0.24 | 0.43 | -0.10 | -84.3% | 81 | 55.6% | 0.87 | +277.7% |
 | `alpha_190_ethusdt_1d_comp_kalman_eff_vwap_volum_filter_ls` | ETHUSDT | 1d | long_short | +140.6% | +16.0% | 64.3% | 0.56 | 0.28 | 1.29 | +116.5% | 62 | 50.0% | 1.62 | +277.7% |
+| `alpha_191_xauusd_1d_hurst_variance_regime_3_36_0_2_2_0_lo` | XAUUSD | 1d | long_only | -2.9% | -0.5% | 12.8% | -0.07 | -0.57 | 0.70 | +8.4% | 74 | 46.0% | 0.94 | +111.5% |
+| `alpha_192_xauusd_1d_vwap_volume_dislocation_20_2_0_1_45_absorpti` | XAUUSD | 1d | long_only | +3.0% | +0.5% | 4.4% | 0.20 | 0.41 | -0.16 | -1.0% | 11 | 63.6% | 1.44 | +111.5% |
+| `alpha_193_xauusd_1d_kalman_efficiency_trend_12_3_0_55_3_30_lo` | XAUUSD | 1d | long_only | +31.0% | +4.7% | 14.7% | 0.45 | 0.16 | 0.87 | +25.4% | 21 | 61.9% | 2.30 | +111.5% |
+| `alpha_194_xauusd_1d_liquidity_sweep_reversal_16_0_28_16_lo` | XAUUSD | 1d | long_only | +3.2% | +0.5% | 26.5% | 0.10 | 0.49 | -0.37 | -11.9% | 38 | 50.0% | 1.11 | +111.5% |
+| `alpha_195_xauusd_1d_comp_kalman_eff_vwap_volum_filter_lo` | XAUUSD | 1d | long_only | +16.1% | +2.6% | 16.3% | 0.30 | 0.34 | 0.30 | +6.3% | 43 | 51.2% | 1.41 | +111.5% |
+| `alpha_196_ethusdt_1d_hurst_variance_regime_3_36_0_2_2_0_lo` | ETHUSDT | 1d | long_only | -49.6% | -10.9% | 56.1% | -0.33 | -0.27 | -0.50 | -20.8% | 73 | 41.1% | 0.75 | +277.7% |
+| `alpha_197_ethusdt_1d_vwap_volume_dislocation_20_2_0_1_45_absorpt` | ETHUSDT | 1d | long_only | -13.7% | -2.5% | 32.9% | -0.00 | 0.29 | -0.49 | -26.3% | 15 | 46.7% | 0.82 | +277.7% |
+| `alpha_198_ethusdt_1d_kalman_efficiency_trend_12_3_0_55_3_30_lo` | ETHUSDT | 1d | long_only | +205.0% | +20.7% | 44.8% | 0.71 | 0.81 | 0.43 | +16.0% | 17 | 64.7% | 2.98 | +277.7% |
+| `alpha_199_ethusdt_1d_liquidity_sweep_reversal_16_0_28_16_lo` | ETHUSDT | 1d | long_only | +28.5% | +4.3% | 55.6% | 0.33 | 0.61 | -0.38 | -39.0% | 42 | 50.0% | 1.36 | +277.7% |
+| `alpha_200_ethusdt_1d_comp_kalman_eff_vwap_volum_filter_lo` | ETHUSDT | 1d | long_only | +115.7% | +13.9% | 34.8% | 0.59 | 0.68 | 0.33 | +10.0% | 31 | 54.8% | 2.05 | +277.7% |
 
 ## 2. Cumulative Top-9 Ranking Board (OOS Sharpe สูงสุด → DD ต่ำสุด)
 
@@ -39,10 +49,17 @@
 
 - `alpha_185_xauusd_1d_comp_kalman_eff_vwap_volum_dip_in_ls`: เหตุผล `TRADES_LT_30`
 - `alpha_190_ethusdt_1d_comp_kalman_eff_vwap_volum_filter_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
+- `alpha_193_xauusd_1d_kalman_efficiency_trend_12_3_0_55_3_30_lo`: เหตุผล `TRADES_LT_30`
 - `alpha_188_ethusdt_1d_kalman_efficiency_trend_12_3_0_55_3_30_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
+- `alpha_198_ethusdt_1d_kalman_efficiency_trend_12_3_0_55_3_30_lo`: เหตุผล `TRADES_LT_30`
 - `alpha_189_ethusdt_1d_liquidity_sweep_reversal_16_0_28_16_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_182_xauusd_1d_vwap_volume_dislocation_20_1_6_1_25_absorpti`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_192_xauusd_1d_vwap_volume_dislocation_20_2_0_1_45_absorpti`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_194_xauusd_1d_liquidity_sweep_reversal_16_0_28_16_lo`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_199_ethusdt_1d_liquidity_sweep_reversal_16_0_28_16_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_187_ethusdt_1d_vwap_volume_dislocation_20_2_0_1_45_absorpt`: เหตุผล `TRADES_LT_30, MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_186_ethusdt_1d_hurst_variance_regime_3_36_0_2_2_0_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_197_ethusdt_1d_vwap_volume_dislocation_20_2_0_1_45_absorpt`: เหตุผล `TRADES_LT_30, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
+- `alpha_196_ethusdt_1d_hurst_variance_regime_3_36_0_2_2_0_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_184_xauusd_1d_liquidity_sweep_reversal_16_0_28_10_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
 - `alpha_181_xauusd_1d_hurst_variance_regime_3_36_0_16_1_8_ls`: เหตุผล `OOS_NOT_PROFITABLE, OOS_SHARPE_LE_0`
