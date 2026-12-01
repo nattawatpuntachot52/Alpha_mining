@@ -21,9 +21,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_impulse",
-  "hypothesis": "H1 Impulse Efficiency continuation catches clean institutional momentum legs on NQ=F.",
+  "hypothesis": "H1 Impulse Efficiency continuation catches clean institutional momentum legs on QQQUSDT.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-12-01T16:12:28Z",
-  "spec_sha256": "sha256:9799747b4546d0fb9ff6c4a58d32b71327b7ce8ae22193d6b46d7f1bf04ab502"
+  "updated_at_utc": "2026-12-01T16:32:35Z",
+  "spec_sha256": "sha256:525a1d9a97ebf42a4839e5c29381fd6e70c93521e5f2d4510e9c6b14cdd2ac2d"
 }

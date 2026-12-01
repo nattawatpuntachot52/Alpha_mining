@@ -31,6 +31,6 @@
   "hypothesis": "Compositional Signal (kalman_efficiency_trend [dip_in_regime] liquidity_sweep_reversal) on NASDAQ 30m — pure Signal innovation.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-28",
-  "updated_at_utc": "2026-12-01T16:12:37Z",
-  "spec_sha256": "sha256:b9dd0ab59b84819556298073b5adef9844455c8047a7ae56725483332a9a2a45"
+  "updated_at_utc": "2026-12-01T16:32:54Z",
+  "spec_sha256": "sha256:b96ac2651be2a2939b35e62dffa555a3c478792dcefa8548d08a9b29eb1b0dfe"
 }

@@ -23,6 +23,6 @@
   "hypothesis": "Signal-only VWAP(20) absorption_reversion on NASDAQ 30m: requires |z|>=2.0 with relative volume >=1.45x.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-01",
-  "updated_at_utc": "2026-12-01T16:12:44Z",
-  "spec_sha256": "sha256:49dac2148b66d2ceaf6659043a94cc15f66ec30ea5721cf88f270d20fba0a2b6"
+  "updated_at_utc": "2026-12-01T16:33:03Z",
+  "spec_sha256": "sha256:8cdff387dae12603127ba98fd1e75f0d6d301cea0738e5056b0c4d3aab66b491"
 }

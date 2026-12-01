@@ -22,6 +22,6 @@
   "hypothesis": "Signal-only Variance-Ratio VR(3,36) on NASDAQ 30m: follows momentum when VR>1.12, fades |z|>=1.6 when VR<0.88, flat in random walk.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-28",
-  "updated_at_utc": "2026-12-01T16:12:37Z",
-  "spec_sha256": "sha256:3ffc4b9120e8845b3f6217e4ca9340177f0ae4e1d250cbaf32d0acf409c6f708"
+  "updated_at_utc": "2026-12-01T16:32:54Z",
+  "spec_sha256": "sha256:2ce7fc77bb907974286f1d4ab42a4c8bccc8c80f7a1bae2d6aabb85a80125799"
 }

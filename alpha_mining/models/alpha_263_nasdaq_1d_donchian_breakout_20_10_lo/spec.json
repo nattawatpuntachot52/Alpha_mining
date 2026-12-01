@@ -20,6 +20,6 @@
   "hypothesis": "D1 Donchian 20/10 breakout captures sustained NASDAQ expansions.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-12-01T16:12:26Z",
-  "spec_sha256": "sha256:b49c72577f8695014386e338d5ad736f2cd04c797708a010d4bef3dd12abb9d2"
+  "updated_at_utc": "2026-12-01T16:32:32Z",
+  "spec_sha256": "sha256:b2d68b34190db0fb073036e71e362985fbee86c1a2c8a2dfe63d5413584f89d3"
 }

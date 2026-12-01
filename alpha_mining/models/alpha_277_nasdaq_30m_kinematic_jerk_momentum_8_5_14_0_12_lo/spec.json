@@ -19,9 +19,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_physics",
-  "hypothesis": "M30 physics velocity+acceleration impulse momentum on NQ=F.",
+  "hypothesis": "M30 physics velocity+acceleration impulse momentum on QQQUSDT.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-12-01T16:12:28Z",
-  "spec_sha256": "sha256:dcf3c3bd299de6449ee8cd323b5f7f5df092c123c2c52b9d2179bb9239861e20"
+  "updated_at_utc": "2026-12-01T16:32:36Z",
+  "spec_sha256": "sha256:bbfc7a82d6b1f509fedf3cae18c5d857a9750c02522f975a221ad845869f08a6"
 }

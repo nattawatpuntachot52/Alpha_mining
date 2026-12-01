@@ -21,6 +21,6 @@
   "hypothesis": "Physics Thermo Shannon Entropy (win=45, H<=1.2) on NASDAQ 1d.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-30",
-  "updated_at_utc": "2026-12-01T16:12:41Z",
-  "spec_sha256": "sha256:5fa1eb72ee3bad7cfb480a6f8f369b6e55378f636c113be99d2607e7efde715e"
+  "updated_at_utc": "2026-12-01T16:32:59Z",
+  "spec_sha256": "sha256:7f39a5ab7eb9e4de0f57c32fc4f213d2ee13144243f037a227777ccf47b5dbfa"
 }

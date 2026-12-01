@@ -148,7 +148,7 @@ def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> di
     if ts:
         risk_parts.append(f"Time-Stop {ts} แท่ง")
     exit_txt = " · ".join(risk_parts) if risk_parts else "ออกตามสัญญาณกลับทิศ / หมดเงื่อนไข (Signal Exit)"
-    cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("2 bps/ขา (NQ=F proxy)" if sym == "NASDAQ" else "5 bps/ขา")
+    cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("5 bps/ขา (QQQUSDT proxy)" if sym == "NASDAQ" else "5 bps/ขา")
     return {
         "entry_rule": f"ปิดแท่ง {tf} แล้วเข้าที่ Open แท่งถัดไป ({direction}) · {sym}",
         "exit_rule": f"{exit_txt} · ค่าธรรมเนียม {cost}",
@@ -222,7 +222,7 @@ def _describe_alpha_conditions(spec: dict[str, Any], metrics: dict[str, Any]) ->
     if ts:
         risk_parts.append(f"Time-Stop {ts} แท่ง")
     risk_txt = " · ".join(risk_parts) if risk_parts else "ออกตามสัญญาณกลับทิศ (Signal Exit)"
-    cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("2 bps/ขา (NQ=F proxy)" if sym == "NASDAQ" else "5 bps/ขา (Binance USD-M Perp)")
+    cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("5 bps/ขา (QQQUSDT Binance USD-M Perp proxy)" if sym == "NASDAQ" else "5 bps/ขา (Binance USD-M Perp)")
     oos_pct = int(round(float(metrics.get("oos_fraction", 0.3)) * 100))
     return [
         f"สินทรัพย์ / Timeframe: {sym} · {tf} · {direction}",

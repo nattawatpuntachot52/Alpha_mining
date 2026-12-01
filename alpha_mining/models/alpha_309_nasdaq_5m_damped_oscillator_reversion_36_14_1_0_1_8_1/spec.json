@@ -23,6 +23,6 @@
   "hypothesis": "Physics Hooke Damped Oscillator (eq=36, damp=1.8, z=1.8) on NASDAQ 5m.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-26",
-  "updated_at_utc": "2026-12-01T16:12:32Z",
-  "spec_sha256": "sha256:15523ad63ed30b76cbdc6068eb134d7c934b4e353b8396fc603d62879053fe21"
+  "updated_at_utc": "2026-12-01T16:32:47Z",
+  "spec_sha256": "sha256:e3970d614dc8129dd9b508a4f41f78f30fb03615b0fcba805447a1c38d26fd0d"
 }

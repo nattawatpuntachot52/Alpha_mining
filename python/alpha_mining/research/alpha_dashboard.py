@@ -56,7 +56,7 @@ def render_daily_summary_markdown(
         f"- **Top-{top_n} Rule:** `OOS Sharpe DESC -> Max DD ASC` | **Hard Gates:** `no liquidation`, "
         f"`trades >= {gates.get('min_trades', 30)}`, `OOS profit > 0`, `Max DD <= {gates.get('max_drawdown_pct_limit', 50):g}%`",
         f"- **Multiple-testing:** expected max daily Sharpe under H0 for `N={mt.get('n_trials', '?')}` trials = `{mt.get('expected_max_daily_sharpe_h0', '?')}`; `DSR≈` is the probability a model beats that haircut.",
-        "- **Asset feeds:** XAUUSD uses `PAXGUSDT` proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses `NQ=F` futures via Yahoo Finance (2 bps/side).",
+        "- **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side).",
         "",
         f"## 1. โมเดลที่ Mine วันนี้ ({batch_date} — {len(batch_metrics)} โมเดล)",
         "",
@@ -759,6 +759,6 @@ a.btn.alpha-cta{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}
 <table><thead><tr><th>Rank</th><th>Model</th><th>Sym</th><th>TF</th><th>OOS Sharpe</th><th>OOS Ret</th><th>Max DD</th><th>DSR≈</th></tr></thead><tbody>{top_rows}</tbody></table></div>
 <div class="card"><b>Daily batches</b>
 <table><thead><tr><th>Date</th><th>Models</th><th>Rounds</th><th>By symbol</th><th>OOS profitable</th><th>Best OOS Sharpe</th><th>Links</th></tr></thead><tbody>{"".join(_day_row(d) for d in days)}</tbody></table></div>
-<div class="m" style="margin-top:14px">Exploratory research only. XAUUSD uses PAXGUSDT proxy; NASDAQ uses NQ=F Yahoo Finance proxy.</div>
+<div class="m" style="margin-top:14px">Exploratory research only. XAUUSD uses Binance PAXGUSDT proxy; ETHUSDT uses Binance ETHUSDT; NASDAQ uses Binance QQQUSDT proxy.</div>
 </div></body></html>
 """

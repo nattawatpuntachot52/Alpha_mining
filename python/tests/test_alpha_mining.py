@@ -342,57 +342,78 @@ class TestAlphaQueueAndTwoRoundCLI(unittest.TestCase):
             self.assertEqual(len(batch2), 12)
             self.assertTrue(keys1.isdisjoint({s.key() for s in batch2}))
 
-    def test_nasdaq_yahoo_loader_and_4h_resample(self) -> None:
+    def test_nasdaq_binance_qqqusdt_loader_and_min_start_date(self) -> None:
+        import io
+        import zipfile
+        from datetime import date, datetime, timedelta, timezone
         from alpha_mining.research.alpha_data import load_asset_series
 
-        t0_sec = 1_704_067_200
-        ts = [t0_sec + i * 3600 for i in range(900)]
-        opens = [20000.0 + i * 0.5 for i in range(900)]
-        highs = [o + 25.0 for o in opens]
-        lows = [o - 20.0 for o in opens]
-        closes = [o + 5.0 for o in opens]
-        vols = [1000.0 for _ in range(900)]
-        fake_json = json.dumps(
-            {
-                "chart": {
-                    "result": [
-                        {
-                            "timestamp": ts,
-                            "indicators": {
-                                "quote": [
-                                    {
-                                        "open": opens,
-                                        "high": highs,
-                                        "low": lows,
-                                        "close": closes,
-                                        "volume": vols,
-                                    }
-                                ]
-                            },
-                        }
-                    ]
-                }
-            }
-        ).encode("utf-8")
+        def _make_month_zip(year: int, month: int) -> bytes:
+            buf = io.BytesIO()
+            d = date(year, month, 1)
+            lines = ["open_time,open,high,low,close,volume,close_time,quote_volume,count,taker_buy_volume,taker_buy_quote_volume,ignore"]
+            idx = 0
+            while d.month == month:
+                ot_ms = int(datetime(d.year, d.month, d.day, tzinfo=timezone.utc).timestamp() * 1000)
+                o = 600.0 + idx * 0.4
+                lines.append(f"{ot_ms},{o:.2f},{o+5:.2f},{o-4:.2f},{o+1:.2f},1234.0,{ot_ms+86399999},0,0,0,0,0")
+                d += timedelta(days=1)
+                idx += 1
+            with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr(f"QQQUSDT-1d-{year:04d}-{month:02d}.csv", "\n".join(lines))
+            return buf.getvalue()
 
         with tempfile.TemporaryDirectory() as tmp:
             cache_dir = Path(tmp) / "cache"
             calls: list[str] = []
 
-            def fake_transport(url: str) -> bytes:
+            def fake_transport(url: str, _timeout: float = 30.0) -> tuple[int, bytes]:
                 calls.append(url)
-                return fake_json
+                if "futures/um/monthly/klines/QQQUSDT/1d/QQQUSDT-1d-" in url:
+                    ym = url.rsplit("QQQUSDT-1d-", 1)[1].split(".zip")[0]
+                    y, m = (int(x) for x in ym.split("-"))
+                    return 200, _make_month_zip(y, m)
+                if "futures/um/daily/klines/QQQUSDT/1d/QQQUSDT-1d-" in url:
+                    ymd = url.rsplit("QQQUSDT-1d-", 1)[1].split(".zip")[0]
+                    y, m, d = (int(x) for x in ymd.split("-"))
+                    ot_ms = int(datetime(y, m, d, tzinfo=timezone.utc).timestamp() * 1000)
+                    buf = io.BytesIO()
+                    csv_txt = f"open_time,open,high,low,close,volume,close_time\n{ot_ms},650.0,655.0,645.0,652.0,999.0,{ot_ms+86399999}\n"
+                    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                        zf.writestr(f"QQQUSDT-1d-{ymd}.csv", csv_txt)
+                    return 200, buf.getvalue()
+                raise RuntimeError(f"unexpected URL {url}")
 
-            s4h, meta = load_asset_series("NASDAQ", "4h", cache_dir=cache_dir, transport=fake_transport)
-            self.assertGreaterEqual(len(s4h), 220)
+            s1d, meta = load_asset_series(
+                "NASDAQ",
+                "1d",
+                end_date=date(2026, 11, 30),
+                cache_dir=cache_dir,
+                transport=fake_transport,
+                max_workers=1,
+            )
+            self.assertGreaterEqual(len(s1d), 200)
             self.assertEqual(meta["asset"], "NASDAQ")
-            self.assertEqual(meta["source"], "yahoo_chart:NQ=F")
-            self.assertEqual(len(calls), 1)
-            # Second call reads from disk cache
-            s4h_cached, meta2 = load_asset_series("NASDAQ", "4h", cache_dir=cache_dir, transport=fake_transport)
-            self.assertEqual(len(calls), 1)
-            self.assertEqual(meta2["cache_hits"], 1)
-            self.assertEqual(len(s4h_cached), len(s4h))
+            self.assertEqual(meta["source"], "binance_vision:um:QQQUSDT")
+            self.assertEqual(meta["cost_bps_per_side"], 5.0)
+            self.assertTrue(meta["is_proxy"])
+            self.assertTrue(calls)
+            self.assertTrue(all("QQQUSDT" in u and "futures/um" in u for u in calls))
+            self.assertFalse(any("2026-03" in u or "2025-" in u for u in calls), f"min_start_date clamp failed: {calls}")
+
+            prev_calls = len(calls)
+            s1d_cached, meta2 = load_asset_series(
+                "NASDAQ",
+                "1d",
+                end_date=date(2026, 11, 30),
+                cache_dir=cache_dir,
+                transport=fake_transport,
+                max_workers=1,
+            )
+            self.assertEqual(len(calls), prev_calls)
+            self.assertEqual(meta2.get("downloaded_files"), 0)
+            self.assertGreaterEqual(meta2.get("cached_files", 0), 1)
+            self.assertEqual(len(s1d_cached), len(s1d))
 
 
 if __name__ == "__main__":

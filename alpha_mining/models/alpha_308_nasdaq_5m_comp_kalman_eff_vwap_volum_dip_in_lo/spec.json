@@ -33,6 +33,6 @@
   "hypothesis": "Compositional Signal (kalman_efficiency_trend [dip_in_regime] vwap_volume_dislocation) on NASDAQ 5m — pure Signal innovation.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-26",
-  "updated_at_utc": "2026-12-01T16:12:32Z",
-  "spec_sha256": "sha256:acee348a4dc4821793ab1135c3706061696a4b06947e1b22d7d3e697e85d6452"
+  "updated_at_utc": "2026-12-01T16:32:47Z",
+  "spec_sha256": "sha256:6e24a5c43bdcb3da1522fcc0ccd11c9fa734f17c5402f85f6a83258d6bbc2092"
 }

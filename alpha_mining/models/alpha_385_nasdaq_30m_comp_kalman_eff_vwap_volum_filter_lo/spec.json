@@ -33,6 +33,6 @@
   "hypothesis": "Compositional Signal (kalman_efficiency_trend [filter] vwap_volume_dislocation) on NASDAQ 30m — pure Signal innovation.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-12-01",
-  "updated_at_utc": "2026-12-01T16:12:44Z",
-  "spec_sha256": "sha256:5b4e1f5b0c74d3e5603225c92f1a3ddf48e2269dcdfb9aad26a61da0dc38ca60"
+  "updated_at_utc": "2026-12-01T16:33:03Z",
+  "spec_sha256": "sha256:f95cdf4196d33a008372f8b175d75f13441eaeb6dbe86a810e48b808ff40fede"
 }

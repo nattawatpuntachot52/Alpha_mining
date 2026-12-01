@@ -18,9 +18,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_m5",
-  "hypothesis": "M5 Heikin-Ashi EMA 18/54 micro-trend on NQ=F.",
+  "hypothesis": "M5 Heikin-Ashi EMA 18/54 micro-trend on QQQUSDT.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-25",
-  "updated_at_utc": "2026-12-01T16:12:29Z",
-  "spec_sha256": "sha256:0ce4d43dabd4cec7822e0193df00d7dce2e89216d0fdc71a7b252e46d5240825"
+  "updated_at_utc": "2026-12-01T16:32:39Z",
+  "spec_sha256": "sha256:31d9ce9d15763993dd6ef52532e63d2d0e8727e284610354528646afb82fde3d"
 }

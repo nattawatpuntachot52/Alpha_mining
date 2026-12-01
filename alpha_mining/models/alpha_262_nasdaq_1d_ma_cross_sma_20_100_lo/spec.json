@@ -18,9 +18,9 @@
   "time_stop_bars": 0,
   "days": 0,
   "theme": "nasdaq_core_trend",
-  "hypothesis": "D1 SMA 20/100 medium-macro trend filter avoids bear-market drawdowns on NQ=F.",
+  "hypothesis": "D1 SMA 20/100 medium-macro trend filter avoids bear-market drawdowns on QQQUSDT.",
   "evidence_status": "exploratory",
   "created_batch_date": "2026-11-24",
-  "updated_at_utc": "2026-12-01T16:12:26Z",
-  "spec_sha256": "sha256:ebb6d13b4f4fad0f1e223f401a7a7e9d289937d913ecf08446247e678e8c6d1c"
+  "updated_at_utc": "2026-12-01T16:32:32Z",
+  "spec_sha256": "sha256:ccbce14bda80756de048bcbbe0837d57d60d93b9a85d9b2b9e90571d3b90549f"
 }
