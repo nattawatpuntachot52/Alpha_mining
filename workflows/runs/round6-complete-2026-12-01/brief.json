@@ -1,0 +1,83 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-round6-complete-20261201",
+  "title": "Complete 2x Daily Quota for 2026-12-01 (Alpha Round 6 -> 80 Models, Beta Round 6 -> 40 Models)",
+  "public_summary": "Complete the full 2x daily mining target on 2026-12-01 by adding Round 6 (+20 Alpha models alpha_241..260 -> 80/day; +10 Beta models beta_183..192 -> 40/day) and updating daily dashboards and Top-9 leaderboards.",
+  "domain": "quant_research",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Existing 2026-12-01 Round 1-5 Alpha (240 cumulative) and Beta (182 cumulative) catalogs on main",
+    "Binance Vision cached ETHUSDT 1m + PAXGUSDT MTF datasets"
+  ],
+  "outputs": [
+    "Alpha Round 6 isolated models alpha_241..260 + updated 2026-12-01 80-model dashboard (Top-9 #4 alpha_241, #7 alpha_243)",
+    "Beta Round 6 isolated models beta_183..192 + updated 2026-12-01 40-model dashboard under >=$20 / <=0.03 ETH per-order sizing"
+  ],
+  "variables": [
+    "Alpha: Signal-only (sl_pct=0, tp_pct=0, time_stop_bars=0), 10 per symbol",
+    "Beta: <= 0.03 ETH per-order cap & >= $20 target floor, <= 2.0 ETH portfolio cap, 10 models"
+  ],
+  "constraints": [
+    "Alpha Signal-only constraint preserved",
+    "Beta max_position_quantity <= 2.0 ETH and per-order <= 0.03 ETH preserved"
+  ],
+  "assumptions": [
+    "Monotonic trial counts reach Alpha=260 and Beta=192"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "alpha-ovca validate-brief and Python/Rust test suites pass",
+    "2026-12-01 Alpha holds 80 models and Beta holds 40 models cleanly"
+  ],
+  "hypothesis": {
+    "statement": "Completing the 2x daily quota on 2026-12-01 expands out-of-sample Alpha signal coverage and tests additional physics & microstructure grid filters under <=0.03 ETH sizing.",
+    "economic_rationale": "Testing more causal variations across liquidity sweeps, fluid Reynolds breakouts, and <=0.03 ETH grids identifies higher risk-adjusted MTM and OOS Sharpe winners.",
+    "alternative_explanations": [
+      "Multiple testing across 260 Alpha trials increases DSR haircut threshold"
+    ],
+    "falsification_criteria": [
+      "Duplicate model IDs or violation of <=2.0 ETH / <=0.03 ETH constraints"
+    ]
+  },
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "Alpha: 2 bps/side XAUUSD, 5 bps/side ETHUSDT, 30% OOS holdout",
+      "Beta: 2 bps maker fee, 1-tick half-spread, strict_cross fills, real 8h funding"
+    ],
+    "leakage_controls": [
+      "Strict closed-bar causality across all signals and dynamic sizers"
+    ],
+    "multiple_testing_plan": "Cumulative trials tracked at Alpha=260 and Beta=192",
+    "oos_validation_plan": "30% chronological OOS on Alpha; 1,000d rolling + 30d worst-crash stress on Beta",
+    "target_proof_level": "correctness"
+  },
+  "governance": {
+    "solver_actor": "engineer-round6-complete",
+    "verifier_actor": "verifier-ci-suite",
+    "reviewer_actor": "ovca-reviewer-bot",
+    "auditor_actor": "katherine-conditioner-audit"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-round6-complete-20261201",
+    "granted_by": "owner",
+    "objective": "Complete 2x daily quota on 2026-12-01 (80 Alpha / 40 Beta) with Round 6 live backtests",
+    "scope": [
+      "alpha_mining",
+      "beta_mining",
+      "workflows/runs"
+    ],
+    "constraints": [
+      "Alpha: vary Signal only",
+      "Beta: max_position_quantity <= 2.0 ETH",
+      "do not modify live bot.py or governance charters"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-12-01T15:06:00Z"
+}
