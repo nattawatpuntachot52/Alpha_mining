@@ -865,6 +865,131 @@ class LiquiditySweepGridSignal:
         return self._state
 
 
+class SpringHookeSignal:
+    """Physics Hooke's Law grid gate (`spring_hooke_<period>_<z_buy>_<z_sell>`): pauses top buys when spring stretched above equilibrium."""
+
+    def __init__(self, period: int = 45, z_buy: float = -0.5, z_sell: float = 0.6, *, name: str | None = None) -> None:
+        if period < 5:
+            raise ValueError("period must be >= 5")
+        self.period = int(period)
+        self.z_buy = float(z_buy)
+        self.z_sell = float(z_sell)
+        self._name = name or f"spring_hooke_{self.period}_{self.z_buy:g}_{self.z_sell:g}"
+        self._ema: float | None = None
+        self._atr: float | None = None
+        self._prev_close: float | None = None
+        self._alpha = 2.0 / (self.period + 1.0)
+        self._state = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._ema = None
+        self._atr = None
+        self._prev_close = None
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        c = float(bar.close)
+        h = float(bar.high)
+        l = float(bar.low)
+        tr = (h - l) if self._prev_close is None else max(h - l, abs(h - self._prev_close), abs(l - self._prev_close))
+        self._prev_close = c
+        self._ema = c if self._ema is None else (self._alpha * c + (1.0 - self._alpha) * self._ema)
+        self._atr = tr if self._atr is None else (self._alpha * tr + (1.0 - self._alpha) * self._atr)
+        if self._atr > 1e-12:
+            disp = (c - self._ema) / self._atr
+            if disp <= self.z_buy:
+                self._state = 1
+            elif disp >= self.z_sell:
+                self._state = -1
+        return self._state
+
+
+class ReynoldsLaminarSignal:
+    """Physics Fluid Dynamics gate (`reynolds_lam_<period>_<re_max>`): enables grid in turbulent chop, pauses during laminar waterfall crashes."""
+
+    def __init__(self, period: int = 30, re_max: float = 0.45, *, name: str | None = None) -> None:
+        if period < 5 or re_max <= 0.0:
+            raise ValueError("invalid ReynoldsLaminarSignal parameters")
+        self.period = int(period)
+        self.re_max = float(re_max)
+        self._name = name or f"reynolds_lam_{self.period}_{self.re_max:g}"
+        self._closes: deque[float] = deque()
+        self._state = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._closes.clear()
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        self._closes.append(float(bar.close))
+        if len(self._closes) > self.period + 1:
+            self._closes.popleft()
+        if len(self._closes) <= self.period:
+            return self._state
+        net = self._closes[-1] - self._closes[0]
+        path = sum(abs(self._closes[i] - self._closes[i - 1]) for i in range(1, len(self._closes)))
+        re_ratio = abs(net) / max(path, 1e-12)
+        if net < 0.0 and re_ratio >= self.re_max:
+            self._state = -1
+        else:
+            self._state = 1
+        return self._state
+
+
+class KinematicBrakeSignal:
+    """Physics Kinematics gate (`kinematic_brake_<period>_<accel_thresh>`): pauses buys during downward acceleration, resumes when braking."""
+
+    def __init__(self, period: int = 20, accel_thresh: float = 0.25, *, name: str | None = None) -> None:
+        if period < 4:
+            raise ValueError("period must be >= 4")
+        self.period = int(period)
+        self.accel_thresh = float(accel_thresh)
+        self._name = name or f"kinematic_brake_{self.period}_{self.accel_thresh:g}"
+        self._alpha = 2.0 / (self.period + 1.0)
+        self._prev_close: float | None = None
+        self._atr: float | None = None
+        self._vel: float = 0.0
+        self._prev_vel: float = 0.0
+        self._state = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._prev_close = None
+        self._atr = None
+        self._vel = 0.0
+        self._prev_vel = 0.0
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        c = float(bar.close)
+        h = float(bar.high)
+        l = float(bar.low)
+        tr = (h - l) if self._prev_close is None else max(h - l, abs(h - self._prev_close), abs(l - self._prev_close))
+        self._atr = tr if self._atr is None else (self._alpha * tr + (1.0 - self._alpha) * self._atr)
+        if self._prev_close is not None and self._atr > 1e-12:
+            raw_v = (c - self._prev_close) / self._atr
+            self._prev_vel = self._vel
+            self._vel = self._alpha * raw_v + (1.0 - self._alpha) * self._vel
+            acc = self._vel - self._prev_vel
+            if self._vel < 0.0 and acc < -self.accel_thresh:
+                self._state = -1
+            elif acc > 0.0 or self._vel >= 0.0:
+                self._state = 1
+        self._prev_close = c
+        return self._state
+
+
 class PureGridSignal:
     """Simultaneous two-sided Pure Grid (`pure_grid` / `always_on`): keeps limit BUY levels and resting NET TP SELLs active simultaneously without indicator lag."""
 
@@ -993,9 +1118,22 @@ def create_signal_provider(spec: str) -> SignalProvider:
         parts = key.split("_")
         if len(parts) == 3:
             return LiquiditySweepGridSignal(int(parts[2]), name=key)
+    if key.startswith("spring_hooke_"):
+        parts = key.split("_")
+        if len(parts) == 5:
+            return SpringHookeSignal(int(parts[2]), float(parts[3]), float(parts[4]), name=key)
+    if key.startswith("reynolds_lam_"):
+        parts = key.split("_")
+        if len(parts) == 4:
+            return ReynoldsLaminarSignal(int(parts[2]), float(parts[3]), name=key)
+    if key.startswith("kinematic_brake_"):
+        parts = key.split("_")
+        if len(parts) == 4:
+            return KinematicBrakeSignal(int(parts[2]), float(parts[3]), name=key)
     raise ValueError(
         f"unknown signal spec {spec!r}; try one of: pure_grid, ha_1m, ema_9_21, "
-        "rsi_reversion, rsi_trend, supertrend_10_3, kalman_er_30_0.55, vwap_z_60_-0.6_0.4, sweep_rev_30"
+        "rsi_reversion, rsi_trend, supertrend_10_3, kalman_er_30_0.55, vwap_z_60_-0.6_0.4, "
+        "sweep_rev_30, spring_hooke_45_-0.5_0.6, reynolds_lam_30_0.45, kinematic_brake_20_0.25"
     )
 
 

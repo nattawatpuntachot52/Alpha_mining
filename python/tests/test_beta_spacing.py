@@ -299,7 +299,14 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
         bars = _synth_crash_rebound_bars(320)
         cfg = _cfg_2eth()
         opt = BacktestOptions(initial_capital=Decimal("10000"), fill_mode="strict_cross", record_trades=True)
-        for sig_name in ("kalman_er_30_0.55", "vwap_z_60_-0.6_0.4", "sweep_rev_30"):
+        for sig_name in (
+            "kalman_er_30_0.55",
+            "vwap_z_60_-0.6_0.4",
+            "sweep_rev_30",
+            "spring_hooke_45_-0.5_0.6",
+            "reynolds_lam_30_0.45",
+            "kinematic_brake_20_0.25",
+        ):
             r_full = run_lgb154_backtest(
                 bars,
                 cfg,
@@ -317,9 +324,12 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
             self.assertEqual(len(b1), 15)
             specs1 = {m["signal_spec"] for m in b1}
             self.assertEqual(len(specs1), 15)
-            # Confirm round generator mixes both dynamic-size and fixed-size rounds
+            # Confirm round generator mixes 0.01 ETH fixed and >=$20 / <=0.03 ETH dynamic sizing
             self.assertTrue(any("size_usd_" in s or "size_prog_" in s for s in specs1))
-            self.assertTrue(any("size_fixed_" in s for s in specs1))
+            self.assertTrue(any("size_fixed_0.01" in s for s in specs1))
+            for s in specs1:
+                sz_part = s.split("@")[3]
+                self.assertLessEqual(create_size_provider(sz_part).max_order_qty, 0.03 + 1e-12)
             b2 = generate_novel_beta_batch(store, 15, exclude_specs=specs1)
             self.assertTrue(specs1.isdisjoint({m["signal_spec"] for m in b2}))
 

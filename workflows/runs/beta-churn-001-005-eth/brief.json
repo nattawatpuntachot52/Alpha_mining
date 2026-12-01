@@ -1,0 +1,82 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-beta-churn-001-005-eth-20261130",
+  "title": "Beta Innovator: Broad-Coverage >=$20 Min & <=0.03 ETH Max Per-Order Sizing",
+  "public_summary": "Refine autonomous Beta innovation in beta_innovator.py to prioritize broad grid coverage and high-turnover churning with >= $20 USD minimum and <= 0.03 ETH maximum per-order sizing (within the <= 2.0 ETH total portfolio cap).",
+  "domain": "quant_research",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Existing Beta catalog on main (137 trials)",
+    "lgb154.py SizeProvider factory supporting FixedOrderSize, ConstantUsdSize, DepthProgressiveSize, InverseVolSize, EquityPctSize"
+  ],
+  "outputs": [
+    "Updated python/alpha_mining/research/beta_innovator.py enforcing <= 0.05 ETH per-order cap and 0.01 ETH fixed base across churning grid archetypes",
+    "Updated python/tests/test_beta_spacing.py verifying <= 0.05 ETH per-order max_order_qty across generated batches"
+  ],
+  "variables": [
+    "Beta: signal_spec, churning spacing_spec (0.35%-1.50%), churning tp_spec (net_fixed_0.8..3.0, net_dyn), and size_spec (0.01 ETH fixed or <= 0.05 ETH dynamic)"
+  ],
+  "constraints": [
+    "Beta max_position_quantity strictly locked <= 2.0 ETH across all rounds",
+    "Every autonomous Beta candidate order size strictly bounded <= 0.03 ETH (max_order_qty <= 0.03) with >= $20 target/base floor",
+    "Zero duplicate signal_spec generation across rounds"
+  ],
+  "assumptions": [
+    "Smaller per-order sizing (0.01-0.05 ETH) under a 2.0 ETH total cap enables 40-200 grid levels of coverage and higher turnover without premature cap saturation"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "All generated beta_innovator candidates pass create_signal_provider and create_size_provider(sz).max_order_qty <= 0.05",
+    "Python alpha/beta unit tests and Rust cargo fmt/clippy/test pass with 0 gitleaks findings"
+  ],
+  "hypothesis": {
+    "statement": "Capping individual grid order size at 0.01-0.05 ETH within a 2.0 ETH portfolio limit increases effective grid price coverage and round-trip fill turnover (churn) during extended trends and chop.",
+    "economic_rationale": "Smaller order increments prevent exhausting the 2.0 ETH inventory cap across a narrow band, allowing continuous two-sided maker fills across deeper drawdowns and rebounds.",
+    "alternative_explanations": [
+      "Tighter spacings (0.35%-0.40%) with lower TP (0.8%-1.0%) increase maker fee drag relative to gross spread"
+    ],
+    "falsification_criteria": [
+      "Generated candidates exceed 0.05 ETH max_order_qty or fail strict <= 2.0 ETH cap and causality tests"
+    ]
+  },
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "Beta: 2 bps maker fee, 1-tick half-spread, strict_cross fills, real 8h funding, max_position_quantity <= 2.0 ETH"
+    ],
+    "leakage_controls": [
+      "Prefix-truncation equality test enforced across all Beta signals and dynamic size providers"
+    ],
+    "multiple_testing_plan": "Every autonomously generated candidate increments total_trials monotonically and undergoes full 1,000-day rolling + 30-day crash stress evaluation",
+    "oos_validation_plan": "1,000-day rolling + 30-day worst-crash stress on ETHUSDT 1m bars",
+    "target_proof_level": "correctness"
+  },
+  "governance": {
+    "solver_actor": "engineer-beta-churn-sizing",
+    "verifier_actor": "verifier-ci-suite",
+    "reviewer_actor": "ovca-reviewer-bot",
+    "auditor_actor": "katherine-conditioner-audit"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-beta-churn-001-005-001",
+    "granted_by": "owner",
+    "objective": "Enforce 0.01 ETH base and <= 0.05 ETH dynamic per-order sizing with broad-coverage churning grids in beta_innovator",
+    "scope": [
+      "python/alpha_mining",
+      "python/tests",
+      "workflows/runs"
+    ],
+    "constraints": [
+      "Beta: max_position_quantity <= 2.0 ETH",
+      "Per-order max_order_qty <= 0.05 ETH in beta_innovator",
+      "do not modify live bot.py or governance charters"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-11-30T08:11:00Z"
+}

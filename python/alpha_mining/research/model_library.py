@@ -76,6 +76,134 @@ def _beta_equity_spark(series_doc: dict[str, Any]) -> list[float]:
     return _downsample([float(v) for v in eq], 90)
 
 
+_ALPHA_SIGNAL_EXPLAINERS: dict[str, str] = {
+    "momentum_roc": "คำนวณอัตราการเปลี่ยนแปลงราคา (Close[t] / Close[t-N] - 1) เข้าตามทิศโมเมนตัมเมื่อค่า ROC ข้ามศูนย์",
+    "ma_cross": "คำนวณเส้นค่าเฉลี่ยเร็วตัดช้า (EMA/SMA Fast vs Slow) เข้า Long เมื่อเส้นเร็วตัดขึ้น และ Short เมื่อตัดลง",
+    "heiken_ma_cross": "แปลงแท่งเทียนเป็น Heikin-Ashi เพื่อลด Noise แล้วใช้เส้นค่าเฉลี่ยเร็วตัดช้าหาจุดกลับตัว",
+    "donchian_breakout": "คำนวณกรอบสูงสุด/ต่ำสุดย้อนหลัง N แท่ง (Donchian Channel) เข้าเมื่อราคาเบรกกรอบและออกเมื่อหลุดกรอบสั้น",
+    "session_time": "เข้า-ออกตามช่วงเวลา UTC (Session Effect) เช่น ช่วงตลาดเอเชีย/ลอนดอน/นิวยอร์ก",
+    "impulse_efficiency": "วัดแรงกระแทก (Z-score ของผลตอบแทน) คูณกับ Efficiency Ratio (ระยะสุทธิ / ระยะทางรวม) เพื่อแยกเทรนด์จริงจากแกว่งหลอก",
+    "ibs_reversion": "คำนวณ Internal Bar Strength = (Close - Low) / (High - Low) เข้าซื้อเมื่อปิดใกล้ Low และขายเมื่อดีดใกล้ High",
+    "rsi_reversion": "คำนวณ Wilder RSI(N) เข้าสวนเมื่อ Oversold/Overbought และปิดเมื่อกลับมาโซนสมดุล",
+    "rsi_regime": "ใช้ RSI แบ่งสภาวะตลาด (Bull/Bear Regime) เข้าเทรดตามทิศเมื่อ RSI ทะลุกรอบบน/ล่าง",
+    "bollinger_reversion": "คำนวณ Z-score ของราคาเทียบค่าเฉลี่ย SMA ± k×SD เข้าสวนเมื่อราคาเบี่ยงเบนเกิน k เท่าของส่วนเบี่ยงเบนมาตรฐาน",
+    "vol_expansion_breakout": "วัดการขยายตัวของช่วงราคาเทียบ ATR(N) เข้าตามทิศเมื่อแท่งราคาทะลุเกิน k×ATR",
+    "asia_range_breakout": "คำนวณ High-Low ช่วงเซสชันเอเชีย แล้วเข้าเทรดเมื่อราคาเบรกกรอบเอเชียในเซสชันถัดไป",
+    "calendar_turn": "จับจังหวะผลตอบแทนตามปฏิทิน (Turn-of-Month / วันในเดือน)",
+    "hurst_variance_regime": "คำนวณ Variance Ratio VR(q) = Var(r_q) / (q·Var(r_1)) แยกตลาดเทรนด์ (VR>1) กับตลาดเด้งกลับ (VR<1) อัตโนมัติ",
+    "vwap_volume_dislocation": "คำนวณ Rolling VWAP ถ่วงน้ำหนักด้วย Volume และ Z-score ของราคาเทียบ VWAP + ปริมาณซื้อขายผิดปกติ",
+    "liquidity_sweep_reversal": "ตรวจจับแท่งกวาด Liquidity (ไส้เทียนยาวทะลุ Low/High เก่าแล้วดึงกลับปิดในกรอบ)",
+    "kalman_efficiency_trend": "ใช้ Efficiency Ratio ปรับค่าคงที่การลู่ (Adaptive Kalman Gain) เพื่อลดความหน่วงเวลาเป็นเทรนด์และนิ่งเวลาไซด์เวย์",
+    "asymmetric_semivariance": "แยกความผันผวนขาขึ้น (Upside Semivariance) กับขาลง (Downside Semivariance) วัดความเบ้ของแรงซื้อ-ขาย",
+    "compositional_signal": "รวมสัญญาณ 2 ชั้น: ใช้ตัวกรองสภาวะตลาด (Regime Gate) คุมทิศ แล้วรอจังหวะเข้าจากตัวกระตุ้น (Entry Trigger)",
+    "kinematic_jerk_momentum": "ฟิสิกส์จลนศาสตร์: วัดความเร็ว v = ΔClose/ATR และความเร่ง a = Δv เข้าตามแรงส่งและออกเมื่อแรงเร่งหมด",
+    "damped_oscillator_reversion": "ฟิสิกส์กฎของฮุค: จำลองแรงดึงกลับสปริงแบบหน่วง F = -k·x - c·v รอบสมดุล EMA เพื่อจับจังหวะดีดกลับ",
+    "thermo_entropy_regime": "ฟิสิกส์อุณหพลศาสตร์: วัด Shannon Entropy ของการกระจาย Return เพื่อเข้าเทรดเฉพาะช่วงตลาดมีระเบียบ (Entropy ต่ำ)",
+    "fluid_reynolds_breakout": "ฟิสิกส์พลศาสตร์ของไหล: วัดเลขเรย์โนลด์ (แรงเฉื่อย EMA / ความหนืดของราคา) จับจังหวะทะลุจากไซด์เวย์สู่การไหล Laminar",
+}
+
+
+def _explain_beta_signal(sig_name: str) -> str:
+    k = sig_name.strip().lower()
+    if k in {"pure_grid", "always_on", "grid_only"}:
+        return "Pure Grid (ไม่มีตัวกรอง): วาง Bid/Ask พร้อมกันสองฝั่งตลอดเวลา เพื่อปั่น Cashflow ทุกรอบที่ราคาแกว่ง"
+    if k.startswith("spring_hooke_"):
+        return f"ฟิสิกส์กฎของฮุค ({sig_name}): วัดระยะยืดของราคาเทียบสมดุล EMA/ATR เปิดรับซื้อเมื่อสปริงถูกกด และพักซื้อด้านบนเมื่อตึงเกิน"
+    if k.startswith("reynolds_lam_"):
+        return f"ฟิสิกส์เลขเรย์โนลด์ ({sig_name}): วัดอัตราส่วนการไหลตรงเทียบระยะทางรวม ปั่นกริดช่วงตลาดแกว่ง และเบรกเมื่อไหลลงเป็นเส้นตรง (Laminar Crash)"
+    if k.startswith("kinematic_brake_"):
+        return f"ฟิสิกส์เบรกจลนศาสตร์ ({sig_name}): วัดความเร็วและความเร่งขาลง พักรับมีดตอนเร่งลงแรง และเปิดรับเมื่อความเร่งเริ่มเบรก"
+    if k.startswith("kalman_er_"):
+        return f"Adaptive Kalman ER ({sig_name}): ใช้ Efficiency Ratio แยกช่วงไซด์เวย์กับเทรนด์ขาลงแรง"
+    if k.startswith("vwap_z_"):
+        return f"VWAP Z-Score ({sig_name}): วัดระยะเบี่ยงเบนของราคาจาก Rolling VWAP เปิดรับซื้อเมื่อราคาต่ำกว่า/ใกล้ VWAP"
+    if k.startswith("sweep_rev_"):
+        return f"Liquidity Sweep ({sig_name}): รอสัญญาณแท่งเทียนกวาดไส้ล่างแล้วดึงกลับเพื่อเปิดรอบซื้อ"
+    if k.startswith("rsi_trend") or k.startswith("rsi_reversion"):
+        return f"RSI Filter ({sig_name}): ใช้ Wilder RSI กรองโซนซื้อ-หยุดซื้อ"
+    if k.startswith("ema_"):
+        return f"EMA Cross ({sig_name}): ใช้เส้นค่าเฉลี่ยเร็วตัดช้าคุมจังหวะเปิด-พักฝั่งซื้อ"
+    if k.startswith("supertrend"):
+        return f"Supertrend ({sig_name}): ใช้แถบ ATR Trend กรองทิศทางก่อนวางกริด"
+    if k in {"ha_1m", "ha", "baseline"}:
+        return "Heikin-Ashi 1m: แปลงแท่ง 1 นาทีเป็น Heikin-Ashi เพื่อกรองแนวโน้มระยะสั้น"
+    return f"Signal ({sig_name}): คำนวณจากแท่งเทียนปิดล่าสุดแบบ Causal (ไม่มองอนาคต)"
+
+
+def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> dict[str, str]:
+    sym = str(spec.get("symbol") or metrics.get("symbol") or "")
+    tf = str(spec.get("timeframe") or metrics.get("timeframe") or "").upper()
+    fam = str(spec.get("family") or metrics.get("family") or "")
+    direction = _DIR_LABELS.get(str(spec.get("direction") or metrics.get("direction") or ""), str(spec.get("direction") or ""))
+    params = spec.get("params") if isinstance(spec.get("params"), dict) else {}
+    param_str = ", ".join(f"{k}={v}" for k, v in params.items()) if params else "ค่ามาตรฐาน"
+    sl = spec.get("sl_pct")
+    tp = spec.get("tp_pct")
+    ts = spec.get("time_stop_bars")
+    risk_parts = []
+    if sl:
+        risk_parts.append(f"SL -{sl}%")
+    if tp:
+        risk_parts.append(f"TP +{tp}%")
+    if ts:
+        risk_parts.append(f"Time-Stop {ts} แท่ง")
+    exit_txt = " · ".join(risk_parts) if risk_parts else "ออกตามสัญญาณกลับทิศ / หมดเงื่อนไข (Signal Exit)"
+    cost = "2 bps/ขา" if sym == "XAUUSD" else "5 bps/ขา"
+    return {
+        "entry_rule": f"ปิดแท่ง {tf} แล้วเข้าที่ Open แท่งถัดไป ({direction}) · {sym}",
+        "exit_rule": f"{exit_txt} · ค่าธรรมเนียม {cost}",
+        "size_rule": "1x เต็มพอร์ต (100% Allocation ต่อไม้, ไม่ใช้ Leverage)",
+        "signal_formula": f"{_ALPHA_SIGNAL_EXPLAINERS.get(fam, fam)} | พารามิเตอร์: {param_str}",
+    }
+
+
+def _describe_beta_details(spec: dict[str, Any], metrics: dict[str, Any]) -> dict[str, str]:
+    raw_spec = str(spec.get("signal_spec") or metrics.get("signal_spec") or metrics.get("signal_name") or "")
+    parts = [p.strip() for p in raw_spec.split("@")] if raw_spec else []
+    sig_name = str(metrics.get("signal_name") or (parts[0] if len(parts) >= 1 else raw_spec))
+    sp_spec = str(metrics.get("spacing_spec") or (parts[1] if len(parts) >= 2 else "fixed_0.20"))
+    tp_spec = str(metrics.get("tp_mode_label") or (parts[2] if len(parts) >= 3 else "legacy_ppc"))
+    sz_spec = str(metrics.get("size_spec") or (parts[3] if len(parts) >= 4 else "size_fixed_0.01"))
+    sz_mode = str(metrics.get("size_mode") or "")
+
+    sp_min = metrics.get("effective_spacing_min_pct")
+    sp_avg = metrics.get("effective_spacing_avg_pct")
+    sp_max = metrics.get("effective_spacing_max_pct")
+    if sp_spec.startswith("fixed_"):
+        entry_txt = f"วางกริดคงที่ทุกๆ {sp_spec.replace('fixed_', '')}% ({sp_spec})"
+    elif sp_avg is not None:
+        entry_txt = f"กริดยืดหยุ่น (Dynamic) เฉลี่ย {float(sp_avg):.2f}% (ช่วง {float(sp_min or sp_avg):.2f}%–{float(sp_max or sp_avg):.2f}%) · {sp_spec}"
+    else:
+        entry_txt = f"ระยะกริด {sp_spec}"
+
+    if tp_spec.startswith("net_fixed_"):
+        exit_txt = f"TP สุทธิ +{tp_spec.replace('net_fixed_', '')}% ต่อไม้ (หลังหักค่าธรรมเนียมแล้ว)"
+    elif tp_spec == "net_dyn":
+        exit_txt = "TP ยืดหยุ่นตามระยะกริด (Dynamic NET TP หลังหักค่าธรรมเนียม)"
+    else:
+        exit_txt = f"TP {tp_spec}"
+
+    q_min = metrics.get("effective_size_min_qty")
+    q_avg = metrics.get("effective_size_avg_qty")
+    q_max = metrics.get("effective_size_max_qty")
+    cfg = spec.get("config_snapshot") if isinstance(spec.get("config_snapshot"), dict) else {}
+    max_pos = cfg.get("max_position_quantity") or "2.0"
+    if q_min is not None and q_max is not None:
+        if abs(float(q_min) - float(q_max)) < 1e-6:
+            size_txt = f"คงที่ {float(q_avg or q_min):.4g} ETH/ไม้ ({sz_spec}) · เพดานพอร์ต ≤ {max_pos} ETH"
+        else:
+            size_txt = f"{sz_mode or 'Dynamic'} ({sz_spec}): {float(q_min):.4g}–{float(q_max):.4g} ETH/ไม้ (เฉลี่ย {float(q_avg or q_min):.4g} ETH) · เพดาน ≤ {max_pos} ETH"
+    else:
+        size_txt = f"{sz_spec} · เพดานพอร์ต ≤ {max_pos} ETH"
+
+    return {
+        "entry_rule": entry_txt,
+        "exit_rule": exit_txt,
+        "size_rule": size_txt,
+        "signal_formula": _explain_beta_signal(sig_name),
+    }
+
+
 def _describe_alpha_conditions(spec: dict[str, Any], metrics: dict[str, Any]) -> list[str]:
     sym = str(spec.get("symbol") or metrics.get("symbol") or "")
     tf = str(spec.get("timeframe") or metrics.get("timeframe") or "").upper()
@@ -109,17 +237,16 @@ def _describe_beta_conditions(spec: dict[str, Any], metrics: dict[str, Any]) -> 
     cfg = spec.get("config_snapshot") if isinstance(spec.get("config_snapshot"), dict) else {}
     high = cfg.get("high") or metrics.get("zone_high") or 5000
     low = cfg.get("low") or metrics.get("zone_low") or 500
-    spacing = cfg.get("spacing_pct") or "0.20"
-    max_pos = cfg.get("max_position_quantity") or "2.0"
+    details = _describe_beta_details(spec, metrics)
     max_not = cfg.get("max_notional_usdt") or "10000"
     init_cap = cfg.get("initial_capital") or metrics.get("initial_capital") or 10000
     fill = cfg.get("fill_mode") or "strict_cross"
     rec = cfg.get("recovery_mode") or "partial_only"
     return [
-        f"ระบบกริด: LGB154 ETHUSDT (1m) · โซนราคา {high} → {low} · ระยะห่างกริด {spacing}%",
-        f"สัญญาณตัวกรองเข้า/หยุด: {sig} ({humanize_beta_signal(sig)})",
-        f"เพดานความเสี่ยง: ทุนเริ่มต้น ${init_cap} · Max Position {max_pos} ETH · Max Notional ${max_not}",
-        f"เงื่อนไขการแมตช์คำสั่ง: fill_mode={fill} · recovery_mode={rec} · รวม Funding 8h และค่าธรรมเนียมแล้ว",
+        f"ระบบกริด: LGB154 ETHUSDT (1m) · โซนราคา {high} → {low} · {details['entry_rule']}",
+        f"ระยะออก & ขนาดไม้: {details['exit_rule']} · {details['size_rule']}",
+        f"วิธีคำนวณสัญญาณ ({sig}): {details['signal_formula']}",
+        f"ทุนเริ่มต้น ${init_cap} · Max Notional ${max_not} · fill_mode={fill} · recovery_mode={rec} · รวม Funding 8h และค่าธรรมเนียมแล้ว",
     ]
 
 
@@ -172,6 +299,7 @@ def collect_model_library_payload(
                     "batch_date": safe_bdate,
                     "trial_number": int(metrics.get("trial_number") or 0),
                     "hypothesis": str(spec.get("hypothesis") or metrics.get("hypothesis") or ""),
+                    **_describe_alpha_details(spec, metrics),
                     "conditions": _describe_alpha_conditions(spec, metrics),
                     "spec": spec,
                     "reuse_cmd": f"python3 scripts/alpha_mining.py show {mid}",
@@ -231,6 +359,7 @@ def collect_model_library_payload(
                     "batch_date": safe_bdate,
                     "trial_number": int(metrics.get("trial_number") or 0),
                     "hypothesis": str(spec.get("hypothesis") or metrics.get("hypothesis") or ""),
+                    **_describe_beta_details(spec, metrics),
                     "conditions": _describe_beta_conditions(spec, metrics),
                     "spec": spec,
                     "reuse_cmd": f"python3 scripts/beta_mining.py show {mid}",
@@ -363,7 +492,12 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .spark-box {{ width: 100%; height: 150px; background: var(--surf); border: 1px solid var(--bd); border-radius: 10px; padding: 6px; }}
     .spark-box canvas {{ width: 100%; height: 100%; display: block; }}
     .mgrid {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }}
+    .sgrid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }}
+    @media (max-width: 680px) {{ .sgrid {{ grid-template-columns: 1fr; }} }}
     .mbox {{ background: var(--surf); border: 1px solid var(--bd); border-radius: 9px; padding: 8px 10px; }}
+    .sbox {{ background: var(--surf); border: 1px solid var(--bd); border-left: 3px solid var(--blue); border-radius: 9px; padding: 8px 10px; }}
+    .sbox-full {{ grid-column: 1 / -1; border-left-color: var(--cyan); }}
+    .sv {{ font-size: 12.5px; line-height: 1.45; font-weight: 600; margin-top: 3px; color: var(--fg); }}
     .ml {{ color: var(--mut); font-size: 11px; }}
     .mv {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; font-size: 14px; margin-top: 2px; }}
     .cond-list {{ margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }}
@@ -566,6 +700,18 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         ? `<a class="btn" href="${{esc(m.report_href)}}" target="_blank" rel="noopener">📄 เปิด Report (.md)</a>`
         : "";
 
+      const specCards = `
+        <div>
+          <div style="font-weight:700;font-size:13px;margin-bottom:6px;">สรุปสเปกอ่านง่าย (เข้า / ออก / ขนาดไม้ / วิธีคำนวณ Signal)</div>
+          <div class="sgrid">
+            <div class="sbox"><div class="ml">📥 ระยะเข้า (Entry)</div><div class="sv">${{esc(m.entry_rule || "-")}}</div></div>
+            <div class="sbox"><div class="ml">📤 ระยะออก (Exit / TP)</div><div class="sv">${{esc(m.exit_rule || "-")}}</div></div>
+            <div class="sbox sbox-full"><div class="ml">⚖️ ขนาดไม้ (Order Size &amp; Cap)</div><div class="sv">${{esc(m.size_rule || "-")}}</div></div>
+            <div class="sbox sbox-full"><div class="ml">🧮 วิธีคำนวณ Signal</div><div class="sv">${{esc(m.signal_formula || "-")}}</div></div>
+          </div>
+        </div>
+      `;
+
       $("dossier").innerHTML = `
         <div class="d-head">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -581,6 +727,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <a class="btn" href="${{esc(m.top9_href)}}">🏆 ดู Top-9 9-Panel</a>
           ${{repBtn}}
         </div>
+        ${{specCards}}
         <div class="mgrid">${{metricsHtml}}</div>
         ${{hypBlock}}
         <div>
@@ -600,7 +747,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       let list = MODELS.filter((m) => {{
         if (ST.cat !== "ALL" && m.category !== ST.cat) return false;
         if (q) {{
-          const hay = `${{m.model_id}} ${{m.title}} ${{m.family}} ${{m.symbol}} ${{m.timeframe}} ${{m.hypothesis}} ${{(m.conditions || []).join(" ")}}`.toLowerCase();
+          const hay = `${{m.model_id}} ${{m.title}} ${{m.family}} ${{m.symbol}} ${{m.timeframe}} ${{m.hypothesis}} ${{m.entry_rule || ""}} ${{m.exit_rule || ""}} ${{m.size_rule || ""}} ${{m.signal_formula || ""}} ${{(m.conditions || []).join(" ")}}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }}
         if (ST.onlyPass && !evalGate(m).pass) return false;
