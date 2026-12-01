@@ -1,9 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-11-30T12:15:25Z",
-  "latest_date": "2026-11-30",
-  "total_days": 7,
+  "generated_at_utc": "2026-12-01T00:15:19Z",
+  "latest_date": "2026-12-01",
+  "total_days": 8,
   "dates": [
+    "2026-12-01",
     "2026-11-30",
     "2026-11-29",
     "2026-11-28",
@@ -13,6 +14,37 @@
     "2026-11-24"
   ],
   "days": [
+    {
+      "batch_date": "2026-12-01",
+      "generated_at_utc": "2026-12-01T00:15:19Z",
+      "model_count": 10,
+      "rounds": [
+        1
+      ],
+      "by_symbol": {
+        "XAUUSD": 5,
+        "ETHUSDT": 5
+      },
+      "model_ids": [
+        "alpha_181_xauusd_1d_hurst_variance_regime_3_36_0_16_1_8_ls",
+        "alpha_182_xauusd_1d_vwap_volume_dislocation_20_1_6_1_25_absorpti",
+        "alpha_183_xauusd_1d_kalman_efficiency_trend_12_3_0_4_3_30_ls",
+        "alpha_184_xauusd_1d_liquidity_sweep_reversal_16_0_28_10_ls",
+        "alpha_185_xauusd_1d_comp_kalman_eff_vwap_volum_dip_in_ls",
+        "alpha_186_ethusdt_1d_hurst_variance_regime_3_36_0_2_2_0_ls",
+        "alpha_187_ethusdt_1d_vwap_volume_dislocation_20_2_0_1_45_absorpt",
+        "alpha_188_ethusdt_1d_kalman_efficiency_trend_12_3_0_55_3_30_ls",
+        "alpha_189_ethusdt_1d_liquidity_sweep_reversal_16_0_28_16_ls",
+        "alpha_190_ethusdt_1d_comp_kalman_eff_vwap_volum_filter_ls"
+      ],
+      "best_oos_sharpe_model_id": "alpha_185_xauusd_1d_comp_kalman_eff_vwap_volum_dip_in_ls",
+      "best_oos_sharpe": 1.324,
+      "profitable_oos_count": 4,
+      "has_dashboard": true,
+      "has_summary": true,
+      "dashboard_rel_path": "daily/2026-12-01/dashboard.html",
+      "summary_rel_path": "daily/2026-12-01/daily_summary.md"
+    },
     {
       "batch_date": "2026-11-30",
       "generated_at_utc": "2026-11-30T12:15:25Z",
