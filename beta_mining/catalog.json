@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-11-30T08:51:05Z",
-  "total_trials": 152,
+  "updated_at_utc": "2026-12-01T00:15:47Z",
+  "total_trials": 157,
   "models": {
     "beta_001_ha_1m": {
       "model_id": "beta_001_ha_1m",
@@ -2282,6 +2282,81 @@
       "evidence_status": "reproducible",
       "spec_sha256": "sha256:3fae7327195b8a157110db50b7157bfba6947ef55e0d6c5a455279905d73db57",
       "updated_at_utc": "2026-11-30T08:51:05Z"
+    },
+    "beta_153_ema_20_50_fixed_0_60_net_fixed_1_5_size_usd_85": {
+      "model_id": "beta_153_ema_20_50_fixed_0_60_net_fixed_1_5_size_usd_85",
+      "trial_number": 153,
+      "folder": "models/beta_153_ema_20_50_fixed_0_60_net_fixed_1_5_size_usd_85",
+      "signal_spec": "ema_20_50@fixed_0.60@net_fixed_1.5@size_usd_85",
+      "signal_name": "ema_20_50",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-01",
+      "latest_batch_date": "2026-12-01",
+      "latest_run_id": "2026-12-01_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:5420aeb145ccaa70b261aaa13efbaeb7933380676c424d396b4d3e968ecde564",
+      "updated_at_utc": "2026-12-01T00:15:31Z"
+    },
+    "beta_154_ema_20_50_fixed_0_50_net_fixed_1_0_size_fixed_0_015": {
+      "model_id": "beta_154_ema_20_50_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
+      "trial_number": 154,
+      "folder": "models/beta_154_ema_20_50_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
+      "signal_spec": "ema_20_50@fixed_0.50@net_fixed_1.0@size_fixed_0.015",
+      "signal_name": "ema_20_50",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-01",
+      "latest_batch_date": "2026-12-01",
+      "latest_run_id": "2026-12-01_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:099a8d7c467a926a12f1c9b7a3f6663f828b45a80f00f143e07309172e583168",
+      "updated_at_utc": "2026-12-01T00:15:34Z"
+    },
+    "beta_155_ema_20_50_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85": {
+      "model_id": "beta_155_ema_20_50_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85",
+      "trial_number": 155,
+      "folder": "models/beta_155_ema_20_50_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85",
+      "signal_spec": "ema_20_50@atr_60_4.5_0.40_1.60@net_dyn@size_usd_85",
+      "signal_name": "ema_20_50",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-01",
+      "latest_batch_date": "2026-12-01",
+      "latest_run_id": "2026-12-01_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:cc0b74304aa143277c84c2b91c200d6fb4d4fcd106bac26bddc7b97f4b5ae07c",
+      "updated_at_utc": "2026-12-01T00:15:39Z"
+    },
+    "beta_156_supertrend_14_4_fixed_0_60_net_fixed_1_5_size_usd_85": {
+      "model_id": "beta_156_supertrend_14_4_fixed_0_60_net_fixed_1_5_size_usd_85",
+      "trial_number": 156,
+      "folder": "models/beta_156_supertrend_14_4_fixed_0_60_net_fixed_1_5_size_usd_85",
+      "signal_spec": "supertrend_14_4@fixed_0.60@net_fixed_1.5@size_usd_85",
+      "signal_name": "supertrend_14_4",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-01",
+      "latest_batch_date": "2026-12-01",
+      "latest_run_id": "2026-12-01_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:3cfc9ee3313a7ecdcf0581541038b62d7bf108521ee453af0519604fde0ceb13",
+      "updated_at_utc": "2026-12-01T00:15:43Z"
+    },
+    "beta_157_supertrend_14_4_fixed_0_50_net_fixed_1_0_size_fixed_0_0": {
+      "model_id": "beta_157_supertrend_14_4_fixed_0_50_net_fixed_1_0_size_fixed_0_0",
+      "trial_number": 157,
+      "folder": "models/beta_157_supertrend_14_4_fixed_0_50_net_fixed_1_0_size_fixed_0_0",
+      "signal_spec": "supertrend_14_4@fixed_0.50@net_fixed_1.0@size_fixed_0.015",
+      "signal_name": "supertrend_14_4",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-01",
+      "latest_batch_date": "2026-12-01",
+      "latest_run_id": "2026-12-01_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:f869a229641d4504b1ef109ea0d3e06ee65e927ec4b3afee73e11fd6e7371328",
+      "updated_at_utc": "2026-12-01T00:15:47Z"
     }
   }
 }
