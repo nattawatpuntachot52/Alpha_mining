@@ -1,13 +1,13 @@
 {
   "schema_version": "1.0",
-  "description": "Curated daily 80-model Alpha Mining queue (40 XAUUSD + 40 ETHUSDT per day, split into 4 rounds x 20 models = 10 XAUUSD + 10 ETHUSDT per round) across M5, M15, M30, H1, H4, and D1.",
-  "models_per_day": 80,
+  "description": "Curated daily 120-model Alpha Mining queue (40 XAUUSD + 40 ETHUSDT + 40 NASDAQ per day, split into 4 rounds x 30 models = 10 per symbol per round) across M5, M15, M30, H1, H4, and D1.",
+  "models_per_day": 120,
   "models_per_symbol_per_day": 40,
-  "models_per_round": 20,
+  "models_per_round": 30,
   "models_per_symbol_per_round": 10,
   "rounds_per_day": 4,
   "auto_innovate": true,
-  "symbols": ["XAUUSD", "ETHUSDT"],
+  "symbols": ["XAUUSD", "ETHUSDT", "NASDAQ"],
   "defaults": {
     "oos_fraction": 0.3,
     "initial_capital": 10000.0,
@@ -182,6 +182,27 @@
     {"symbol": "ETHUSDT", "timeframe": "1d", "family": "ma_cross", "params": {"ma": "ema", "fast": 7, "slow": 21}, "direction": "long_short", "theme": "day07_r2_macro", "hypothesis": "D1 EMA 7/21 two-way weekly-cycle trend follower."},
     {"symbol": "ETHUSDT", "timeframe": "1d", "family": "donchian_breakout", "params": {"entry": 30, "exit": 15}, "direction": "long_only", "theme": "day07_r2_macro", "hypothesis": "D1 30-day breakout captures major ETH cycle expansions."},
     {"symbol": "ETHUSDT", "timeframe": "1d", "family": "heiken_ma_cross", "params": {"ma": "ema", "fast": 5, "slow": 15}, "direction": "long_short", "theme": "day07_r2_macro", "hypothesis": "D1 Heiken Ashi EMA 5/15 two-way reduces whipsaws around daily chop."},
-    {"symbol": "ETHUSDT", "timeframe": "4h", "family": "rsi_regime", "params": {"period": 21, "upper": 55, "mid": 50, "lower": 45}, "direction": "long_only", "theme": "day07_r2_macro", "hypothesis": "Smoothed H4 RSI(21) bull-regime filter targets low drawdown on ETH."}
+    {"symbol": "ETHUSDT", "timeframe": "4h", "family": "rsi_regime", "params": {"period": 21, "upper": 55, "mid": 50, "lower": 45}, "direction": "long_only", "theme": "day07_r2_macro", "hypothesis": "Smoothed H4 RSI(21) bull-regime filter targets low drawdown on ETH."},
+
+    {"symbol": "NASDAQ", "timeframe": "1d", "family": "ma_cross", "params": {"ma": "ema", "fast": 10, "slow": 50}, "direction": "long_only", "theme": "nasdaq_core_trend", "hypothesis": "D1 EMA 10/50 trend following on NASDAQ-100 futures (NQ=F) rides secular tech bull regimes."},
+    {"symbol": "NASDAQ", "timeframe": "1d", "family": "ma_cross", "params": {"ma": "sma", "fast": 20, "slow": 100}, "direction": "long_only", "theme": "nasdaq_core_trend", "hypothesis": "D1 SMA 20/100 medium-macro trend filter avoids bear-market drawdowns on NQ=F."},
+    {"symbol": "NASDAQ", "timeframe": "1d", "family": "donchian_breakout", "params": {"entry": 20, "exit": 10}, "direction": "long_only", "theme": "nasdaq_core_trend", "hypothesis": "D1 Donchian 20/10 breakout captures sustained NASDAQ expansions."},
+    {"symbol": "NASDAQ", "timeframe": "1d", "family": "momentum_roc", "params": {"lookback": 20}, "direction": "long_only", "theme": "nasdaq_core_trend", "hypothesis": "D1 20-day momentum harvests equity index persistence."},
+    {"symbol": "NASDAQ", "timeframe": "1d", "family": "ibs_reversion", "params": {"low_threshold": 0.25, "high_threshold": 0.85, "exit_long": 0.70, "max_hold": 5}, "direction": "long_only", "theme": "nasdaq_reversion", "hypothesis": "Classic US equity index IBS <= 0.25 mean reversion buys short-term NQ=F flushes."},
+    {"symbol": "NASDAQ", "timeframe": "1d", "family": "rsi_reversion", "params": {"period": 2, "buy_below": 15, "sell_above": 85, "exit_long": 65, "exit_short": 35}, "direction": "long_only", "theme": "nasdaq_reversion", "hypothesis": "Connors RSI(2) < 15 classic NASDAQ pullback long-only signal."},
+    {"symbol": "NASDAQ", "timeframe": "1d", "family": "rsi_regime", "params": {"period": 14, "upper": 55, "mid": 50, "lower": 45}, "direction": "long_only", "theme": "nasdaq_core_trend", "hypothesis": "D1 RSI(14) regime filter stays invested during equity bull impulses."},
+    {"symbol": "NASDAQ", "timeframe": "1d", "family": "fluid_reynolds_breakout", "params": {"fast": 8, "slow": 28, "visc_period": 20, "re_crit": 0.35}, "direction": "long_only", "theme": "nasdaq_physics", "hypothesis": "Fluid Reynolds laminar breakout on NQ=F D1 captures smooth trend transitions."},
+    {"symbol": "NASDAQ", "timeframe": "4h", "family": "ma_cross", "params": {"ma": "ema", "fast": 8, "slow": 26}, "direction": "long_only", "theme": "nasdaq_h4_trend", "hypothesis": "H4 EMA 8/26 intraday-swing trend following on 23h NQ=F futures."},
+    {"symbol": "NASDAQ", "timeframe": "4h", "family": "donchian_breakout", "params": {"entry": 30, "exit": 12}, "direction": "long_only", "theme": "nasdaq_h4_trend", "hypothesis": "H4 Donchian 30/12 captures multi-session NASDAQ breakouts."},
+    {"symbol": "NASDAQ", "timeframe": "4h", "family": "kalman_efficiency_trend", "params": {"er_period": 16, "slope_bars": 4, "slope_atr_thresh": 0.25}, "direction": "long_only", "theme": "nasdaq_adaptive", "hypothesis": "H4 adaptive Kalman Efficiency filter reduces chop on NQ=F."},
+    {"symbol": "NASDAQ", "timeframe": "4h", "family": "liquidity_sweep_reversal", "params": {"lookback": 20, "min_wick_ratio": 0.28, "hold_bars": 8}, "direction": "long_only", "theme": "nasdaq_micro", "hypothesis": "H4 stop-sweep wick rejection captures institutional dip absorption on NASDAQ."},
+    {"symbol": "NASDAQ", "timeframe": "1h", "family": "session_time", "params": {"start_hour_utc": 13, "end_hour_utc": 20, "mode": "long_inside"}, "direction": "long_only", "theme": "nasdaq_session", "hypothesis": "NY cash-equity session (13-20 UTC) drift hypothesis on NQ=F H1."},
+    {"symbol": "NASDAQ", "timeframe": "1h", "family": "asia_range_breakout", "params": {"range_start_hour_utc": 0, "range_end_hour_utc": 7, "eod_hour_utc": 20}, "direction": "long_short", "theme": "nasdaq_session", "hypothesis": "Overnight Asia/globex range breakout into US equity session on NQ=F H1."},
+    {"symbol": "NASDAQ", "timeframe": "1h", "family": "impulse_efficiency", "params": {"k": 3, "w": 20, "z_threshold": 1.6, "er_threshold": 0.68, "hold_bars": 8, "mode": "continuation"}, "direction": "long_only", "theme": "nasdaq_impulse", "hypothesis": "H1 Impulse Efficiency continuation catches clean institutional momentum legs on NQ=F."},
+    {"symbol": "NASDAQ", "timeframe": "30m", "family": "bollinger_reversion", "params": {"period": 20, "k": 2.0, "exit_z": 0.0}, "direction": "long_only", "theme": "nasdaq_reversion", "hypothesis": "M30 Bollinger -2sigma pullback long on NQ=F futures."},
+    {"symbol": "NASDAQ", "timeframe": "30m", "family": "kinematic_jerk_momentum", "params": {"vel_period": 8, "acc_period": 5, "atr_period": 14, "v_thresh": 0.12}, "direction": "long_only", "theme": "nasdaq_physics", "hypothesis": "M30 physics velocity+acceleration impulse momentum on NQ=F."},
+    {"symbol": "NASDAQ", "timeframe": "15m", "family": "asia_range_breakout", "params": {"range_start_hour_utc": 0, "range_end_hour_utc": 7, "eod_hour_utc": 20}, "direction": "long_only", "theme": "nasdaq_session", "hypothesis": "M15 globex overnight range breakout on NQ=F."},
+    {"symbol": "NASDAQ", "timeframe": "15m", "family": "heiken_ma_cross", "params": {"ma": "ema", "fast": 12, "slow": 34}, "direction": "long_only", "theme": "nasdaq_intraday", "hypothesis": "M15 Heikin-Ashi EMA 12/34 intraday trend on NQ=F."},
+    {"symbol": "NASDAQ", "timeframe": "5m", "family": "heiken_ma_cross", "params": {"ma": "ema", "fast": 18, "slow": 54}, "direction": "long_only", "theme": "nasdaq_m5", "hypothesis": "M5 Heikin-Ashi EMA 18/54 micro-trend on NQ=F."}
   ]
 }

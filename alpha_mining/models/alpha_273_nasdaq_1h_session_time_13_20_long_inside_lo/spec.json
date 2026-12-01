@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_273_nasdaq_1h_session_time_13_20_long_inside_lo",
+  "trial_number": 273,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"session_time\",\"params\":{\"end_hour_utc\":20,\"mode\":\"long_inside\",\"start_hour_utc\":13},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1h",
+  "family": "session_time",
+  "params": {
+    "start_hour_utc": 13,
+    "end_hour_utc": 20,
+    "mode": "long_inside"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_session",
+  "hypothesis": "NY cash-equity session (13-20 UTC) drift hypothesis on NQ=F H1.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-25",
+  "updated_at_utc": "2026-12-01T16:12:28Z",
+  "spec_sha256": "sha256:cbf650b05897a8287904fbd005920318b4219bc8d3608bcb26e1e7f5480ba289"
+}

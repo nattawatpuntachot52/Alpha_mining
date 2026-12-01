@@ -1,12 +1,12 @@
 # Alpha_mining — Alpha Mining Daily Summary (2026-11-24)
 
-- **Generated (UTC):** `2026-11-30T02:15:48Z`
-- **Models Tested Today:** `20` (`ETHUSDT`: 10, `XAUUSD`: 10) | **Rounds:** `[1, 2]` | **Cumulative Trials (`N_trials`):** `150`
+- **Generated (UTC):** `2026-12-01T16:12:26Z`
+- **Models Tested Today:** `30` (`ETHUSDT`: 10, `NASDAQ`: 10, `XAUUSD`: 10) | **Rounds:** `[1, 2, 3]` | **Cumulative Trials (`N_trials`):** `270`
 - **Top-9 Rule:** `OOS Sharpe DESC -> Max DD ASC` | **Hard Gates:** `no liquidation`, `trades >= 30`, `OOS profit > 0`, `Max DD <= 50%`
-- **Multiple-testing:** expected max daily Sharpe under H0 for `N=150` trials = `0.228147`; `DSR≈` is the probability a model beats that haircut.
-- **XAUUSD data:** public feed is `PAXGUSDT` (gold-backed, 24/7) as a PROXY for broker XAUUSD; costs 2 bps/side. ETHUSDT = Binance USD-M perp, 5 bps/side.
+- **Multiple-testing:** expected max daily Sharpe under H0 for `N=270` trials = `0.196843`; `DSR≈` is the probability a model beats that haircut.
+- **Asset feeds:** XAUUSD uses `PAXGUSDT` proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses `NQ=F` futures via Yahoo Finance (2 bps/side).
 
-## 1. โมเดลที่ Mine วันนี้ (2026-11-24 — 20 โมเดล)
+## 1. โมเดลที่ Mine วันนี้ (2026-11-24 — 30 โมเดล)
 
 | Model ID | Sym | TF | Dir | Return | CAGR | Max DD | Sharpe | IS Sh | OOS Sh | OOS Ret | Trades | Win% | PF | B&H |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -30,6 +30,16 @@
 | `alpha_018_ethusdt_1h_session_time_13_21_long_inside_lo` | ETHUSDT | 1h | long_only | -94.3% | -51.2% | 95.4% | -1.39 | -1.33 | -1.53 | -62.5% | 1,460 | 44.4% | 0.80 | +43.2% |
 | `alpha_019_ethusdt_4h_donchian_breakout_30_10_14_0_9_ls` | ETHUSDT | 4h | long_short | +0.0% | +0.0% | 0.0% | 0.00 | 0.00 | 0.00 | +0.0% | 0 | 0.0% | 0.00 | -60.4% |
 | `alpha_020_ethusdt_1h_rsi_regime_14_58_50_42_ls` | ETHUSDT | 1h | long_short | -77.6% | -31.2% | 85.3% | -0.43 | -0.69 | 0.17 | -5.9% | 1,551 | 26.8% | 0.93 | +43.2% |
+| `alpha_261_nasdaq_1d_ma_cross_ema_10_50_lo` | NASDAQ | 1d | long_only | +61.8% | +8.4% | 17.3% | 0.63 | 0.58 | 0.73 | +19.1% | 18 | 44.4% | 2.56 | +117.6% |
+| `alpha_262_nasdaq_1d_ma_cross_sma_20_100_lo` | NASDAQ | 1d | long_only | +57.9% | +7.9% | 14.0% | 0.61 | 0.83 | 0.22 | +4.2% | 6 | 66.7% | 3.82 | +117.6% |
+| `alpha_263_nasdaq_1d_donchian_breakout_20_10_lo` | NASDAQ | 1d | long_only | +61.6% | +8.3% | 15.4% | 0.76 | 0.82 | 0.61 | +11.5% | 26 | 57.7% | 2.60 | +117.6% |
+| `alpha_264_nasdaq_1d_momentum_roc_20_lo` | NASDAQ | 1d | long_only | +62.0% | +8.4% | 18.7% | 0.64 | 0.54 | 0.90 | +21.4% | 69 | 39.1% | 1.73 | +117.6% |
+| `alpha_265_nasdaq_1d_ibs_reversion_0_25_0_85_0_7_5_lo` | NASDAQ | 1d | long_only | +133.9% | +15.2% | 24.1% | 0.99 | 1.04 | 0.89 | +27.8% | 220 | 69.5% | 1.78 | +117.6% |
+| `alpha_266_nasdaq_1d_rsi_reversion_2_15_85_65_35_lo` | NASDAQ | 1d | long_only | +103.8% | +12.6% | 18.1% | 0.89 | 1.19 | 0.43 | +11.8% | 106 | 72.6% | 2.36 | +117.6% |
+| `alpha_267_nasdaq_1d_rsi_regime_14_55_50_45_lo` | NASDAQ | 1d | long_only | +70.7% | +9.3% | 15.4% | 0.78 | 0.74 | 0.87 | +18.9% | 47 | 38.3% | 2.18 | +117.6% |
+| `alpha_268_nasdaq_1d_fluid_reynolds_breakout_8_28_20_0_35_lo` | NASDAQ | 1d | long_only | +31.2% | +4.6% | 8.7% | 0.60 | 0.40 | 1.07 | +15.8% | 39 | 43.6% | 2.30 | +117.6% |
+| `alpha_269_nasdaq_4h_ma_cross_ema_8_26_lo` | NASDAQ | 4h | long_only | +21.6% | +10.4% | 15.7% | 0.81 | 0.74 | 0.97 | +7.4% | 58 | 32.8% | 1.52 | +26.9% |
+| `alpha_270_nasdaq_4h_donchian_breakout_30_12_lo` | NASDAQ | 4h | long_only | +23.7% | +11.4% | 5.9% | 1.16 | 1.16 | 1.19 | +7.4% | 29 | 51.7% | 2.20 | +26.9% |
 
 ## 2. Cumulative Top-9 Ranking Board (OOS Sharpe สูงสุด → DD ต่ำสุด)
 
@@ -37,18 +47,22 @@
 |---:|---|---|---|---:|---:|---:|---:|---:|---|
 | **#1** | `alpha_052_xauusd_15m_asia_range_breakout_0_7_17_0_8_ls_sl0_5tp1` | XAUUSD | 15m | 2.07 | +7.9% | 24.3% | 433 | 0.00 | `2026-11-29` |
 | **#2** | `alpha_065_xauusd_4h_impulse_efficiency_3_20_1_8_0_75_10_continua` | XAUUSD | 4h | 1.97 | +51.1% | 35.5% | 481 | 0.00 | `2026-11-29` |
-| **#3** | `alpha_075_xauusd_4h_rsi_regime_14_55_50_45_ls` | XAUUSD | 4h | 1.25 | +47.9% | 25.4% | 610 | 0.00 | `2026-11-29` |
-| **#4** | `alpha_051_xauusd_15m_asia_range_breakout_0_7_20_ls` | XAUUSD | 15m | 1.23 | +14.6% | 15.8% | 772 | 0.00 | `2026-11-29` |
-| **#5** | `alpha_024_xauusd_1d_momentum_roc_20_lo` | XAUUSD | 1d | 1.18 | +49.7% | 16.0% | 100 | 0.00 | `2026-11-29` |
-| **#6** | `alpha_011_xauusd_4h_ma_cross_ema_5_20_ls` | XAUUSD | 4h | 1.08 | +40.5% | 34.8% | 621 | 0.00 | `2026-11-28` |
-| **#7** | `alpha_124_xauusd_4h_ma_cross_ema_8_26_ls` | XAUUSD | 4h | 1.05 | +41.2% | 26.4% | 411 | 0.00 | `2026-11-28` |
-| **#8** | `alpha_022_xauusd_4h_momentum_roc_24_lo` | XAUUSD | 4h | 1.04 | +30.7% | 22.5% | 472 | 0.00 | `2026-11-29` |
-| **#9** | `alpha_083_xauusd_4h_heiken_ma_cross_ema_8_21_lo` | XAUUSD | 4h | 1.01 | +29.6% | 21.8% | 216 | 0.00 | `2026-11-26` |
+| **#3** | `alpha_154_xauusd_1d_liquidity_sweep_reversal_16_0_28_6_lo` | XAUUSD | 1d | 1.35 | +31.3% | 9.3% | 53 | 0.00 | `2026-11-30` |
+| **#4** | `alpha_241_xauusd_1d_liquidity_sweep_reversal_16_0_38_6_lo` | XAUUSD | 1d | 1.27 | +27.5% | 8.7% | 45 | 0.00 | `2026-12-01` |
+| **#5** | `alpha_075_xauusd_4h_rsi_regime_14_55_50_45_ls` | XAUUSD | 4h | 1.25 | +47.9% | 25.4% | 610 | 0.00 | `2026-11-29` |
+| **#6** | `alpha_051_xauusd_15m_asia_range_breakout_0_7_20_ls` | XAUUSD | 15m | 1.23 | +14.6% | 15.8% | 772 | 0.00 | `2026-11-29` |
+| **#7** | `alpha_243_xauusd_1d_fluid_reynolds_breakout_10_36_20_0_45_lo` | XAUUSD | 1d | 1.20 | +36.9% | 13.9% | 37 | 0.00 | `2026-12-01` |
+| **#8** | `alpha_227_xauusd_1d_fluid_reynolds_breakout_8_28_20_0_35_lo` | XAUUSD | 1d | 1.20 | +37.0% | 14.2% | 41 | 0.00 | `2026-12-01` |
+| **#9** | `alpha_024_xauusd_1d_momentum_roc_20_lo` | XAUUSD | 1d | 1.18 | +49.7% | 16.0% | 100 | 0.00 | `2026-11-29` |
 
 ### โมเดลวันนี้ที่ไม่ผ่าน Hard Gate
 
+- `alpha_270_nasdaq_4h_donchian_breakout_30_12_lo`: เหตุผล `TRADES_LT_30`
 - `alpha_017_ethusdt_1d_ibs_reversion_0_2_0_85_0_7_5_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
+- `alpha_261_nasdaq_1d_ma_cross_ema_10_50_lo`: เหตุผล `TRADES_LT_30`
+- `alpha_263_nasdaq_1d_donchian_breakout_20_10_lo`: เหตุผล `TRADES_LT_30`
 - `alpha_009_ethusdt_30m_donchian_breakout_40_10_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT`
+- `alpha_262_nasdaq_1d_ma_cross_sma_20_100_lo`: เหตุผล `TRADES_LT_30`
 - `alpha_020_ethusdt_1h_rsi_regime_14_58_50_42_ls`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE`
 - `alpha_002_xauusd_1h_momentum_roc_90_lo`: เหตุผล `OOS_NOT_PROFITABLE`
 - `alpha_001_xauusd_1h_momentum_roc_14_lo`: เหตุผล `MAX_DD_EXCEEDS_50PCT, OOS_NOT_PROFITABLE`

@@ -1,0 +1,25 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_270_nasdaq_4h_donchian_breakout_30_12_lo",
+  "trial_number": 270,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"donchian_breakout\",\"params\":{\"entry\":30,\"exit\":12},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "4h",
+  "family": "donchian_breakout",
+  "params": {
+    "entry": 30,
+    "exit": 12
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_h4_trend",
+  "hypothesis": "H4 Donchian 30/12 captures multi-session NASDAQ breakouts.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-24",
+  "updated_at_utc": "2026-12-01T16:12:26Z",
+  "spec_sha256": "sha256:6f800f7c35638550fa96627c959264b270d91b2addd08fdd7bf4269c930399aa"
+}

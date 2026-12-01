@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_268_nasdaq_1d_fluid_reynolds_breakout_8_28_20_0_35_lo",
+  "trial_number": 268,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"fluid_reynolds_breakout\",\"params\":{\"fast\":8,\"re_crit\":0.35,\"slow\":28,\"visc_period\":20},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "fluid_reynolds_breakout",
+  "params": {
+    "fast": 8,
+    "slow": 28,
+    "visc_period": 20,
+    "re_crit": 0.35
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_physics",
+  "hypothesis": "Fluid Reynolds laminar breakout on NQ=F D1 captures smooth trend transitions.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-24",
+  "updated_at_utc": "2026-12-01T16:12:26Z",
+  "spec_sha256": "sha256:b30b4deaa27b9aba5ca766abba758067a9b8e2a3023f68c739b6822737942a61"
+}

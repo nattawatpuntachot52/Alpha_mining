@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_274_nasdaq_1h_asia_range_breakout_0_7_20_ls",
+  "trial_number": 274,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"asia_range_breakout\",\"params\":{\"eod_hour_utc\":20,\"range_end_hour_utc\":7,\"range_start_hour_utc\":0},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1h",
+  "family": "asia_range_breakout",
+  "params": {
+    "range_start_hour_utc": 0,
+    "range_end_hour_utc": 7,
+    "eod_hour_utc": 20
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_session",
+  "hypothesis": "Overnight Asia/globex range breakout into US equity session on NQ=F H1.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-25",
+  "updated_at_utc": "2026-12-01T16:12:28Z",
+  "spec_sha256": "sha256:c155a1743bd89a80cfd7812b058b56b91dd1adf9bee2003dbdba58a700de03d2"
+}

@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_354_nasdaq_1d_thermo_entropy_regime_45_1_2_0_25_lo",
+  "trial_number": 354,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"thermo_entropy_regime\",\"params\":{\"drift_min\":0.25,\"entropy_max\":1.2,\"window\":45},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "thermo_entropy_regime",
+  "params": {
+    "window": 45,
+    "entropy_max": 1.2,
+    "drift_min": 0.25
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_entropy",
+  "hypothesis": "Physics Thermo Shannon Entropy (win=45, H<=1.2) on NASDAQ 1d.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-30",
+  "updated_at_utc": "2026-12-01T16:12:41Z",
+  "spec_sha256": "sha256:5fa1eb72ee3bad7cfb480a6f8f369b6e55378f636c113be99d2607e7efde715e"
+}

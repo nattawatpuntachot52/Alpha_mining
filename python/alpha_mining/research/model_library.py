@@ -148,7 +148,7 @@ def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> di
     if ts:
         risk_parts.append(f"Time-Stop {ts} แท่ง")
     exit_txt = " · ".join(risk_parts) if risk_parts else "ออกตามสัญญาณกลับทิศ / หมดเงื่อนไข (Signal Exit)"
-    cost = "2 bps/ขา" if sym == "XAUUSD" else "5 bps/ขา"
+    cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("2 bps/ขา (NQ=F proxy)" if sym == "NASDAQ" else "5 bps/ขา")
     return {
         "entry_rule": f"ปิดแท่ง {tf} แล้วเข้าที่ Open แท่งถัดไป ({direction}) · {sym}",
         "exit_rule": f"{exit_txt} · ค่าธรรมเนียม {cost}",
@@ -222,7 +222,7 @@ def _describe_alpha_conditions(spec: dict[str, Any], metrics: dict[str, Any]) ->
     if ts:
         risk_parts.append(f"Time-Stop {ts} แท่ง")
     risk_txt = " · ".join(risk_parts) if risk_parts else "ออกตามสัญญาณกลับทิศ (Signal Exit)"
-    cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else "5 bps/ขา (Binance USD-M Perp)"
+    cost = "2 bps/ขา (PAXG proxy)" if sym == "XAUUSD" else ("2 bps/ขา (NQ=F proxy)" if sym == "NASDAQ" else "5 bps/ขา (Binance USD-M Perp)")
     oos_pct = int(round(float(metrics.get("oos_fraction", 0.3)) * 100))
     return [
         f"สินทรัพย์ / Timeframe: {sym} · {tf} · {direction}",
@@ -430,6 +430,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       --gold: #f59e0b; --gold-soft: rgba(245, 158, 11, 0.14);
       --cyan: #06b6d4; --cyan-soft: rgba(6, 182, 212, 0.14);
       --blue: #3b82f6; --blue-soft: rgba(59, 130, 246, 0.14);
+      --purple: #a855f7; --purple-soft: rgba(168, 85, 247, 0.14);
       --ok: #22c55e; --ok-soft: rgba(34, 197, 94, 0.14);
       --err: #ef4444; --err-soft: rgba(239, 68, 68, 0.14);
     }}
@@ -461,6 +462,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .pill.on {{ background: var(--blue); border-color: var(--blue); color: #fff; }}
     .pill.on.gold {{ background: var(--gold); border-color: var(--gold); color: #0b1017; }}
     .pill.on.cyan {{ background: var(--cyan); border-color: var(--cyan); color: #061318; }}
+    .pill.on.nas {{ background: var(--purple); border-color: var(--purple); color: #ffffff; }}
     input[type="search"], select {{ padding: 7px 10px; border-radius: 8px; border: 1px solid var(--bd); background: var(--surf); color: var(--fg); font-size: 12.5px; }}
     input[type="search"] {{ min-width: 270px; }}
     input[type="range"] {{ width: 110px; accent-color: var(--blue); }}
@@ -479,6 +481,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .badge {{ display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; }}
     .b-xau {{ background: var(--gold-soft); color: var(--gold); }}
     .b-eth {{ background: var(--cyan-soft); color: var(--cyan); }}
+    .b-nas {{ background: var(--purple-soft); color: var(--purple); }}
     .b-beta {{ background: var(--blue-soft); color: var(--blue); }}
     .b-pass {{ background: var(--ok-soft); color: var(--ok); }}
     .b-fail {{ background: var(--err-soft); color: var(--err); }}
@@ -517,6 +520,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         <a class="m-link active" href="library.html">ห้องสมุดโมเดล</a>
         <a class="m-link" href="{a_base}#sym=XAUUSD">ALPHA · ทองคำ (XAUUSD)</a>
         <a class="m-link" href="{a_base}#sym=ETHUSDT">ALPHA · ETH</a>
+        <a class="m-link" href="{a_base}#sym=NASDAQ">ALPHA · NASDAQ</a>
         <a class="m-link" href="{b_base}">BETA · ETH Grid</a>
         <button id="theme-toggle" type="button" class="theme-btn">สลับสีพื้นหลัง</button>
       </div>
@@ -537,6 +541,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <button type="button" class="pill on" data-cat="ALL">ทั้งหมด</button>
           <button type="button" class="pill gold" data-cat="ALPHA_XAUUSD">ALPHA · XAUUSD</button>
           <button type="button" class="pill cyan" data-cat="ALPHA_ETHUSDT">ALPHA · ETHUSDT</button>
+          <button type="button" class="pill nas" data-cat="ALPHA_NASDAQ">ALPHA · NASDAQ</button>
           <button type="button" class="pill" data-cat="BETA_ETH_GRID">BETA · ETH Grid</button>
         </div>
         <div class="grp">
@@ -612,6 +617,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     function catBadge(m) {{
       if (m.category === "ALPHA_XAUUSD") return `<span class="badge b-xau">ALPHA · XAU</span>`;
       if (m.category === "ALPHA_ETHUSDT") return `<span class="badge b-eth">ALPHA · ETH</span>`;
+      if (m.category === "ALPHA_NASDAQ") return `<span class="badge b-nas">ALPHA · NASDAQ</span>`;
       return `<span class="badge b-beta">BETA · Grid</span>`;
     }}
 
@@ -669,7 +675,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       }}
       const g = evalGate(m);
       const isAlpha = m.track === "alpha";
-      const sparkColor = m.category === "ALPHA_XAUUSD" ? "#f59e0b" : (m.category === "ALPHA_ETHUSDT" ? "#06b6d4" : "#3b82f6");
+      const sparkColor = m.category === "ALPHA_XAUUSD" ? "#f59e0b" : (m.category === "ALPHA_ETHUSDT" ? "#06b6d4" : (m.category === "ALPHA_NASDAQ" ? "#a855f7" : "#3b82f6"));
       const metricsHtml = isAlpha ? `
         <div class="mbox"><div class="ml">กำไร OOS</div><div class="mv ${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">OOS / IS Sharpe</div><div class="mv">${{num(m.oos_sharpe_ann)}} / ${{num(m.is_sharpe_ann)}}</div></div>

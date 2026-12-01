@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_271_nasdaq_4h_kalman_efficiency_trend_16_4_0_25_lo",
+  "trial_number": 271,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"kalman_efficiency_trend\",\"params\":{\"er_period\":16,\"slope_atr_thresh\":0.25,\"slope_bars\":4},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "4h",
+  "family": "kalman_efficiency_trend",
+  "params": {
+    "er_period": 16,
+    "slope_bars": 4,
+    "slope_atr_thresh": 0.25
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_adaptive",
+  "hypothesis": "H4 adaptive Kalman Efficiency filter reduces chop on NQ=F.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-25",
+  "updated_at_utc": "2026-12-01T16:12:28Z",
+  "spec_sha256": "sha256:5852d6c7b681067174d1869c4ef219d0c132e3784c687827e065c9f075725909"
+}

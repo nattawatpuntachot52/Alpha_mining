@@ -1,0 +1,85 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-add-nasdaq-and-backfill-130-20261201",
+  "title": "Add NASDAQ (NQ=F) Asset + Backfill 130 Alpha Models Matching Gold + Publish to Web Portal",
+  "public_summary": "Integrate NASDAQ (NQ=F E-mini Nasdaq-100 futures via Yahoo Finance with causal 1h->4h resampling and 2 bps/side cost model) across Alpha Mining specs, daily factory queue/workflow, Central Portal, Model Library, and Alpha 9-Panel Dashboards, and backfill 130 NASDAQ Alpha models matching Gold's 130-model count.",
+  "domain": "quant_research",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Existing Alpha catalog on main (260 trials: 130 XAUUSD, 130 ETHUSDT)",
+    "Yahoo Finance chart API NQ=F multi-timeframe OHLCV (1d 6y, 1h/4h 720d, 30m/15m/5m 58d)"
+  ],
+  "outputs": [
+    "NASDAQ support in alpha_spec.py, alpha_data.py, alpha_innovator.py, alpha_dashboard.py, portal_hub.py, model_library.py, daily_queue.json, and daily-alpha-mining.yml",
+    "130 backfilled NASDAQ Alpha models (alpha_261..390) across 2026-11-24..2026-12-01 matching XAUUSD=130"
+  ],
+  "variables": [
+    "Alpha Signal-only (sl_pct=0, tp_pct=0, time_stop_bars=0) for all autonomous NASDAQ trials",
+    "Daily quota updated to 3 symbols (XAUUSD, ETHUSDT, NASDAQ) x 10/round x 4 rounds = 120/day"
+  ],
+  "constraints": [
+    "Strict closed-bar causality across all 23 Alpha families and 1h->4h resampling",
+    "Equal historical model parity: XAUUSD=130, ETHUSDT=130, NASDAQ=130 (total_trials=390)"
+  ],
+  "assumptions": [
+    "NQ=F trades ~23h/day with real volume and acts as a liquid proxy for NASDAQ-100"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "alpha-ovca validate-brief and Rust fmt/check/test/clippy pass",
+    "Python alpha_mining, portal_hub, github_workflows, beta_mining, beta_spacing, beta_rounds tests pass",
+    "Portal index.html, library.html, and Alpha dashboard expose interactive NASDAQ category & models"
+  ],
+  "hypothesis": {
+    "statement": "Adding NASDAQ-100 futures (NQ=F) as a third uncorrelated macro asset class alongside Gold (XAUUSD) and Crypto (ETHUSDT) diversifies causal Alpha discovery across equity index trend and physics-inspired signals.",
+    "economic_rationale": "Equity index futures exhibit distinct intraday session liquidity (NY cash open) and secular bull drift compared to 24/7 crypto and spot gold.",
+    "alternative_explanations": [
+      "Yahoo intraday history for 30m/15m/5m is bounded to ~58 days, inflating OOS Sharpe variance on short-window M5/M30 batches relative to 6-year D1 tests"
+    ],
+    "falsification_criteria": [
+      "Yahoo loader fails closed-bar resampling tests or NASDAQ model count diverges from 130 parity"
+    ]
+  },
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "NASDAQ: NQ=F proxy via Yahoo Finance, 2 bps/side spread+slippage, 30% OOS holdout"
+    ],
+    "leakage_controls": [
+      "Offline mocked Yahoo transport test confirms 1h->4h causal resampling and disk caching; all 23 signal families verified strictly causal"
+    ],
+    "multiple_testing_plan": "All 130 NASDAQ trials increment cumulative total_trials monotonically from 260 to 390",
+    "oos_validation_plan": "30% chronological OOS split across all 130 NASDAQ models",
+    "target_proof_level": "correctness"
+  },
+  "governance": {
+    "solver_actor": "engineer-nasdaq-alpha-backfill",
+    "verifier_actor": "verifier-ci-suite",
+    "reviewer_actor": "ovca-reviewer-bot",
+    "auditor_actor": "katherine-conditioner-audit"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-add-nasdaq-backfill-130-001",
+    "granted_by": "owner",
+    "objective": "Add NASDAQ asset to Alpha Mining, backfill 130 models matching Gold, and deploy to web portal",
+    "scope": [
+      "python/alpha_mining",
+      "python/tests",
+      "config",
+      ".github/workflows",
+      "alpha_mining",
+      "workflows/runs"
+    ],
+    "constraints": [
+      "Alpha: vary Signal only for autonomous innovation",
+      "do not modify live bot.py or governance charters"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-12-01T16:14:00Z"
+}

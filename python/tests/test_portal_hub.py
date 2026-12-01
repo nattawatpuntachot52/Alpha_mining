@@ -62,6 +62,7 @@ class TestUnifiedPortalHub(unittest.TestCase):
 
             # Clear separation of Alpha & Beta tracks and links (including Model Library)
             self.assertIn("ALPHA TRACK", text)
+            self.assertIn("NASDAQ", text)
             self.assertIn("BETA TRACK", text)
             self.assertIn("library.html", text)
             self.assertIn("alpha/index.html", text)

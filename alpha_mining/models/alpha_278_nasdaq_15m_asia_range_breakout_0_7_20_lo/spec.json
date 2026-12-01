@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_278_nasdaq_15m_asia_range_breakout_0_7_20_lo",
+  "trial_number": 278,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"asia_range_breakout\",\"params\":{\"eod_hour_utc\":20,\"range_end_hour_utc\":7,\"range_start_hour_utc\":0},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "asia_range_breakout",
+  "params": {
+    "range_start_hour_utc": 0,
+    "range_end_hour_utc": 7,
+    "eod_hour_utc": 20
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_session",
+  "hypothesis": "M15 globex overnight range breakout on NQ=F.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-25",
+  "updated_at_utc": "2026-12-01T16:12:29Z",
+  "spec_sha256": "sha256:f34c4857b8a4d37765e0ca6cafbc8b3650099ab477294213be8f502cca350d7f"
+}

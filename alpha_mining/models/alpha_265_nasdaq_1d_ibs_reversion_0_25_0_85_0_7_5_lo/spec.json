@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_265_nasdaq_1d_ibs_reversion_0_25_0_85_0_7_5_lo",
+  "trial_number": 265,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"ibs_reversion\",\"params\":{\"exit_long\":0.7,\"high_threshold\":0.85,\"low_threshold\":0.25,\"max_hold\":5},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "ibs_reversion",
+  "params": {
+    "low_threshold": 0.25,
+    "high_threshold": 0.85,
+    "exit_long": 0.7,
+    "max_hold": 5
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "nasdaq_reversion",
+  "hypothesis": "Classic US equity index IBS <= 0.25 mean reversion buys short-term NQ=F flushes.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-11-24",
+  "updated_at_utc": "2026-12-01T16:12:26Z",
+  "spec_sha256": "sha256:e25d941ec99a51a719c4406f1224c445140524102d7b5896121e5bdf9452e3d6"
+}

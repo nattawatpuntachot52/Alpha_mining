@@ -19,7 +19,7 @@ from .alpha_store import AlphaModelStore
 def _candidate_stream_for_symbol(symbol: str, preferred_tfs: tuple[str, ...]) -> Iterator[AlphaSpec]:
     """Deterministic, open-ended generator of Signal-only AlphaSpecs (`sl=0, tp=0, time_stop=0`)."""
     tfs = list(dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m", "1d", "5m"]))
-    dirs_for_sym = ("long_only", "long_short") if symbol == "XAUUSD" else ("long_short", "long_only")
+    dirs_for_sym = ("long_only", "long_short") if symbol in {"XAUUSD", "NASDAQ"} else ("long_short", "long_only")
 
     # 1. Interleaved round-robin streams across all novel & compositional mechanisms
     streams: list[list[AlphaSpec]] = []
