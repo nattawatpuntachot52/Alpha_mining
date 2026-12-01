@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-01T02:48:59Z",
+  "generated_at_utc": "2026-12-01T08:16:06Z",
   "latest_date": "2026-12-01",
   "total_days": 9,
   "dates": [
@@ -17,9 +17,9 @@
   "days": [
     {
       "batch_date": "2026-12-01",
-      "generated_at_utc": "2026-12-01T02:48:59Z",
-      "model_count": 10,
-      "qualified_count": 10,
+      "generated_at_utc": "2026-12-01T08:16:06Z",
+      "model_count": 15,
+      "qualified_count": 15,
       "model_ids": [
         "beta_153_ema_20_50_fixed_0_60_net_fixed_1_5_size_usd_85",
         "beta_154_ema_20_50_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
@@ -30,12 +30,17 @@
         "beta_159_kalman_er_45_0_50_fixed_0_60_net_fixed_1_5_size_usd_85",
         "beta_160_kalman_er_45_0_50_fixed_0_50_net_fixed_1_0_size_fixed_0",
         "beta_161_kalman_er_45_0_50_atr_60_4_5_0_40_1_60_net_dyn_size_usd",
-        "beta_162_vwap_z_90_0_8_0_5_fixed_0_60_net_fixed_1_5_size_usd_85"
+        "beta_162_vwap_z_90_0_8_0_5_fixed_0_60_net_fixed_1_5_size_usd_85",
+        "beta_163_vwap_z_90_0_8_0_5_fixed_0_50_net_fixed_1_0_size_fixed_0",
+        "beta_164_vwap_z_90_0_8_0_5_atr_60_4_5_0_40_1_60_net_dyn_size_usd",
+        "beta_165_sweep_rev_45_fixed_0_60_net_fixed_1_5_size_usd_85",
+        "beta_166_sweep_rev_45_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
+        "beta_167_sweep_rev_45_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85"
       ],
       "best_cashflow_model_id": "beta_159_kalman_er_45_0_50_fixed_0_60_net_fixed_1_5_size_usd_85",
       "best_cashflow_usd": 3780.81,
-      "lowest_dd_model_id": "beta_154_ema_20_50_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
-      "lowest_dd_pct": 15.26,
+      "lowest_dd_model_id": "beta_166_sweep_rev_45_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
+      "lowest_dd_pct": 6.64,
       "window_start_utc": "2024-03-06T00:00:00Z",
       "window_end_utc": "2026-10-31T23:59:00Z",
       "days_covered": 970.0,

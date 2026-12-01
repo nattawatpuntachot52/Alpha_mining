@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "updated_at_utc": "2026-12-01T02:48:58Z",
-  "total_trials": 162,
+  "updated_at_utc": "2026-12-01T08:16:06Z",
+  "total_trials": 167,
   "models": {
     "beta_001_ha_1m": {
       "model_id": "beta_001_ha_1m",
@@ -2432,6 +2432,81 @@
       "evidence_status": "reproducible",
       "spec_sha256": "sha256:094abebfef0e10cdc19b59a7a4338ecf3e53e7f419f2ac362f600b6140599723",
       "updated_at_utc": "2026-12-01T02:48:58Z"
+    },
+    "beta_163_vwap_z_90_0_8_0_5_fixed_0_50_net_fixed_1_0_size_fixed_0": {
+      "model_id": "beta_163_vwap_z_90_0_8_0_5_fixed_0_50_net_fixed_1_0_size_fixed_0",
+      "trial_number": 163,
+      "folder": "models/beta_163_vwap_z_90_0_8_0_5_fixed_0_50_net_fixed_1_0_size_fixed_0",
+      "signal_spec": "vwap_z_90_-0.8_0.5@fixed_0.50@net_fixed_1.0@size_fixed_0.015",
+      "signal_name": "vwap_z_90_-0.8_0.5",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-01",
+      "latest_batch_date": "2026-12-01",
+      "latest_run_id": "2026-12-01_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:19244dba92014e4d7bc72b88755ed0612ebe1d92d5295a555b40558ac9cd44b7",
+      "updated_at_utc": "2026-12-01T08:15:47Z"
+    },
+    "beta_164_vwap_z_90_0_8_0_5_atr_60_4_5_0_40_1_60_net_dyn_size_usd": {
+      "model_id": "beta_164_vwap_z_90_0_8_0_5_atr_60_4_5_0_40_1_60_net_dyn_size_usd",
+      "trial_number": 164,
+      "folder": "models/beta_164_vwap_z_90_0_8_0_5_atr_60_4_5_0_40_1_60_net_dyn_size_usd",
+      "signal_spec": "vwap_z_90_-0.8_0.5@atr_60_4.5_0.40_1.60@net_dyn@size_usd_85",
+      "signal_name": "vwap_z_90_-0.8_0.5",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-01",
+      "latest_batch_date": "2026-12-01",
+      "latest_run_id": "2026-12-01_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:ff395418937141351ad930667244f065bfaeb8f98d0d6a770fd650dc9352d110",
+      "updated_at_utc": "2026-12-01T08:15:54Z"
+    },
+    "beta_165_sweep_rev_45_fixed_0_60_net_fixed_1_5_size_usd_85": {
+      "model_id": "beta_165_sweep_rev_45_fixed_0_60_net_fixed_1_5_size_usd_85",
+      "trial_number": 165,
+      "folder": "models/beta_165_sweep_rev_45_fixed_0_60_net_fixed_1_5_size_usd_85",
+      "signal_spec": "sweep_rev_45@fixed_0.60@net_fixed_1.5@size_usd_85",
+      "signal_name": "sweep_rev_45",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-01",
+      "latest_batch_date": "2026-12-01",
+      "latest_run_id": "2026-12-01_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:bfa9c9c33639ce1703c4f140ce031849369bf5f6e68ab2c5efefb276fc955de0",
+      "updated_at_utc": "2026-12-01T08:15:57Z"
+    },
+    "beta_166_sweep_rev_45_fixed_0_50_net_fixed_1_0_size_fixed_0_015": {
+      "model_id": "beta_166_sweep_rev_45_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
+      "trial_number": 166,
+      "folder": "models/beta_166_sweep_rev_45_fixed_0_50_net_fixed_1_0_size_fixed_0_015",
+      "signal_spec": "sweep_rev_45@fixed_0.50@net_fixed_1.0@size_fixed_0.015",
+      "signal_name": "sweep_rev_45",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-01",
+      "latest_batch_date": "2026-12-01",
+      "latest_run_id": "2026-12-01_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:c1b1b0c7072d6b2aa9dbea61dd68a20684f8e3a5ad841ddc287a18737a1ffda0",
+      "updated_at_utc": "2026-12-01T08:16:01Z"
+    },
+    "beta_167_sweep_rev_45_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85": {
+      "model_id": "beta_167_sweep_rev_45_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85",
+      "trial_number": 167,
+      "folder": "models/beta_167_sweep_rev_45_atr_60_4_5_0_40_1_60_net_dyn_size_usd_85",
+      "signal_spec": "sweep_rev_45@atr_60_4.5_0.40_1.60@net_dyn@size_usd_85",
+      "signal_name": "sweep_rev_45",
+      "symbol": "ETHUSDT",
+      "product_type": "USD_M",
+      "created_batch_date": "2026-12-01",
+      "latest_batch_date": "2026-12-01",
+      "latest_run_id": "2026-12-01_run01",
+      "evidence_status": "reproducible",
+      "spec_sha256": "sha256:dda15e08511afaf525e8998ee745763cce41e1e1a0f89d099f2b096832c0a29b",
+      "updated_at_utc": "2026-12-01T08:16:06Z"
     }
   }
 }
