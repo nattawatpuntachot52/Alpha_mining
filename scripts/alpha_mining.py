@@ -258,13 +258,13 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
                 and float(res.oos_return_pct) > 0.0
                 and float(res.max_drawdown_pct) <= float(args.max_dd_gate)
             )
-            if not gate_ok:
+            if gate_ok:
+                passed_by_sym[spec.symbol] = passed_by_sym.get(spec.symbol, 0) + 1
+            else:
                 rejected_total += 1
-                store.increment_trials(1)
-                continue
+            # Record EVERY tried model (pass or fail) for full visibility & dedup; quota counts only gate passes.
             cur_trials = int(store.load_catalog().get("total_trials", 0)) + 1
             mid = make_model_id(cur_trials, spec)
-            passed_by_sym[spec.symbol] = passed_by_sym.get(spec.symbol, 0) + 1
 
         rec = store.record_model_run(
             model_id=mid,
@@ -279,8 +279,8 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
     batch_metrics = merge_batch_models(existing_day_models, round_metrics)
     if require_gate_pass:
         print(
-            f"Alpha Round {round_no} pass-quota mined {len(round_metrics)} gate-passing model(s) "
-            f"(by_sym={passed_by_sym}, rejected={rejected_total}); "
+            f"Alpha Round {round_no} pass-quota mined {sum(passed_by_sym.values())} gate-passing model(s) "
+            f"(by_sym={passed_by_sym}, recorded={len(round_metrics)}, failed_gate={rejected_total}); "
             f"{batch_date} batch now holds {len(batch_metrics)} model(s)."
         )
     else:
