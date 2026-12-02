@@ -220,6 +220,53 @@ def _load_batch_specs(args: argparse.Namespace, store: BetaModelStore) -> list[d
     return out
 
 
+def _select_dashboard_series_ids(
+    batch_ids: Sequence[str],
+    all_metrics: Sequence[dict[str, Any]],
+    board: dict[str, Any],
+    stability_map: dict[str, dict[str, float]],
+) -> list[str]:
+    """Select model IDs whose time-series are embedded so every Top-N Ranking mode plots complete curves."""
+    top_ids = [str(r["model_id"]) for r in board.get("top_ranked", []) if r.get("model_id")]
+    non_liq = [m for m in all_metrics if not bool(m.get("would_liquidate")) and m.get("model_id")]
+    pool = non_liq or [m for m in all_metrics if m.get("model_id")]
+
+    extra_cf = [
+        str(m["model_id"])
+        for m in sorted(pool, key=lambda x: (-float(x.get("cashflow_net_usd", 0.0)), float(x.get("max_drawdown_pct", 999.0))))[:25]
+    ]
+    extra_stable = [
+        str(m["model_id"])
+        for m in sorted(
+            pool,
+            key=lambda x: -(
+                float(x.get("cashflow_net_usd", 0.0))
+                / max(1.0, float((stability_map.get(str(x.get("model_id", ""))) or {}).get("ann_vol_pct", 99.0)))
+            ),
+        )[:20]
+    ]
+    extra_eff = [
+        str(m["model_id"])
+        for m in sorted(
+            pool,
+            key=lambda x: (
+                -float(
+                    x.get(
+                        "cashflow_to_dd_ratio",
+                        float(x.get("cashflow_net_usd", 0.0)) / max(0.01, float(x.get("max_drawdown_pct", 99.0))),
+                    )
+                ),
+                -float(x.get("cashflow_net_usd", 0.0)),
+            ),
+        )[:20]
+    ]
+    extra_mtm = [
+        str(m["model_id"])
+        for m in sorted(pool, key=lambda x: -float(x.get("mtm_return_pct", -9999.0)))[:20]
+    ]
+    return list(dict.fromkeys([*batch_ids, *top_ids, *extra_cf, *extra_stable, *extra_eff, *extra_mtm]))
+
+
 def _cmd_run_daily(args: argparse.Namespace) -> int:
     store = BetaModelStore(args.store_dir)
     store.ensure_initialized()
@@ -419,24 +466,8 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
     all_metrics = [m.latest_metrics for m in store.load_all_models()]
     stability_map = store.load_all_stability_map()
     batch_ids = [m["model_id"] for m in batch_metrics]
-    top_ids = [r["model_id"] for r in board.get("top_ranked", []) if r.get("model_id")]
-    extra_cf = [
-        str(m["model_id"])
-        for m in sorted(all_metrics, key=lambda x: -float(x.get("cashflow_net_usd", 0.0)))[:25]
-        if m.get("model_id")
-    ]
-    extra_stable = [
-        str(m["model_id"])
-        for m in sorted(
-            all_metrics,
-            key=lambda x: -(
-                float(x.get("cashflow_net_usd", 0.0))
-                / max(1.0, float((stability_map.get(str(x.get("model_id", ""))) or {}).get("ann_vol_pct", 99.0)))
-            ),
-        )[:15]
-        if m.get("model_id")
-    ]
-    batch_series = store.load_batch_series(list(dict.fromkeys([*batch_ids, *top_ids, *extra_cf, *extra_stable])))
+    series_ids = _select_dashboard_series_ids(batch_ids, all_metrics, board, stability_map)
+    batch_series = store.load_batch_series(series_ids)
     corr_matrix = compute_return_correlation_matrix(batch_ids, batch_series)
     existing_days = store.load_daily_batches_summary(max_dd_pct=args.max_dd_gate)
     summary_md = render_daily_summary_markdown(
@@ -550,24 +581,8 @@ def _rebuild_one_daily_date(
         loader_meta = None
     stab = stability_map if stability_map is not None else store.load_all_stability_map()
     batch_ids = [m["model_id"] for m in batch_metrics]
-    top_ids = [r["model_id"] for r in board.get("top_ranked", []) if r.get("model_id")]
-    extra_cf = [
-        str(m["model_id"])
-        for m in sorted(all_metrics, key=lambda x: -float(x.get("cashflow_net_usd", 0.0)))[:25]
-        if m.get("model_id")
-    ]
-    extra_stable = [
-        str(m["model_id"])
-        for m in sorted(
-            all_metrics,
-            key=lambda x: -(
-                float(x.get("cashflow_net_usd", 0.0))
-                / max(1.0, float((stab.get(str(x.get("model_id", ""))) or {}).get("ann_vol_pct", 99.0)))
-            ),
-        )[:15]
-        if m.get("model_id")
-    ]
-    batch_series = store.load_batch_series(list(dict.fromkeys([*batch_ids, *top_ids, *extra_cf, *extra_stable])))
+    series_ids = _select_dashboard_series_ids(batch_ids, all_metrics, board, stab)
+    batch_series = store.load_batch_series(series_ids)
     corr_matrix = compute_return_correlation_matrix(batch_ids, batch_series)
     summary_md = render_daily_summary_markdown(
         batch_date=bdate, batch_metrics=batch_metrics, ranking_board=board

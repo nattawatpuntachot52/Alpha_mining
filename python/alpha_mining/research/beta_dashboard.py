@@ -632,10 +632,11 @@ def render_dashboard_html(
             <input id="t9-no-liq" type="checkbox" checked />
             <span>No Liq</span>
           </label>
-          <label style="display:flex;align-items:center;gap:5px;">
-            <input id="t9-only-today" type="checkbox" />
-            <span>เฉพาะวันนี้</span>
-          </label>
+          <div class="preset-group" aria-label="ขอบเขตโมเดล">
+            <button id="t9-scope-all" type="button" class="pill-mini active">รวมทุกวัน</button>
+            <button id="t9-scope-today" type="button" class="pill-mini">เฉพาะวันนี้</button>
+            <input id="t9-only-today" type="checkbox" style="display:none" />
+          </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
           <span id="t9-gate-summary" class="muted mono" style="font-size:11px;"></span>
@@ -786,10 +787,11 @@ def render_dashboard_html(
             <input id="no-liq-only" type="checkbox" checked />
             <span>ไม่แตกพอร์ต (No Liq)</span>
           </label>
-          <label style="display:flex;align-items:center;gap:6px;">
-            <input id="only-today" type="checkbox" />
-            <span>เฉพาะ Batch วันนี้ ({safe_date})</span>
-          </label>
+          <div class="preset-group" aria-label="ขอบเขตโมเดล">
+            <button id="rank-scope-all" type="button" class="pill-mini active">รวมทุกวัน</button>
+            <button id="rank-scope-today" type="button" class="pill-mini">เฉพาะวันนี้ ({safe_date})</button>
+            <input id="only-today" type="checkbox" style="display:none" />
+          </div>
         </div>
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;">
           <span class="muted">Max DD:</span>
@@ -2631,6 +2633,16 @@ def render_dashboard_html(
       setVal("rank-topn", g.topN); setVal("t9-topn", g.topN);
       setChk("no-liq-only", g.noLiq); setChk("t9-no-liq", g.noLiq);
       setChk("only-today", g.onlyToday); setChk("t9-only-today", g.onlyToday);
+      const totalCnt = (PAYLOAD.models || []).length;
+      const todayCnt = BATCH_SET.size;
+      const setBtn = (id, txt, isAct) => {{
+        const el = document.getElementById(id);
+        if (el) {{ el.textContent = txt; el.classList.toggle("active", Boolean(isAct)); }}
+      }};
+      setBtn("t9-scope-all", `รวมทุกวัน (${{totalCnt}})`, !g.onlyToday);
+      setBtn("t9-scope-today", `เฉพาะวันนี้ (${{todayCnt}})`, g.onlyToday);
+      setBtn("rank-scope-all", `รวมทุกวัน (${{totalCnt}})`, !g.onlyToday);
+      setBtn("rank-scope-today", `เฉพาะวันนี้ (${{todayCnt}})`, g.onlyToday);
     }}
 
     function applyBetaGatesFromSource(src) {{
@@ -2878,6 +2890,21 @@ def render_dashboard_html(
     ["btn-gate-reset", "t9-gate-reset"].forEach(id => {{
       const el = document.getElementById(id);
       if (el) el.addEventListener("click", resetBetaGates);
+    }});
+    [
+      ["t9-scope-all", false, "t9"],
+      ["t9-scope-today", true, "t9"],
+      ["rank-scope-all", false, "rank"],
+      ["rank-scope-today", true, "rank"]
+    ].forEach(([id, isToday, src]) => {{
+      const el = document.getElementById(id);
+      if (el) {{
+        el.addEventListener("click", () => {{
+          const chk = document.getElementById(src === "t9" ? "t9-only-today" : "only-today");
+          if (chk) chk.checked = isToday;
+          applyBetaGatesFromSource(src);
+        }});
+      }}
     }});
 
     [
