@@ -1,10 +1,10 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-12-02)
 
-- **Generated (UTC):** `2026-12-02T00:44:10Z`
-- **Batch Models Tested Today:** `10` | **Cumulative Total Trials (`N_trials`):** `202`
+- **Generated (UTC):** `2026-12-02T01:03:21Z`
+- **Batch Models Tested Today:** `20` | **Cumulative Total Trials (`N_trials`):** `212`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
-## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-02 — 10 โมเดล)
+## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-02 — 20 โมเดล)
 
 | Model ID | Signal | Spacing (Avg%) | Realized Cashflow | Wk+ % | Max DD (%) | CF / DD | MTM Return | Crash -46% DD | Trades (Win%) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -18,6 +18,16 @@
 | `beta_200_tf30m_spring_hooke_45_0_5_0_6_fixed_0_35_net_fixed_0_8` | `tf30m:spring_hooke_45_-0.5_0.6` | `fixed_0.35` (0.35%) | +922.66 (+9.23%) | 100.0% | 7.46% | 1.24x | +3.42% | 1.27% | 2,374 (100.0%) |
 | `beta_201_tf30m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net` | `tf30m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.55%) | +755.90 (+7.56%) | 100.0% | 5.61% | 1.35x | +3.72% | 1.21% | 2,187 (100.0%) |
 | `beta_202_tf15m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_siz` | `tf15m:reynolds_lam_30_0.45` | `fixed_0.40` (0.40%) | +1969.65 (+19.70%) | 72.7% | 10.85% | 1.81x | +12.81% | 4.04% | 1,146 (100.0%) |
+| `beta_203_tf15m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0` | `tf15m:spring_hooke_45_-0.5_0.6` | `fixed_0.40` (0.40%) | +1625.00 (+16.25%) | 100.0% | 13.06% | 1.24x | +6.06% | 1.45% | 3,533 (100.0%) |
+| `beta_204_tf15m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net` | `tf15m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.50%) | +1441.92 (+14.42%) | 100.0% | 10.55% | 1.37x | +6.59% | 2.00% | 3,763 (100.0%) |
+| `beta_205_tf5m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0_s` | `tf5m:spring_hooke_45_-0.5_0.6` | `fixed_0.40` (0.40%) | +2530.06 (+25.30%) | 94.2% | 19.56% | 1.29x | +8.78% | 5.07% | 5,967 (100.0%) |
+| `beta_206_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d` | `tf5m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.47%) | +2132.11 (+21.32%) | 96.4% | 18.42% | 1.16x | +7.33% | 6.00% | 7,711 (100.0%) |
+| `beta_207_tf30m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0` | `tf30m:spring_hooke_45_-0.5_0.6` | `fixed_0.40` (0.40%) | +1183.67 (+11.84%) | 100.0% | 8.37% | 1.41x | +5.38% | 1.33% | 2,223 (100.0%) |
+| `beta_208_tf30m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net` | `tf30m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.35_1.40` (0.55%) | +1146.05 (+11.46%) | 100.0% | 8.56% | 1.34x | +5.45% | 1.78% | 2,184 (100.0%) |
+| `beta_209_tf15m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_siz` | `tf15m:reynolds_lam_30_0.45` | `fixed_0.40` (0.40%) | +2758.01 (+27.58%) | 71.9% | 15.82% | 1.74x | +16.53% | 5.73% | 1,113 (100.0%) |
+| `beta_210_tf15m_reynolds_lam_30_0_45_fixed_0_35_net_fixed_0_8_siz` | `tf15m:reynolds_lam_30_0.45` | `fixed_0.35` (0.35%) | +2196.57 (+21.97%) | 75.5% | 15.12% | 1.45x | +10.98% | 5.39% | 1,259 (100.0%) |
+| `beta_211_tf15m_reynolds_lam_30_0_45_atr_60_4_5_0_35_1_40_net_dyn` | `tf15m:reynolds_lam_30_0.45` | `atr_60_4.5_0.35_1.40` (0.71%) | +2575.23 (+25.75%) | 83.5% | 16.32% | 1.58x | +14.95% | 5.77% | 949 (100.0%) |
+| `beta_212_tf5m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size` | `tf5m:reynolds_lam_30_0.45` | `fixed_0.40` (0.40%) | +3492.80 (+34.93%) | 87.8% | 20.55% | 1.70x | +19.33% | 5.90% | 1,932 (100.0%) |
 
 ## 2. Cumulative Top-9 Ranking Board (Cashflow สูงสุด → DD ต่ำสุด)
 

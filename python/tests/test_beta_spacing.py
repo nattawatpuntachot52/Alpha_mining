@@ -324,12 +324,14 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
             self.assertEqual(len(b1), 15)
             specs1 = {m["signal_spec"] for m in b1}
             self.assertEqual(len(specs1), 15)
-            # Confirm round generator mixes 0.01 ETH fixed and >=$20 / <=0.03 ETH dynamic sizing
+            # Confirm round generator mixes fixed and dynamic sizing within [0.01, 0.05] ETH
             self.assertTrue(any("size_usd_" in s or "size_prog_" in s for s in specs1))
             self.assertTrue(any("size_fixed_0.01" in s for s in specs1))
             for s in specs1:
                 sz_part = s.split("@")[3]
-                self.assertLessEqual(create_size_provider(sz_part).max_order_qty, 0.03 + 1e-12)
+                sz_p = create_size_provider(sz_part)
+                self.assertGreaterEqual(sz_p.min_order_qty, 0.01 - 1e-12)
+                self.assertLessEqual(sz_p.max_order_qty, 0.05 + 1e-12)
                 self.assertTrue(s.split("@")[0].startswith(("tf5m:", "tf15m:", "tf30m:")))
             self.assertEqual({s.split("@")[0].split(":", 1)[0] for s in specs1}, {"tf5m", "tf15m", "tf30m"})
             b2 = generate_novel_beta_batch(store, 15, exclude_specs=specs1)
@@ -407,7 +409,7 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
                 signal_provider=create_signal_provider(tf_sig),
                 spacing_provider=create_spacing_provider("fixed_0.50"),
                 tp_policy=create_tp_policy("net_fixed_1.5"),
-                size_provider=create_size_provider("size_usd_30_0.005_0.03"),
+                size_provider=create_size_provider("size_usd_45_0.01_0.05"),
                 options=opt,
             )
             self.assertLessEqual(res.max_open_qty, 2.0 + 1e-9)

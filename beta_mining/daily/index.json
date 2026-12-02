@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-02T00:44:12Z",
+  "generated_at_utc": "2026-12-02T01:03:22Z",
   "latest_date": "2026-12-02",
   "total_days": 10,
   "dates": [
@@ -18,9 +18,9 @@
   "days": [
     {
       "batch_date": "2026-12-02",
-      "generated_at_utc": "2026-12-02T00:44:12Z",
-      "model_count": 10,
-      "qualified_count": 10,
+      "generated_at_utc": "2026-12-02T01:03:22Z",
+      "model_count": 20,
+      "qualified_count": 20,
       "model_ids": [
         "beta_193_tf15m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0",
         "beta_194_tf15m_spring_hooke_45_0_5_0_6_fixed_0_35_net_fixed_0_8",
@@ -31,10 +31,20 @@
         "beta_199_tf30m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0",
         "beta_200_tf30m_spring_hooke_45_0_5_0_6_fixed_0_35_net_fixed_0_8",
         "beta_201_tf30m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net",
-        "beta_202_tf15m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_siz"
+        "beta_202_tf15m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_siz",
+        "beta_203_tf15m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0",
+        "beta_204_tf15m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net",
+        "beta_205_tf5m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0_s",
+        "beta_206_tf5m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net_d",
+        "beta_207_tf30m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0",
+        "beta_208_tf30m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_35_1_40_net",
+        "beta_209_tf15m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_siz",
+        "beta_210_tf15m_reynolds_lam_30_0_45_fixed_0_35_net_fixed_0_8_siz",
+        "beta_211_tf15m_reynolds_lam_30_0_45_atr_60_4_5_0_35_1_40_net_dyn",
+        "beta_212_tf5m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size"
       ],
-      "best_cashflow_model_id": "beta_197_tf5m_spring_hooke_45_0_5_0_6_fixed_0_35_net_fixed_0_8_s",
-      "best_cashflow_usd": 2142.46,
+      "best_cashflow_model_id": "beta_212_tf5m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size",
+      "best_cashflow_usd": 3492.8,
       "lowest_dd_model_id": "beta_199_tf30m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0",
       "lowest_dd_pct": 5.53,
       "window_start_utc": "2024-03-07T00:00:00Z",

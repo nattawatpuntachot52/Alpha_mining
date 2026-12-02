@@ -45,37 +45,37 @@ def _candidate_stream() -> Iterator[tuple[str, str, str]]:
     ]
     signals_core = [f"tf{tf}:{sig}" for sig in base_signals for tf in BETA_SIGNAL_TIMEFRAMES]
 
-    # Archetype 1: Broad-Coverage Churning Fixed Spacing % x Churning NET TP % x Dynamic Size (>=$20, <=0.03 ETH/order)
+    # Archetype 1: Broad-Coverage Churning Fixed Spacing % x Churning NET TP % x Dynamic Size (0.01-0.05 ETH/order)
     arch_wide_dyn: list[tuple[str, str, str]] = []
     for sp in ("fixed_0.40", "fixed_0.50", "fixed_0.60", "fixed_0.80", "fixed_1.0", "fixed_0.35"):
         for tp in ("net_fixed_1.0", "net_fixed_1.5", "net_fixed_2.0", "net_fixed_0.8", "net_fixed_2.5", "net_fixed_3.0"):
             for sz in (
-                "size_usd_25_0.005_0.03",
-                "size_usd_35_0.005_0.03",
-                "size_usd_50_0.005_0.03",
-                "size_prog_0.01_0.03",
-                "size_invvol_0.016_60_0.10",
-                "size_eqpct_0.35_0.005_0.03",
+                "size_usd_35_0.01_0.05",
+                "size_usd_50_0.01_0.05",
+                "size_usd_75_0.01_0.05",
+                "size_prog_0.01_0.05",
+                "size_invvol_0.025_60_0.10",
+                "size_eqpct_0.50_0.01_0.05",
             ):
                 for sig in signals_core:
                     spec = f"{sig}@{sp}@{tp}@{sz}"
                     arch_wide_dyn.append(
                         (
                             spec,
-                            "innov_churn_dynsize_003",
-                            f"Autonomous Beta Innovation: {sig} on {sp} grid with {tp} and dynamic {sz} (>=$20, <=0.03 ETH/order, <=2.0 ETH cap).",
+                            "innov_churn_dynsize_001_005",
+                            f"Autonomous Beta Innovation: {sig} on {sp} grid with {tp} and dynamic {sz} (0.01-0.05 ETH/order, <=2.0 ETH cap).",
                         )
                     )
 
-    # Archetype 2: Broad-Coverage 0.01-0.02 ETH Fixed Base (up to 200 levels under 2.0 ETH) x Churning Spacing & NET TP %
+    # Archetype 2: Per-Round Fixed Order Sizing across 0.01-0.05 ETH x Churning Spacing & NET TP %
     arch_fixed_size: list[tuple[str, str, str]] = []
     for sp, q_fix in (
         ("fixed_0.35", "size_fixed_0.01"),
-        ("fixed_0.40", "size_fixed_0.01"),
-        ("fixed_0.50", "size_fixed_0.01"),
-        ("fixed_0.60", "size_fixed_0.012"),
-        ("fixed_0.80", "size_fixed_0.015"),
-        ("fixed_1.0", "size_fixed_0.02"),
+        ("fixed_0.40", "size_fixed_0.015"),
+        ("fixed_0.50", "size_fixed_0.02"),
+        ("fixed_0.60", "size_fixed_0.03"),
+        ("fixed_0.80", "size_fixed_0.04"),
+        ("fixed_1.0", "size_fixed_0.05"),
     ):
         for tp in ("net_fixed_0.8", "net_fixed_1.0", "net_fixed_1.5", "net_fixed_2.0", "net_fixed_2.5", "net_fixed_3.0"):
             for sig in signals_core:
@@ -83,12 +83,12 @@ def _candidate_stream() -> Iterator[tuple[str, str, str]]:
                 arch_fixed_size.append(
                     (
                         spec,
-                        "innov_churn_fixed_001",
-                        f"Autonomous Beta Innovation (Broad-Coverage Fixed Round): {sig} on {sp} grid + {tp} + {q_fix} (<=0.03 ETH/order, <=2.0 ETH cap).",
+                        "innov_churn_fixed_001_005",
+                        f"Autonomous Beta Innovation (Fixed Size Round): {sig} on {sp} grid + {tp} + {q_fix} (0.01-0.05 ETH/order, <=2.0 ETH cap).",
                     )
                 )
 
-    # Archetype 3: Dynamic Volatility/Range Spacing (0.35%-1.50%) x Churning NET TP x >=$20 / <=0.03 ETH Size
+    # Archetype 3: Dynamic Volatility/Range Spacing (0.35%-1.50%) x Churning NET TP x 0.01-0.05 ETH Size
     arch_dyn_spacing: list[tuple[str, str, str]] = []
     dyn_spacings = [
         "atr_60_4.5_0.35_1.40",
@@ -101,14 +101,14 @@ def _candidate_stream() -> Iterator[tuple[str, str, str]]:
     ]
     for sp in dyn_spacings:
         for tp in ("net_dyn", "net_fixed_1.0", "net_fixed_1.5", "net_fixed_2.5"):
-            for sz in ("size_usd_30_0.005_0.03", "size_fixed_0.01", "size_prog_0.01_0.03", "size_invvol_0.016_60_0.10"):
+            for sz in ("size_usd_45_0.01_0.05", "size_fixed_0.01", "size_prog_0.015_0.05", "size_invvol_0.025_60_0.10"):
                 for sig in signals_core:
                     spec = f"{sig}@{sp}@{tp}@{sz}"
                     arch_dyn_spacing.append(
                         (
                             spec,
-                            "innov_dyn_spacing_churn",
-                            f"Autonomous Beta Innovation (Dynamic-Spacing Churn): {sig} + {sp} + {tp} + {sz} (>=$20, <=0.03 ETH/order, <=2.0 ETH cap).",
+                            "innov_dyn_spacing_001_005",
+                            f"Autonomous Beta Innovation (Dynamic-Spacing Churn): {sig} + {sp} + {tp} + {sz} (0.01-0.05 ETH/order, <=2.0 ETH cap).",
                         )
                     )
 
@@ -140,14 +140,18 @@ def generate_novel_beta_batch(
     for spec, theme, hyp in _candidate_stream():
         if spec in mined_specs:
             continue
-        # Validate eagerly via create_signal_provider & enforce >1m/<1h signal TF + <= 0.03 ETH per-order cap
+        # Validate eagerly via create_signal_provider & enforce >1m/<1h signal TF + [0.01, 0.05] ETH per-order range
         create_signal_provider(spec)
         sig_part = spec.split("@")[0].strip().lower()
         if not sig_part.startswith(("tf5m:", "tf15m:", "tf30m:")):
             raise ValueError(f"beta_innovator signal {sig_part!r} must use 5m/15m/30m (>1m and <1h)")
         sz_part = spec.split("@")[3]
-        if create_size_provider(sz_part).max_order_qty > 0.03 + 1e-12:
-            raise ValueError(f"beta_innovator size {sz_part!r} exceeds 0.03 ETH per-order cap")
+        sz_prov = create_size_provider(sz_part)
+        if sz_prov.min_order_qty < 0.01 - 1e-12 or sz_prov.max_order_qty > 0.05 + 1e-12:
+            raise ValueError(
+                f"beta_innovator size {sz_part!r} [{sz_prov.min_order_qty}, {sz_prov.max_order_qty}] "
+                "must stay within [0.01, 0.05] ETH per-order range"
+            )
         mined_specs.add(spec)
         next_idx += 1
         mid = f"beta_{next_idx:03d}_{_slugify(spec)}"[:64].rstrip("_")

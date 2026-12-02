@@ -1,0 +1,84 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-beta-size-range-001-005-20261202",
+  "title": "Enforce [0.01, 0.05] ETH Per-Order Range Across Rotating Beta Mining Rounds + Run 2026-12-02 Round 2",
+  "public_summary": "Update beta_innovator.py order-size generator so every rotating round archetype enforces a strict [0.01, 0.05] ETH per-order range (floor raised to minimum 0.01 ETH, ceiling expanded to 0.05 ETH under the <=2.0 ETH portfolio cap), update unit tests in test_beta_spacing.py, and run 2026-12-02 Round 2 (beta_203..212) on 5m/15m/30m signals.",
+  "domain": "quant_research",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Existing Beta catalog on main (202 trials: 192 historical + 10 Round 1 5m/15m/30m)",
+    "Binance Vision 1,000-day um/ETHUSDT 1m OHLCV + 8h funding rates"
+  ],
+  "outputs": [
+    "Updated beta_innovator.py enforcing min_order_qty >= 0.01 ETH and max_order_qty <= 0.05 ETH across fixed and dynamic size specs",
+    "Updated boundary assertions in test_beta_spacing.py",
+    "2026-12-02 Round 2 (beta_203..212) results and rebuilt Beta dashboard (cumulative N=212)"
+  ],
+  "variables": [
+    "Per-order Beta sizing strictly bounded to [0.01, 0.05] ETH with portfolio cap <= 2.0 ETH",
+    "Signal timeframes strictly 5m, 15m, 30m (>1m and <1h) on 1m Grid/DD execution"
+  ],
+  "constraints": [
+    "Every generated SizeProvider validates min_order_qty >= 0.01 and max_order_qty <= 0.05 ETH",
+    "Preserve beta_001..202 historical records intact"
+  ],
+  "assumptions": [
+    "0.01 ETH minimum order lot satisfies exchange minimum notional on ETHUSDT grid zones >= $2000 while keeping 0.05 ETH cap protective"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "alpha-ovca validate-brief and Rust fmt/test/clippy pass",
+    "All 36 Python tests pass verifying [0.01, 0.05] ETH per-order bounds and 5m/15m/30m causality",
+    "2026-12-02 Round 2 (beta_203..212) completes with 0 liquidations, <=40% DD, and live GitHub Pages render"
+  ],
+  "hypothesis": {
+    "statement": "Raising the minimum Beta bullet to 0.01 ETH while capping per-order size at 0.05 ETH per round eliminates sub-$20 micro-bullets and captures stronger round-adaptive cashflow without sacrificing drawdown safety.",
+    "economic_rationale": "0.01-0.05 ETH order sizing scales bullet productivity across grid regimes while 5m/15m/30m signal filtering caps inventory accumulation.",
+    "alternative_explanations": [
+      "Larger per-order upper bound (0.05 vs 0.03 ETH) increases realized cashflow variance and peak drawdown during prolonged trends if inventory approaches 2.0 ETH"
+    ],
+    "falsification_criteria": [
+      "Any generated candidate violates [0.01, 0.05] ETH bounds or exceeds 2.0 ETH portfolio inventory"
+    ]
+  },
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "ETHUSDT Binance USD-M perp, 1,000d 1m OHLCV, strict_cross maker/taker + 8h historical funding"
+    ],
+    "leakage_controls": [
+      "All 5m/15m/30m signals and dynamic size controllers verified strictly causal on closed bars"
+    ],
+    "multiple_testing_plan": "10 unmined trials (beta_203..212) increment cumulative total_trials from 202 to 212",
+    "oos_validation_plan": "Full 1,000d simulation + 30d -46% stress crash test per model",
+    "target_proof_level": "correctness"
+  },
+  "governance": {
+    "solver_actor": "engineer-beta-size-range",
+    "verifier_actor": "verifier-ci-suite",
+    "reviewer_actor": "ovca-reviewer-bot",
+    "auditor_actor": "katherine-conditioner-audit"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-beta-size-range-001-005",
+    "granted_by": "owner",
+    "objective": "Enforce [0.01, 0.05] ETH per-order range across rotating Beta rounds, run Round 2, and deploy to web portal",
+    "scope": [
+      "python/alpha_mining",
+      "python/tests",
+      "beta_mining",
+      "workflows/runs"
+    ],
+    "constraints": [
+      "Per-order size strictly [0.01, 0.05] ETH; portfolio <= 2.0 ETH",
+      "Do not modify live bot.py or governance charters"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-12-02T01:04:00Z"
+}
