@@ -611,6 +611,38 @@ class Z1GridEngine:
             )
         self._telemetry.deferred_tp_count = deferred
 
+    def _resolve_target_buy_price(
+        self,
+        *,
+        filters: SymbolFilters,
+        bid: float,
+        ask: float,
+        spacing_pct: float,
+        held_lots: list[dict[str, Any]],
+    ) -> Decimal:
+        """Compute highest Maker BUY price <= top-of-book that clears spacing of all held lots.
+
+        If top-of-book sits inside a held lot's spacing band, pre-stages the Bid at the next valid
+        lower grid level so Maker queue priority waits on the exchange order book before dips.
+        """
+        raw_maker_bid = min(Decimal(str(bid)), Decimal(str(ask)) - filters.tick_size)
+        candidate = filters.round_price_down(raw_maker_bid)
+        if candidate <= 0:
+            return candidate
+        held_entries = sorted(
+            (float(lot["avg_entry_price"] or 0.0) for lot in held_lots if float(lot["avg_entry_price"] or 0.0) > 0.0),
+            reverse=True,
+        )
+        spacing_ratio = Decimal("1") + Decimal(str(spacing_pct)) / Decimal("100")
+        for entry_p in held_entries:
+            if within_spacing(float(candidate), entry_p, spacing_pct, float(filters.tick_size)):
+                step_down = filters.round_price_down(Decimal(str(entry_p)) / spacing_ratio)
+                while step_down > 0 and within_spacing(float(step_down), entry_p, spacing_pct, float(filters.tick_size)):
+                    step_down -= filters.tick_size
+                if step_down < candidate:
+                    candidate = step_down
+        return candidate
+
     def _sync_buy_grid(
         self,
         *,
@@ -622,14 +654,21 @@ class Z1GridEngine:
         upper_bound: Decimal,
     ) -> None:
         summary = self.ledger.summary(current_price=mark_price)
+        open_qty = Decimal(str(summary["bot_open_qty"]))
         committed_qty = Decimal(str(summary["bot_committed_qty"]))
         cap_qty = Decimal(str(self.config.max_open_qty))
-        inv_ratio = min(1.0, float(committed_qty / cap_qty)) if cap_qty > 0 else 1.0
+        inv_ratio = min(1.0, float(open_qty / cap_qty)) if cap_qty > 0 else 1.0
         spacing_pct = float(self._spacing.current_spacing_pct(inventory_ratio=inv_ratio))
         self._telemetry.spacing_pct = spacing_pct
 
-        raw_maker_bid = min(Decimal(str(bid)), Decimal(str(ask)) - filters.tick_size)
-        target_buy = filters.round_price_down(raw_maker_bid)
+        held_lots = self.ledger.list_lots(("HOLDING", "OPEN_TP"))
+        target_buy = self._resolve_target_buy_price(
+            filters=filters,
+            bid=bid,
+            ask=ask,
+            spacing_pct=spacing_pct,
+            held_lots=held_lots,
+        )
         if target_buy > 0:
             order_qty = compute_safe_order_qty(
                 price=target_buy,
@@ -650,12 +689,21 @@ class Z1GridEngine:
             lot_cid = str(lot["client_buy_id"])
             out_of_zone = not (self.config.zone_low <= lot_price <= self.config.zone_high)
             signal_paused = self._telemetry.signal_value != 1
+            spacing_conflict = any(
+                float(h["avg_entry_price"] or 0.0) > 0.0
+                and within_spacing(lot_price, float(h["avg_entry_price"]), spacing_pct, float(filters.tick_size))
+                for h in held_lots
+            )
             moved_up_one_step = (
                 float(target_buy) > lot_price
                 and not within_spacing(float(target_buy), lot_price, spacing_pct, float(filters.tick_size))
             )
-            if out_of_zone or signal_paused or moved_up_one_step:
-                reason = "out_of_zone" if out_of_zone else ("signal_paused" if signal_paused else "reprice_step")
+            if out_of_zone or signal_paused or spacing_conflict or moved_up_one_step:
+                reason = (
+                    "out_of_zone"
+                    if out_of_zone
+                    else ("signal_paused" if signal_paused else ("spacing_conflict" if spacing_conflict else "reprice_step"))
+                )
                 try:
                     cancel_resp = self._cancel_order_timed(lot_cid)
                 except BinanceApiError as exc:
@@ -675,10 +723,28 @@ class Z1GridEngine:
         if needs_cancel_reconcile:
             self.reconcile_owned_orders()
             summary = self.ledger.summary(current_price=mark_price)
+            open_qty = Decimal(str(summary["bot_open_qty"]))
             committed_qty = Decimal(str(summary["bot_committed_qty"]))
-            inv_ratio = min(1.0, float(committed_qty / cap_qty)) if cap_qty > 0 else 1.0
+            inv_ratio = min(1.0, float(open_qty / cap_qty)) if cap_qty > 0 else 1.0
             spacing_pct = float(self._spacing.current_spacing_pct(inventory_ratio=inv_ratio))
             self._telemetry.spacing_pct = spacing_pct
+            held_lots = self.ledger.list_lots(("HOLDING", "OPEN_TP"))
+            target_buy = self._resolve_target_buy_price(
+                filters=filters,
+                bid=bid,
+                ask=ask,
+                spacing_pct=spacing_pct,
+                held_lots=held_lots,
+            )
+            if target_buy > 0:
+                order_qty = compute_safe_order_qty(
+                    price=target_buy,
+                    filters=filters,
+                    base_qty=Decimal(str(self.config.base_order_qty)),
+                    min_notional_usdc=Decimal(str(self.config.min_notional_usdc)),
+                    auto_min_notional=self.config.auto_min_notional,
+                )
+                self._telemetry.next_order_qty = float(order_qty)
 
         open_buys_after = self.ledger.list_lots(("OPEN_BUY",))
         if open_buys_after:
@@ -698,7 +764,6 @@ class Z1GridEngine:
             self._telemetry.entry_gate_reason = f"CAP_REACHED ({float(committed_qty):.4f}/{float(cap_qty):.2f})"
             return
 
-        held_lots = self.ledger.list_lots(("HOLDING", "OPEN_TP"))
         for lot in held_lots:
             entry_p = float(lot["avg_entry_price"] or 0.0)
             if entry_p > 0.0 and within_spacing(float(target_buy), entry_p, spacing_pct, float(filters.tick_size)):
