@@ -7,6 +7,7 @@ Provides trade_id idempotency, thread-safe state updates, and restart reconcilia
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import math
 from pathlib import Path
 import sqlite3
 import threading
@@ -65,12 +66,31 @@ class Z1Ledger:
                 CREATE TABLE IF NOT EXISTS seen_trades (
                     trade_id TEXT PRIMARY KEY,
                     order_id TEXT NOT NULL,
+                    client_order_id TEXT DEFAULT '',
+                    lot_id INTEGER DEFAULT 0,
                     side TEXT NOT NULL,
                     qty REAL NOT NULL,
                     price REAL NOT NULL,
+                    quote_qty REAL DEFAULT 0.0,
                     commission REAL NOT NULL,
                     realized_pnl REAL NOT NULL,
+                    is_maker INTEGER DEFAULT 1,
+                    trade_time_ms INTEGER DEFAULT 0,
                     recorded_utc TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS equity_snapshots (
+                    snap_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts_ms INTEGER NOT NULL,
+                    ts_utc TEXT NOT NULL,
+                    eth_price REAL NOT NULL,
+                    bot_realized_cf REAL NOT NULL,
+                    bot_unrealized_pnl REAL NOT NULL,
+                    bot_equity_delta REAL NOT NULL,
+                    open_qty REAL NOT NULL,
+                    pending_buy_qty REAL NOT NULL,
+                    inventory_cost_usd REAL NOT NULL,
+                    pending_buy_usd REAL NOT NULL,
+                    cap_usd REAL NOT NULL
                 );
                 CREATE TABLE IF NOT EXISTS events (
                     event_id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -81,6 +101,18 @@ class Z1Ledger:
                 );
                 """
             )
+            existing_cols = {
+                str(r["name"]) for r in self._conn.execute("PRAGMA table_info(seen_trades)").fetchall()
+            }
+            for col_name, col_ddl in (
+                ("client_order_id", "TEXT DEFAULT ''"),
+                ("lot_id", "INTEGER DEFAULT 0"),
+                ("quote_qty", "REAL DEFAULT 0.0"),
+                ("is_maker", "INTEGER DEFAULT 1"),
+                ("trade_time_ms", "INTEGER DEFAULT 0"),
+            ):
+                if col_name not in existing_cols:
+                    self._conn.execute(f"ALTER TABLE seen_trades ADD COLUMN {col_name} {col_ddl}")
             self._conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('next_seq', '1')")
             self._conn.commit()
 
@@ -228,20 +260,54 @@ class Z1Ledger:
         price: float,
         commission: float,
         realized_pnl: float,
+        client_order_id: str = "",
+        lot_id: int = 0,
+        is_maker: bool = True,
+        trade_time_ms: int = 0,
     ) -> bool:
         """Record trade idempotently; returns True if newly inserted."""
         now = _utc_now()
+        q_val = float(qty) * float(price)
         with self._lock:
             cur = self._conn.execute(
                 """
                 INSERT OR IGNORE INTO seen_trades(
-                    trade_id, order_id, side, qty, price, commission, realized_pnl, recorded_utc
-                ) VALUES(?,?,?,?,?,?,?,?)
+                    trade_id, order_id, client_order_id, lot_id, side, qty, price,
+                    quote_qty, commission, realized_pnl, is_maker, trade_time_ms, recorded_utc
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
-                (str(trade_id), str(order_id), side.upper(), float(qty), float(price), float(commission), float(realized_pnl), now),
+                (
+                    str(trade_id),
+                    str(order_id),
+                    str(client_order_id),
+                    int(lot_id),
+                    side.upper(),
+                    float(qty),
+                    float(price),
+                    q_val,
+                    float(commission),
+                    float(realized_pnl),
+                    1 if is_maker else 0,
+                    int(trade_time_ms),
+                    now,
+                ),
             )
             self._conn.commit()
             return cur.rowcount > 0
+
+    def list_matched_trades(self, limit: int = 120) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                """
+                SELECT trade_id, order_id, client_order_id, lot_id, side, qty, price,
+                       quote_qty, commission, realized_pnl, is_maker, trade_time_ms, recorded_utc
+                FROM seen_trades
+                ORDER BY CASE WHEN trade_time_ms > 0 THEN trade_time_ms ELSE 0 END DESC, rowid DESC
+                LIMIT ?
+                """,
+                (int(limit),),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def list_lots(self, statuses: tuple[str, ...] | None = None) -> list[dict[str, Any]]:
         with self._lock:
@@ -301,4 +367,259 @@ class Z1Ledger:
                 "open_buy_orders": open_buy_count,
                 "open_tp_orders": open_tp_count,
                 "holding_lots": holding_count,
+            }
+
+    def record_equity_snapshot(
+        self,
+        *,
+        ts_ms: int,
+        eth_price: float,
+        max_open_qty: float,
+        zone_low: float,
+        zone_high: float,
+        min_interval_ms: int = 30_000,
+        force: bool = False,
+    ) -> bool:
+        """Record periodic MTM + ETH benchmark + capital utilization point for rolling analytics."""
+        if eth_price <= 0 or not math.isfinite(eth_price):
+            return False
+        with self._lock:
+            last = self._conn.execute(
+                "SELECT ts_ms, eth_price FROM equity_snapshots ORDER BY snap_id DESC LIMIT 1"
+            ).fetchone()
+            if not force and last is not None:
+                dt = int(ts_ms) - int(last["ts_ms"])
+                prev_px = float(last["eth_price"] or eth_price)
+                px_move = abs(eth_price - prev_px) / max(1e-9, prev_px)
+                if dt < int(min_interval_ms) and px_move < 0.0025:
+                    return False
+
+            lots = self.list_lots()
+            open_qty = 0.0
+            pending_buy_qty = 0.0
+            inv_cost_usd = 0.0
+            pending_buy_usd = 0.0
+            unr_pnl = 0.0
+            realized_cf = 0.0
+            for l in lots:
+                st = l["status"]
+                if st == "OPEN_BUY":
+                    q = float(l["target_qty"])
+                    pending_buy_qty += q
+                    pending_buy_usd += q * float(l["target_buy_price"])
+                elif st in ("HOLDING", "OPEN_TP"):
+                    rem = max(0.0, float(l["filled_buy_qty"]) - float(l["filled_sell_qty"]))
+                    entry = float(l["avg_entry_price"] or 0.0)
+                    open_qty += rem
+                    inv_cost_usd += rem * entry
+                    if entry > 0:
+                        unr_pnl += (eth_price - entry) * rem
+                elif st == "CLOSED":
+                    realized_cf += float(l["realized_pnl_usd"])
+
+            cap_usd = max(1.0, float(max_open_qty) * ((float(zone_low) + float(zone_high)) / 2.0))
+            ts_utc = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+            self._conn.execute(
+                """
+                INSERT INTO equity_snapshots(
+                    ts_ms, ts_utc, eth_price, bot_realized_cf, bot_unrealized_pnl, bot_equity_delta,
+                    open_qty, pending_buy_qty, inventory_cost_usd, pending_buy_usd, cap_usd
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    int(ts_ms),
+                    ts_utc,
+                    float(eth_price),
+                    realized_cf,
+                    unr_pnl,
+                    realized_cf + unr_pnl,
+                    open_qty,
+                    pending_buy_qty,
+                    inv_cost_usd,
+                    pending_buy_usd,
+                    cap_usd,
+                ),
+            )
+            self._conn.commit()
+            return True
+
+    def analytics(
+        self,
+        *,
+        current_price: float,
+        max_open_qty: float,
+        zone_low: float,
+        zone_high: float,
+    ) -> dict[str, Any]:
+        """Compute Beta-dashboard analytics directly from real SQLite lots, fills, and snapshots."""
+        with self._lock:
+            lots = self._conn.execute("SELECT * FROM lots ORDER BY lot_id ASC").fetchall()
+            trades = self._conn.execute("SELECT * FROM seen_trades ORDER BY rowid ASC").fetchall()
+            snaps = self._conn.execute("SELECT * FROM equity_snapshots ORDER BY ts_ms ASC, snap_id ASC LIMIT 720").fetchall()
+
+            cap_base_usd = max(1.0, float(max_open_qty) * ((float(zone_low) + float(zone_high)) / 2.0))
+
+            # 1) Weekly & Accumulated Realized CF from real CLOSED lots
+            weekly_map: dict[str, dict[str, Any]] = {}
+            acc_series: list[dict[str, Any]] = []
+            cum_cf = 0.0
+            inv_cost_usd = 0.0
+            pending_buy_usd = 0.0
+            open_qty = 0.0
+            pending_buy_qty = 0.0
+
+            for r in lots:
+                l = dict(r)
+                st = l["status"]
+                if st == "OPEN_BUY":
+                    q = float(l["target_qty"])
+                    pending_buy_qty += q
+                    pending_buy_usd += q * float(l["target_buy_price"])
+                elif st in ("HOLDING", "OPEN_TP"):
+                    rem = max(0.0, float(l["filled_buy_qty"]) - float(l["filled_sell_qty"]))
+                    open_qty += rem
+                    inv_cost_usd += rem * float(l["avg_entry_price"] or 0.0)
+                elif st == "CLOSED":
+                    pnl = float(l["realized_pnl_usd"] or 0.0)
+                    cum_cf += pnl
+                    ts_str = str(l["updated_utc"] or _utc_now())
+                    try:
+                        dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
+                        iso = dt.isocalendar()
+                        wk = f"{iso.year}-W{iso.week:02d}"
+                    except ValueError:
+                        wk = ts_str[:10]
+                    wrow = weekly_map.setdefault(wk, {"week": wk, "net_cf": 0.0, "trades": 0, "volume_usdc": 0.0})
+                    wrow["net_cf"] += pnl
+                    wrow["trades"] += 1
+                    wrow["volume_usdc"] += (
+                        float(l["filled_buy_qty"] or 0.0) * float(l["avg_entry_price"] or 0.0)
+                        + float(l["filled_sell_qty"] or 0.0) * float(l["avg_exit_price"] or 0.0)
+                    )
+                    acc_series.append(
+                        {
+                            "ts": ts_str,
+                            "lot_id": int(l["lot_id"]),
+                            "pnl": round(pnl, 4),
+                            "cum_cf": round(cum_cf, 4),
+                        }
+                    )
+
+            weekly_list = [
+                {
+                    "week": k,
+                    "net_cf": round(v["net_cf"], 4),
+                    "trades": v["trades"],
+                    "volume_usdc": round(v["volume_usdc"], 2),
+                }
+                for k, v in sorted(weekly_map.items())
+            ]
+            weekly_mean_cf = round(sum(w["net_cf"] for w in weekly_list) / len(weekly_list), 4) if weekly_list else 0.0
+
+            # 2) Executed Trading Volume from real Binance seen_trades
+            buy_vol_eth = 0.0
+            sell_vol_eth = 0.0
+            buy_turn_usdc = 0.0
+            sell_turn_usdc = 0.0
+            total_fees = 0.0
+            maker_count = 0
+            for t in trades:
+                qty = float(t["qty"] or 0.0)
+                px = float(t["price"] or 0.0)
+                turn = float(t["quote_qty"] or (qty * px))
+                side = str(t["side"] or "").upper()
+                if side == "BUY":
+                    buy_vol_eth += qty
+                    buy_turn_usdc += turn
+                elif side == "SELL":
+                    sell_vol_eth += qty
+                    sell_turn_usdc += turn
+                total_fees += float(t["commission"] or 0.0)
+                if int(t["is_maker"] if "is_maker" in t.keys() else 1) == 1:
+                    maker_count += 1
+
+            # 3) Equity vs ETH Benchmark + Rolling Beta & Correlation
+            eq_series: list[dict[str, Any]] = []
+            bot_rets: list[float] = []
+            eth_rets: list[float] = []
+            if snaps:
+                eth0 = max(1e-9, float(snaps[0]["eth_price"]))
+                prev_bot_eq = cap_base_usd + float(snaps[0]["bot_equity_delta"])
+                prev_eth = eth0
+                for idx, s in enumerate(snaps):
+                    eth_px = float(s["eth_price"])
+                    bot_eq = cap_base_usd + float(s["bot_equity_delta"])
+                    bot_ret_pct = (bot_eq / cap_base_usd - 1.0) * 100.0
+                    eth_ret_pct = (eth_px / eth0 - 1.0) * 100.0
+                    cap_usd = max(1.0, float(s["cap_usd"]))
+                    util_pct = (float(s["inventory_cost_usd"]) + float(s["pending_buy_usd"])) / cap_usd * 100.0
+                    eq_series.append(
+                        {
+                            "ts": str(s["ts_utc"]),
+                            "bot_ret_pct": round(bot_ret_pct, 4),
+                            "eth_ret_pct": round(eth_ret_pct, 4),
+                            "cap_util_pct": round(util_pct, 2),
+                            "inventory_cost_usd": round(float(s["inventory_cost_usd"]), 2),
+                            "pending_buy_usd": round(float(s["pending_buy_usd"]), 2),
+                            "open_qty": round(float(s["open_qty"]), 4),
+                            "eth_price": round(eth_px, 2),
+                        }
+                    )
+                    if idx > 0 and prev_bot_eq > 0 and prev_eth > 0:
+                        bot_rets.append((bot_eq - prev_bot_eq) / prev_bot_eq)
+                        eth_rets.append((eth_px - prev_eth) / prev_eth)
+                    prev_bot_eq = bot_eq
+                    prev_eth = eth_px
+
+            beta_vs_eth = 0.0
+            corr_vs_eth = 0.0
+            if len(bot_rets) >= 2:
+                n = len(bot_rets)
+                mb = sum(bot_rets) / n
+                me = sum(eth_rets) / n
+                cov = sum((bot_rets[i] - mb) * (eth_rets[i] - me) for i in range(n))
+                var_e = sum((eth_rets[i] - me) ** 2 for i in range(n))
+                var_b = sum((bot_rets[i] - mb) ** 2 for i in range(n))
+                if var_e > 1e-18:
+                    beta_vs_eth = cov / var_e
+                if var_e > 1e-18 and var_b > 1e-18:
+                    corr_vs_eth = cov / math.sqrt(var_e * var_b)
+
+            inst_beta = (open_qty * current_price / cap_base_usd) if current_price > 0 else 0.0
+            qty_util_pct = ((open_qty + pending_buy_qty) / max(1e-9, float(max_open_qty))) * 100.0
+            cost_util_pct = ((inv_cost_usd + pending_buy_usd) / cap_base_usd) * 100.0
+
+            return {
+                "capital_base_usd": round(cap_base_usd, 2),
+                "weekly_realized_cf": weekly_list,
+                "weekly_mean_cf": weekly_mean_cf,
+                "accumulated_cf_series": acc_series,
+                "equity_vs_eth_series": eq_series,
+                "capital_utilization": {
+                    "inventory_cost_usd": round(inv_cost_usd, 2),
+                    "pending_buy_usd": round(pending_buy_usd, 2),
+                    "total_committed_usd": round(inv_cost_usd + pending_buy_usd, 2),
+                    "allocated_cap_usd": round(cap_base_usd, 2),
+                    "qty_util_pct": round(qty_util_pct, 2),
+                    "cost_util_pct": round(cost_util_pct, 2),
+                    "open_qty": round(open_qty, 6),
+                    "pending_buy_qty": round(pending_buy_qty, 6),
+                },
+                "executed_volume": {
+                    "buy_volume_eth": round(buy_vol_eth, 6),
+                    "sell_volume_eth": round(sell_vol_eth, 6),
+                    "total_volume_eth": round(buy_vol_eth + sell_vol_eth, 6),
+                    "buy_turnover_usdc": round(buy_turn_usdc, 2),
+                    "sell_turnover_usdc": round(sell_turn_usdc, 2),
+                    "total_turnover_usdc": round(buy_turn_usdc + sell_turn_usdc, 2),
+                    "total_fees_usdc": round(total_fees, 6),
+                    "matched_trade_count": len(trades),
+                    "maker_trade_count": maker_count,
+                },
+                "beta": {
+                    "realized_beta_vs_eth": round(beta_vs_eth, 4),
+                    "corr_vs_eth": round(corr_vs_eth, 4),
+                    "instant_exposure_beta": round(inst_beta, 4),
+                    "sample_count": len(eq_series),
+                },
             }

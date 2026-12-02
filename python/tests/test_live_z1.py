@@ -25,7 +25,14 @@ if str(_PYTHON_SRC) not in sys.path:
     sys.path.insert(0, str(_PYTHON_SRC))
 
 from alpha_mining.live_z1.engine import Z1BotConfig, Z1GridEngine
-from alpha_mining.live_z1.exchange_client import BinanceApiError, BinanceUmClient, SymbolFilters, compute_safe_order_qty
+from alpha_mining.live_z1.exchange_client import (
+    BinanceApiError,
+    BinanceUmClient,
+    SymbolFilters,
+    _default_transport,
+    _drop_pooled_conn,
+    compute_safe_order_qty,
+)
 from alpha_mining.live_z1.ledger import Z1Ledger
 from alpha_mining.live_z1.web_app import create_app_server, render_dashboard_html
 
@@ -457,6 +464,10 @@ class LiveZ1Tests(unittest.TestCase):
             self.assertEqual(cancel_payload["cancel_result"]["canceled_count"], 1)
             self.assertEqual(ex.orders["MANUAL_ORDER_XYZ"]["status"], "NEW")
 
+            st_spd, state_spd = _req("POST", "/api/speed", {"poll_interval_sec": 0.25})
+            self.assertEqual(st_spd, 200)
+            self.assertEqual(state_spd["config"]["poll_interval_sec"], 0.25)
+
             st_stop, state_stop = _req("POST", "/api/stop")
             self.assertEqual(st_stop, 200)
             self.assertFalse(state_stop["telemetry"]["running"])
@@ -474,6 +485,110 @@ class LiveZ1Tests(unittest.TestCase):
             server.shutdown()
             server.server_close()
             controller.shutdown()
+
+    def test_fast_loop_keepalive_matched_trades_and_beta_analytics(self) -> None:
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        class _KeepAliveHandler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            client_ports: set[int] = set()
+
+            def log_message(self, format: str, *args: object) -> None:
+                return
+
+            def do_GET(self) -> None:
+                self.client_ports.add(self.client_address[1])
+                body = b'{"ok":true}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = HTTPServer(("127.0.0.1", 0), _KeepAliveHandler)
+        srv_t = threading.Thread(target=srv.serve_forever, daemon=True)
+        srv_t.start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_port}/ping"
+            for _ in range(3):
+                st, raw = _default_transport("GET", url, {}, 5.0)
+                self.assertEqual(st, 200)
+                self.assertEqual(json.loads(raw), {"ok": True})
+            # Same keep-alive TCP socket port reused across consecutive GETs
+            self.assertEqual(len(_KeepAliveHandler.client_ports), 1)
+        finally:
+            _drop_pooled_conn("http", f"127.0.0.1:{srv.server_port}")
+            srv.shutdown()
+            srv.server_close()
+
+        clock = {"now": 1_900_000_000_000}
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN", bid=1590.0, ask=1591.0, mark=1590.5)
+        client = self._make_client(ex)
+        ledger = Z1Ledger(self.tmp_dir / "analytics.db")
+        engine = Z1GridEngine(
+            config=Z1BotConfig(poll_interval_sec=0.5),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: clock["now"],
+        )
+        engine.start()
+        engine.tick_once()
+        calls_before = len(ex.calls)
+        clock["now"] += 500
+        # Steady-state fast tick while resting BUY is open must skip heavy userTrades/klines/account calls
+        snap_idle = engine.tick_once()
+        recent_paths = [p for _, p in ex.calls[calls_before:]]
+        self.assertNotIn("/papi/v1/um/userTrades", recent_paths)
+        self.assertNotIn("/fapi/v1/klines", recent_paths)
+        self.assertNotIn("/papi/v1/account", recent_paths)
+        self.assertGreaterEqual(snap_idle["telemetry"]["last_order_send_ms"], 0.0)
+        self.assertGreaterEqual(snap_idle["telemetry"]["fast_poll_ms"], 0.0)
+
+        # Fill BUY -> place TP -> advance ETH & fill TP -> record >= 3 snapshots for Beta & Equity vs ETH
+        buy_cid = snap_idle["lots"][0]["client_buy_id"]
+        ex.fill_order(buy_cid, fill_price=1590.0, fee_usdc=0.004)
+        clock["now"] += 45_000
+        ex.bid, ex.ask, ex.mark = 1605.0, 1606.0, 1605.5
+        snap_hold = engine.tick_once()
+        lot1 = [l for l in snap_hold["lots"] if l["client_buy_id"] == buy_cid][0]
+        tp_cid = lot1["client_sell_id"]
+
+        clock["now"] += 45_000
+        ex.bid, ex.ask, ex.mark = 1625.0, 1626.0, 1625.5
+        engine.tick_once()
+
+        ex.fill_order(tp_cid, fill_price=float(lot1["tp_price"]), fee_usdc=0.004)
+        clock["now"] += 45_000
+        ex.bid, ex.ask, ex.mark = 1620.0, 1621.0, 1620.5
+        snap_final = engine.tick_once()
+
+        # Reconcile matched trades & check all 6 analytics sections
+        matched = snap_final["matched_trades"]
+        self.assertEqual(len(matched), 2)
+        sides = {m["side"] for m in matched}
+        self.assertEqual(sides, {"BUY", "SELL"})
+        for m in matched:
+            self.assertTrue(str(m["client_order_id"]).startswith("Z1B218_"))
+            self.assertGreater(float(m["quote_qty"]), 0.0)
+
+        ana = snap_final["analytics"]
+        self.assertGreaterEqual(len(ana["weekly_realized_cf"]), 1)
+        self.assertGreater(ana["weekly_mean_cf"], 0.0)
+        self.assertGreaterEqual(len(ana["accumulated_cf_series"]), 1)
+        self.assertGreater(ana["accumulated_cf_series"][-1]["cum_cf"], 0.0)
+        self.assertGreaterEqual(len(ana["equity_vs_eth_series"]), 3)
+        self.assertGreater(ana["capital_base_usd"], 0.0)
+        self.assertGreater(ana["executed_volume"]["buy_volume_eth"], 0.0)
+        self.assertGreater(ana["executed_volume"]["sell_volume_eth"], 0.0)
+        self.assertGreater(ana["executed_volume"]["total_turnover_usdc"], 40.0)
+        self.assertEqual(ana["executed_volume"]["matched_trade_count"], 2)
+        self.assertEqual(ana["executed_volume"]["maker_trade_count"], 2)
+        self.assertGreaterEqual(ana["beta"]["sample_count"], 3)
+        self.assertIsInstance(ana["beta"]["realized_beta_vs_eth"], float)
+        self.assertIsInstance(ana["beta"]["corr_vs_eth"], float)
+
+        engine.close()
+        ledger.close()
 
 
 if __name__ == "__main__":

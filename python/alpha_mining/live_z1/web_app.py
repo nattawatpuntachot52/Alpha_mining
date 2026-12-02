@@ -17,7 +17,7 @@ from .ledger import Z1Ledger
 
 
 class Z1WebController:
-    """Owns the SQLite ledger, optional authenticated engine, and background tick loop.
+    """Owns the SQLite ledger, optional authenticated engine, and fast background tick loop.
 
     API keys/secrets remain strictly in RAM for the active logged-in session only and are
     never serialized to disk, logs, or API responses.
@@ -58,11 +58,11 @@ class Z1WebController:
         def _loop() -> None:
             while not self._stop_worker.is_set():
                 engine: Z1GridEngine | None
-                interval = 2.0
+                interval = 0.5
                 with self._lock:
                     engine = self._engine
                     if engine is not None:
-                        interval = max(0.5, float(engine.config.poll_interval_sec))
+                        interval = max(0.15, float(engine.config.poll_interval_sec))
                 if engine is not None:
                     try:
                         if engine.is_running:
@@ -111,7 +111,7 @@ class Z1WebController:
             tp_net_pct=float(payload.get("tp_net_pct") if payload.get("tp_net_pct") is not None else 1.5),
             tp_fee_buffer_pct=float(payload.get("tp_fee_buffer_pct") if payload.get("tp_fee_buffer_pct") is not None else 0.04),
             time_in_force=str(payload.get("time_in_force") or "GTX").strip().upper(),
-            poll_interval_sec=float(payload.get("poll_interval_sec") if payload.get("poll_interval_sec") is not None else 2.0),
+            poll_interval_sec=float(payload.get("poll_interval_sec") if payload.get("poll_interval_sec") is not None else 0.5),
         )
 
         client = self._client_factory(
@@ -127,18 +127,19 @@ class Z1WebController:
             ledger=self.ledger,
             clock_ms_fn=self._clock_ms_fn,
         )
-        # Validate connectivity & credentials synchronously before marking logged in.
         engine.warmup()
-        engine.refresh_readonly()
+        engine.refresh_readonly(force_full=True)
 
         with self._lock:
             self._stop_worker_thread()
+            if self._engine is not None:
+                self._engine.close()
             self._client = client
             self._engine = engine
             self._account_type = account_type
             self._last_config = config
             self._session_started_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
-            self.ledger.log_event("LOGIN_OK", f"Connected {account_type} for {config.symbol} (RAM-only key)")
+            self.ledger.log_event("LOGIN_OK", f"Connected {account_type} for {config.symbol} (RAM-only key, Keep-Alive TLS)")
             if start_worker:
                 self._start_worker()
             return self.get_state()
@@ -158,12 +159,21 @@ class Z1WebController:
             self._engine.stop()
             return self.get_state()
 
+    def set_speed(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            if self._engine is None:
+                raise PermissionError("ยังไม่ได้เข้าสู่ระบบค่ะ")
+            sec = float(payload.get("poll_interval_sec") or 0.5)
+            self._engine.set_poll_interval(sec)
+            self._last_config = self._engine.config
+            return self.get_state()
+
     def cancel_owned(self) -> dict[str, Any]:
         with self._lock:
             if self._engine is None:
                 raise PermissionError("ยังไม่ได้เข้าสู่ระบบค่ะ")
             result = self._engine.cancel_all_owned_orders()
-            self._engine.refresh_readonly()
+            self._engine.refresh_readonly(force_full=True)
             return {"cancel_result": result, "state": self.get_state()}
 
     def refresh_once(self) -> dict[str, Any]:
@@ -173,14 +183,14 @@ class Z1WebController:
             if self._engine.is_running:
                 self._engine.tick_once()
             else:
-                self._engine.refresh_readonly()
+                self._engine.refresh_readonly(force_full=True)
             return self.get_state()
 
     def logout(self) -> dict[str, Any]:
         with self._lock:
             self._stop_worker_thread()
-            if self._engine is not None and self._engine.is_running:
-                self._engine.stop()
+            if self._engine is not None:
+                self._engine.close()
             self._engine = None
             self._client = None
             self._session_started_utc = ""
@@ -199,6 +209,12 @@ class Z1WebController:
                 snap["account_type"] = self._account_type
                 snap["session_started_utc"] = self._session_started_utc
                 return snap
+            analytics = self.ledger.analytics(
+                current_price=0.0,
+                max_open_qty=self._last_config.max_open_qty,
+                zone_low=self._last_config.zone_low,
+                zone_high=self._last_config.zone_high,
+            )
             return {
                 "logged_in": False,
                 "account_type": self._account_type,
@@ -220,12 +236,20 @@ class Z1WebController:
                     "next_order_qty": 0.012,
                     "entry_gate_reason": "LOGIN_REQUIRED",
                     "deferred_tp_count": 0,
+                    "fast_poll_ms": 0.0,
+                    "last_loop_ms": 0.0,
+                    "last_order_send_ms": 0.0,
+                    "avg_order_send_ms": 0.0,
+                    "last_order_cancel_ms": 0.0,
+                    "avg_order_cancel_ms": 0.0,
                     "last_error": "",
                 },
                 "account": {},
                 "bot_ledger": self.ledger.summary(0.0),
+                "analytics": analytics,
                 "owned_open_orders": [],
-                "lots": self.ledger.list_lots()[:50],
+                "lots": self.ledger.list_lots()[:60],
+                "matched_trades": self.ledger.list_matched_trades(limit=120),
                 "events": self.ledger.recent_events(limit=60),
             }
 
@@ -237,7 +261,7 @@ def render_dashboard_html() -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Plan Z1 · B-218 ETHUSDC Robot</title>
+<title>Plan Z1 · B-218 ETHUSDC Robot & Real Accounting</title>
 <style>
   :root {
     --bg: #0b0f17;
@@ -250,6 +274,7 @@ def render_dashboard_html() -> str:
     --green: #22c55e;
     --red: #ef4444;
     --amber: #f59e0b;
+    --violet: #a78bfa;
     --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   }
   * { box-sizing: border-box; }
@@ -260,20 +285,21 @@ def render_dashboard_html() -> str:
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
     min-height: 100vh;
   }
-  .wrap { max-width: 1240px; margin: 0 auto; padding: 20px; }
+  .wrap { max-width: 1360px; margin: 0 auto; padding: 18px; }
   .card {
     background: var(--panel);
     border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 18px;
+    padding: 16px;
     box-shadow: 0 12px 30px rgba(0,0,0,0.28);
   }
   h1, h2, h3 { margin: 0 0 8px 0; font-weight: 700; }
   .sub { color: var(--muted); font-size: 13px; line-height: 1.5; }
   .hidden { display: none !important; }
-  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
-  @media (max-width: 960px) { .grid-4, .grid-2 { grid-template-columns: 1fr; } }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+  .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1080px) { .grid-3, .grid-4, .grid-2 { grid-template-columns: 1fr; } }
   .badge {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
@@ -282,34 +308,46 @@ def render_dashboard_html() -> str:
   .badge.run { border-color: rgba(34,197,94,0.45); color: #86efac; background: rgba(34,197,94,0.12); }
   .badge.stop { border-color: rgba(245,158,11,0.45); color: #fcd34d; background: rgba(245,158,11,0.12); }
   .badge.iso { border-color: rgba(56,189,248,0.45); color: #7dd3fc; background: rgba(56,189,248,0.12); }
+  .badge.fast { border-color: rgba(167,139,250,0.45); color: #ddd6fe; background: rgba(167,139,250,0.12); }
   .btn {
     border: 1px solid var(--border); background: var(--panel2); color: var(--text);
-    padding: 10px 16px; border-radius: 10px; font-weight: 600; font-size: 14px;
+    padding: 9px 14px; border-radius: 10px; font-weight: 600; font-size: 13px;
     cursor: pointer; transition: 0.15s ease;
   }
   .btn:hover { border-color: var(--accent); }
-  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn:disabled { opacity: 0.48; cursor: not-allowed; }
   .btn-primary { background: linear-gradient(135deg, #0284c7, #2563eb); border-color: #38bdf8; }
   .btn-start { background: linear-gradient(135deg, #16a34a, #15803d); border-color: #22c55e; }
   .btn-stop { background: linear-gradient(135deg, #d97706, #b45309); border-color: #f59e0b; }
   .btn-danger { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+  .tab-btn {
+    border: 1px solid var(--border); background: var(--panel2); color: var(--muted);
+    padding: 7px 14px; border-radius: 9px; font-weight: 600; font-size: 13px; cursor: pointer;
+  }
+  .tab-btn.active { background: rgba(56,189,248,0.16); color: #7dd3fc; border-color: #38bdf8; }
   .field { margin-bottom: 12px; }
   .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
-  .field input, .field select {
-    width: 100%; padding: 10px 12px; border-radius: 9px;
+  .field input, .field select, .speed-sel {
+    width: 100%; padding: 9px 11px; border-radius: 9px;
     border: 1px solid var(--border); background: #0d131d; color: var(--text);
-    font-size: 14px; font-family: var(--mono);
+    font-size: 13px; font-family: var(--mono);
   }
+  .speed-sel { width: auto; padding: 6px 10px; }
   .metric-label { font-size: 12px; color: var(--muted); }
-  .metric-val { font-size: 22px; font-weight: 700; font-family: var(--mono); margin-top: 4px; }
+  .metric-val { font-size: 20px; font-weight: 700; font-family: var(--mono); margin-top: 4px; }
   .metric-sub { font-size: 12px; color: var(--muted); margin-top: 4px; font-family: var(--mono); }
   .pos { color: var(--green); }
   .neg { color: var(--red); }
   .topbar {
     display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between;
-    align-items: center; margin-bottom: 16px;
+    align-items: center; margin-bottom: 12px;
   }
-  .btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .speedbar {
+    display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between;
+    align-items: center; margin-bottom: 14px; padding: 10px 16px;
+    font-family: var(--mono); font-size: 12px;
+  }
+  .btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
   .alert {
     padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 14px;
     border: 1px solid rgba(239,68,68,0.45); background: rgba(239,68,68,0.12); color: #fecaca;
@@ -319,11 +357,16 @@ def render_dashboard_html() -> str:
     border: 1px solid var(--border); margin-top: 8px;
   }
   .progress-fill { height: 100%; background: linear-gradient(90deg, #38bdf8, #22c55e); width: 0%; transition: width 0.25s; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; font-family: var(--mono); }
+  .panel-hdr { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+  .panel-title { font-size: 13px; font-weight: 700; color: var(--text); }
+  .panel-sub { font-size: 11px; color: var(--muted); font-family: var(--mono); }
+  .canvas-box { width: 100%; height: 185px; position: relative; }
+  .canvas-box canvas { width: 100%; height: 100%; display: block; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: left; font-family: var(--mono); white-space: nowrap; }
   th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; }
   .log-list {
-    max-height: 230px; overflow-y: auto; font-family: var(--mono); font-size: 12px;
+    max-height: 260px; overflow-y: auto; font-family: var(--mono); font-size: 12px;
     background: #0c111a; border: 1px solid var(--border); border-radius: 10px; padding: 10px;
   }
   .log-item { padding: 4px 0; border-bottom: 1px dashed rgba(38,50,72,0.55); }
@@ -331,21 +374,21 @@ def render_dashboard_html() -> str:
 </head>
 <body>
 <div class="wrap">
-  <div id="loginView" class="card" style="max-width:680px;margin:28px auto;">
+  <div id="loginView" class="card" style="max-width:720px;margin:24px auto;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
       <div>
         <h2>Plan Z1 · B-218 Live Robot</h2>
-        <div class="sub">ETHUSDC Perpetual · โซน 1,000–2,000 · Cap 0.20 ETH · Limit Post-Only (GTX)</div>
+        <div class="sub">ETHUSDC Perpetual · โซน 1,000–2,000 · Cap 0.20 ETH · Keep-Alive Limit Post-Only (GTX)</div>
       </div>
       <span class="badge iso">MANAGED_ONLY</span>
     </div>
     <p class="sub" style="margin-bottom:16px;">
-      ระบบแยกอิสระ 100%: ไม่ยุ่งกับออเดอร์อื่น ไม่เรียก cancelAllOpenOrders และไม่ใช้ Leverage/Margin Ratio ของทั้งพอร์ตมาขวางการยิงไม้
-      API Key และ Secret จะเก็บใน RAM เฉพาะตอนเปิดเซสชันเท่านั้น ไม่บันทึกลงไฟล์ค่ะ
+      ระบบแยกอิสระ 100%: ไม่ยุ่งกับออเดอร์อื่น, ใช้ HTTP/1.1 Keep-Alive TLS คู่ Parallel I/O เพื่อส่งและถอด Limit ได้ไว,
+      และเก็บ API Key ใน RAM เฉพาะเซสชันเท่านั้นค่ะ
     </p>
     <div id="loginErr" class="alert hidden"></div>
     <form id="loginForm">
-      <div class="grid-2">
+      <div class="grid-3">
         <div class="field">
           <label>Account Mode</label>
           <select id="accountType">
@@ -355,21 +398,24 @@ def render_dashboard_html() -> str:
           </select>
         </div>
         <div class="field">
-          <label>ขนาดไม้ต่อคำสั่ง (ETHUSDC Min Notional = 20 USDC)</label>
+          <label>ขนาดไม้ (Min Notional 20 USDC)</label>
           <select id="autoMinNotional">
-            <option value="true">Auto Min 20.5 USDC (แนะนำ — ยิงได้จริงทุกโซน)</option>
+            <option value="true">Auto Min 20.5 USDC (แนะนำ)</option>
             <option value="false">Fixed Base Qty (0.012 ETH)</option>
           </select>
         </div>
+        <div class="field">
+          <label>ความเร็วส่ง / ถอดออเดอร์ (Fast Loop)</label>
+          <select id="pollInterval">
+            <option value="0.25">0.25s (Ultra Fast)</option>
+            <option value="0.5" selected>0.50s (Fast · แนะนำ)</option>
+            <option value="1.0">1.00s (Standard)</option>
+            <option value="2.0">2.00s (Calm)</option>
+          </select>
+        </div>
       </div>
-      <div class="field">
-        <label>Binance API Key</label>
-        <input id="apiKey" type="text" autocomplete="off" placeholder="กรอก Binance API Key">
-      </div>
-      <div class="field">
-        <label>Binance API Secret</label>
-        <input id="apiSecret" type="password" autocomplete="off" placeholder="กรอก Binance API Secret">
-      </div>
+      <div class="field"><label>Binance API Key</label><input id="apiKey" type="text" autocomplete="off" placeholder="กรอก Binance API Key"></div>
+      <div class="field"><label>Binance API Secret</label><input id="apiSecret" type="password" autocomplete="off" placeholder="กรอก Binance API Secret"></div>
       <div class="grid-4">
         <div class="field"><label>Symbol</label><input id="symbol" value="ETHUSDC"></div>
         <div class="field"><label>Zone Low</label><input id="zoneLow" type="number" step="1" value="1000"></div>
@@ -391,59 +437,126 @@ def render_dashboard_html() -> str:
   <div id="dashView" class="hidden">
     <div class="card topbar">
       <div>
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
           <h2 id="dashTitle" style="margin:0;">Plan Z1 · B-218 · ETHUSDC</h2>
           <span id="runBadge" class="badge stop">PAUSED</span>
           <span id="modeBadge" class="badge iso">PORTFOLIO_MARGIN</span>
-          <span class="badge">Prefix: Z1B218</span>
+          <span class="badge fast">Keep-Alive TLS</span>
         </div>
         <div id="marketLine" class="sub" style="margin-top:6px;">Mark: - | Bid / Ask: - | Signal: -</div>
       </div>
       <div class="btn-row">
-        <button id="btnStart" class="btn btn-start" type="button">เริ่มรันบอท (Start)</button>
-        <button id="btnStop" class="btn btn-stop" type="button">หยุดรันบอท (Stop)</button>
-        <button id="btnCancelOwned" class="btn btn-danger" type="button">ยกเลิกเฉพาะออเดอร์บอท</button>
+        <button id="btnStart" class="btn btn-start" type="button">เริ่มรันบอท</button>
+        <button id="btnStop" class="btn btn-stop" type="button">หยุดรันบอท</button>
+        <button id="btnCancelOwned" class="btn btn-danger" type="button">ถอดเฉพาะออเดอร์บอท</button>
         <button id="btnLogout" class="btn" type="button">ออกจากระบบ</button>
+      </div>
+    </div>
+
+    <div class="card speedbar">
+      <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;">
+        <span style="color:var(--accent);font-weight:700;">⚡ Execution Speed:</span>
+        <span id="spdPoll">Fast Poll: - ms</span>
+        <span id="spdLoop">Loop Total: - ms</span>
+        <span id="spdSend">Send Limit: - ms (avg - ms)</span>
+        <span id="spdCancel">Cancel Order: - ms (avg - ms)</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="color:var(--muted);">Loop Interval:</span>
+        <select id="liveSpeedSel" class="speed-sel">
+          <option value="0.25">0.25s Ultra Fast</option>
+          <option value="0.5">0.50s Fast</option>
+          <option value="1">1.00s Normal</option>
+          <option value="2">2.00s Calm</option>
+        </select>
       </div>
     </div>
 
     <div id="dashErr" class="alert hidden"></div>
 
-    <h3 style="font-size:14px;color:var(--muted);margin:6px 0 10px 2px;">1) ภาพรวมบัญชี Exchange (แสดงผลอ้างอิง — ไม่ใช้บล็อกการวางไม้)</h3>
-    <div class="grid-4" style="margin-bottom:16px;">
-      <div class="card"><div class="metric-label">Account Equity</div><div id="accEquity" class="metric-val">-</div><div id="accUniMmr" class="metric-sub">-</div></div>
-      <div class="card"><div class="metric-label">Wallet Balance (USDC)</div><div id="accWallet" class="metric-val">-</div><div id="accMode" class="metric-sub">Position Mode: -</div></div>
-      <div class="card"><div class="metric-label">Available Balance</div><div id="accAvail" class="metric-val">-</div><div id="accMark" class="metric-sub">Mark Price: -</div></div>
-      <div class="card"><div class="metric-label">Whole Account ETH Pos</div><div id="accPos" class="metric-val">-</div><div id="accUpnl" class="metric-sub">Exchange uPnL: -</div></div>
-    </div>
-
-    <h3 style="font-size:14px;color:var(--muted);margin:6px 0 10px 2px;">2) ระบบเฉพาะของ Plan Z1 (Isolated Bot Ledger & B-218 Telemetry)</h3>
-    <div class="grid-4" style="margin-bottom:16px;">
+    <div class="grid-4" style="margin-bottom:14px;">
+      <div class="card"><div class="metric-label">Exchange Equity / Wallet</div><div id="accEquity" class="metric-val">-</div><div id="accWalletLine" class="metric-sub">-</div></div>
+      <div class="card"><div class="metric-label">Available / Exchange ETH Pos</div><div id="accAvail" class="metric-val">-</div><div id="accPosLine" class="metric-sub">-</div></div>
       <div class="card">
-        <div class="metric-label">Bot Open Exposure / Cap</div>
+        <div class="metric-label">Bot Open / Cap (Capital Util)</div>
         <div id="botQty" class="metric-val">0.000 / 0.200</div>
         <div class="progress-track"><div id="capFill" class="progress-fill"></div></div>
-        <div id="botPending" class="metric-sub">Pending Buy: 0.000 ETH</div>
+        <div id="botUtilLine" class="metric-sub">-</div>
       </div>
-      <div class="card"><div class="metric-label">Bot Unrealized PnL</div><div id="botUpnl" class="metric-val">0.00</div><div id="botOpenCounts" class="metric-sub">Holding Lots: 0 | Open Orders: 0</div></div>
-      <div class="card"><div class="metric-label">Bot Realized Cashflow</div><div id="botRealized" class="metric-val">0.00</div><div id="botClosed" class="metric-sub">Closed Trades: 0</div></div>
-      <div class="card"><div class="metric-label">B-218 Signal & Spacing</div><div id="bSignal" class="metric-val">-</div><div id="bGate" class="metric-sub">Gate: -</div></div>
+      <div class="card"><div class="metric-label">Bot Realized CF &amp; Beta vs ETH</div><div id="botRealized" class="metric-val">+0.00 USDC</div><div id="botBetaLine" class="metric-sub">Beta: - | Signal: -</div></div>
     </div>
 
-    <div class="grid-2">
+    <h3 style="font-size:13px;color:var(--muted);margin:4px 0 8px 2px;">กราฟผลลัพธ์จริง (Realized CF · Benchmark · Capital Utilization · Volume · Beta)</h3>
+    <div class="grid-3" style="margin-bottom:14px;">
       <div class="card">
-        <h3 style="margin-bottom:10px;">รายการไม้ของบอท (Z1 Lots & Limit GTX TP)</h3>
-        <div style="overflow-x:auto;">
-          <table>
-            <thead>
-              <tr><th>Lot</th><th>Status</th><th>Entry</th><th>Qty</th><th>TP (GTX)</th><th>PnL</th><th>Buy / Sell ID</th></tr>
-            </thead>
-            <tbody id="lotsBody"></tbody>
-          </table>
-        </div>
+        <div class="panel-hdr"><span class="panel-title">01 / Weekly Realized CF</span><span id="subWeekly" class="panel-sub">USDC · Bars + Mean</span></div>
+        <div class="canvas-box"><canvas id="chartWeekly"></canvas></div>
       </div>
       <div class="card">
-        <h3 style="margin-bottom:10px;">บันทึกเหตุการณ์ล่าสุด (Live Event Log)</h3>
+        <div class="panel-hdr"><span class="panel-title">02 / Accumulated Realized CF</span><span id="subAccCf" class="panel-sub">USDC · Matched Profit</span></div>
+        <div class="canvas-box"><canvas id="chartAccCf"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="panel-hdr"><span class="panel-title">03 / Equity Returns vs ETH Benchmark</span><span id="subEqEth" class="panel-sub">% Bot (Sky) vs ETH (Amber)</span></div>
+        <div class="canvas-box"><canvas id="chartEqEth"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="panel-hdr"><span class="panel-title">04 / Capital Utilization</span><span id="subCapUtil" class="panel-sub">USDC · Inv Cost + Pending</span></div>
+        <div class="canvas-box"><canvas id="chartCapUtil"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="panel-hdr"><span class="panel-title">05 / Executed Trading Volume</span><span id="subVol" class="panel-sub">ETH BUY/SELL + USDC Turnover</span></div>
+        <div class="canvas-box"><canvas id="chartVolume"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="panel-hdr"><span class="panel-title">06 / Beta &amp; ETH Correlation</span><span id="subBeta" class="panel-sub">Beta &amp; Exposure Telemetry</span></div>
+        <div id="betaBox" style="padding-top:6px;">
+          <div class="grid-2" style="gap:10px;margin-bottom:10px;">
+            <div style="background:#0d131d;border:1px solid var(--border);border-radius:10px;padding:10px;">
+              <div class="metric-label">Realized Beta vs ETH</div>
+              <div id="kpiRealBeta" class="metric-val" style="color:var(--amber);">0.000</div>
+              <div id="kpiSamples" class="metric-sub">0 samples</div>
+            </div>
+            <div style="background:#0d131d;border:1px solid var(--border);border-radius:10px;padding:10px;">
+              <div class="metric-label">Instant Exposure Beta</div>
+              <div id="kpiInstBeta" class="metric-val" style="color:var(--violet);">0.000</div>
+              <div id="kpiCorr" class="metric-sub">Corr: 0.000</div>
+            </div>
+          </div>
+          <div id="kpiVolFees" class="metric-sub" style="line-height:1.7;">-</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button id="tabMatched" class="tab-btn active" type="button">ระบบบัญชี Match จริง (Exchange Fills)</button>
+          <button id="tabLots" class="tab-btn" type="button">สถานะไม้ &amp; Limit GTX TP (Lots)</button>
+          <button id="tabEvents" class="tab-btn" type="button">บันทึกเหตุการณ์ (Event Log)</button>
+        </div>
+        <span id="ledgerBadge" class="badge">0 Matched Fills</span>
+      </div>
+
+      <div id="paneMatched" style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Trade ID</th><th>Client Order ID</th><th>Lot</th><th>Side</th><th>Qty (ETH)</th><th>Match Price</th><th>Turnover (USDC)</th><th>Fee (USDC)</th><th>Role</th><th>Realized PnL</th></tr>
+          </thead>
+          <tbody id="matchedBody"></tbody>
+        </table>
+      </div>
+
+      <div id="paneLots" class="hidden" style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Lot</th><th>Status</th><th>Entry Price</th><th>Qty (ETH)</th><th>TP (GTX)</th><th>Realized PnL</th><th>Buy / Sell Client IDs</th></tr>
+          </thead>
+          <tbody id="lotsBody"></tbody>
+        </table>
+      </div>
+
+      <div id="paneEvents" class="hidden">
         <div id="eventLog" class="log-list"></div>
       </div>
     </div>
@@ -452,7 +565,7 @@ def render_dashboard_html() -> str:
 
 <script>
 (function () {
-  var pollTimer = null;
+  var activeTab = "matched";
   function $(id) { return document.getElementById(id); }
   function esc(v) {
     return String(v == null ? "" : v)
@@ -476,10 +589,139 @@ def render_dashboard_html() -> str:
     var res = await fetch(url, opts || {});
     var data = {};
     try { data = await res.json(); } catch (e) {}
-    if (!res.ok) {
-      throw new Error(data.error || ("HTTP " + res.status));
-    }
+    if (!res.ok) { throw new Error(data.error || ("HTTP " + res.status)); }
     return data;
+  }
+
+  function prepCanvas(canvasId) {
+    var c = $(canvasId);
+    if (!c) return null;
+    var rect = c.parentNode.getBoundingClientRect();
+    var w = Math.max(240, Math.floor(rect.width || 320));
+    var h = Math.max(150, Math.floor(rect.height || 180));
+    var dpr = window.devicePixelRatio || 1;
+    c.width = w * dpr;
+    c.height = h * dpr;
+    var ctx = c.getContext("2d");
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+    return { ctx: ctx, w: w, h: h };
+  }
+
+  function drawEmpty(ctx, w, h, label) {
+    ctx.fillStyle = "#64748b";
+    ctx.font = "12px ui-monospace, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(label, w / 2, h / 2);
+  }
+
+  function drawLineSeries(canvasId, seriesList, emptyText) {
+    var box = prepCanvas(canvasId);
+    if (!box) return;
+    var ctx = box.ctx, w = box.w, h = box.h;
+    var padL = 48, padR = 12, padT = 14, padB = 22;
+    var vals = [];
+    for (var i = 0; i < seriesList.length; i++) {
+      var pts = seriesList[i].points || [];
+      for (var j = 0; j < pts.length; j++) {
+        if (isFinite(pts[j].y)) vals.push(pts[j].y);
+      }
+    }
+    if (vals.length === 0) { drawEmpty(ctx, w, h, emptyText); return; }
+    var minY = Math.min.apply(null, vals);
+    var maxY = Math.max.apply(null, vals);
+    if (Math.abs(maxY - minY) < 1e-9) { minY -= 1; maxY += 1; }
+    var spanY = maxY - minY;
+    var plotW = w - padL - padR, plotH = h - padT - padB;
+
+    ctx.strokeStyle = "#243044";
+    ctx.lineWidth = 1;
+    for (var g = 0; g <= 3; g++) {
+      var gy = padT + (plotH * g / 3);
+      ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
+      var lv = maxY - (spanY * g / 3);
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "10px ui-monospace, monospace";
+      ctx.textAlign = "right";
+      ctx.fillText(lv.toFixed(2), padL - 5, gy + 3);
+    }
+    if (minY < 0 && maxY > 0) {
+      var zy = padT + (maxY / spanY) * plotH;
+      ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = "#475569";
+      ctx.beginPath(); ctx.moveTo(padL, zy); ctx.lineTo(w - padR, zy); ctx.stroke();
+      ctx.restore();
+    }
+
+    for (var s = 0; s < seriesList.length; s++) {
+      var ser = seriesList[s];
+      var spts = ser.points || [];
+      if (spts.length === 0) continue;
+      ctx.save();
+      ctx.strokeStyle = ser.color || "#38bdf8";
+      ctx.lineWidth = 2;
+      if (ser.dashed) ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      for (var k = 0; k < spts.length; k++) {
+        var px = padL + (spts.length === 1 ? plotW / 2 : (k / (spts.length - 1)) * plotW);
+        var py = padT + ((maxY - spts[k].y) / spanY) * plotH;
+        if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      if (spts.length === 1) {
+        ctx.fillStyle = ser.color || "#38bdf8";
+        ctx.beginPath(); ctx.arc(padL + plotW / 2, padT + ((maxY - spts[0].y) / spanY) * plotH, 3.5, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  function drawBars(canvasId, items, meanVal, emptyText) {
+    var box = prepCanvas(canvasId);
+    if (!box) return;
+    var ctx = box.ctx, w = box.w, h = box.h;
+    if (!items || items.length === 0) { drawEmpty(ctx, w, h, emptyText); return; }
+    var padL = 48, padR = 12, padT = 14, padB = 24;
+    var vals = items.map(function (it) { return Number(it.val || 0); });
+    vals.push(0);
+    if (meanVal != null && isFinite(meanVal)) vals.push(Number(meanVal));
+    var minY = Math.min.apply(null, vals);
+    var maxY = Math.max.apply(null, vals);
+    if (Math.abs(maxY - minY) < 1e-9) { minY = 0; maxY = 1; }
+    var spanY = maxY - minY;
+    var plotW = w - padL - padR, plotH = h - padT - padB;
+    var zeroY = padT + (maxY / spanY) * plotH;
+
+    ctx.strokeStyle = "#243044"; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(padL, zeroY); ctx.lineTo(w - padR, zeroY); ctx.stroke();
+
+    var step = plotW / items.length;
+    var barW = Math.max(12, Math.min(44, step * 0.62));
+    for (var i = 0; i < items.length; i++) {
+      var v = Number(items[i].val || 0);
+      var bx = padL + i * step + (step - barW) / 2;
+      var by = padT + ((maxY - v) / spanY) * plotH;
+      var bh = Math.max(2, Math.abs(zeroY - by));
+      ctx.fillStyle = items[i].color || (v >= 0 ? "#22c55e" : "#ef4444");
+      ctx.fillRect(bx, v >= 0 ? by : zeroY, barW, bh);
+      ctx.fillStyle = "#cbd5e1"; ctx.font = "10px ui-monospace, monospace"; ctx.textAlign = "center";
+      ctx.fillText(items[i].label, bx + barW / 2, h - 7);
+    }
+    if (meanVal != null && isFinite(meanVal) && items.length > 0) {
+      var my = padT + ((maxY - Number(meanVal)) / spanY) * plotH;
+      ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = "#f59e0b";
+      ctx.beginPath(); ctx.moveTo(padL, my); ctx.lineTo(w - padR, my); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  function renderTabs(name) {
+    activeTab = name;
+    $("tabMatched").classList.toggle("active", name === "matched");
+    $("tabLots").classList.toggle("active", name === "lots");
+    $("tabEvents").classList.toggle("active", name === "events");
+    $("paneMatched").classList.toggle("hidden", name !== "matched");
+    $("paneLots").classList.toggle("hidden", name !== "lots");
+    $("paneEvents").classList.toggle("hidden", name !== "events");
   }
 
   function renderState(s) {
@@ -495,6 +737,7 @@ def render_dashboard_html() -> str:
     var tel = s.telemetry || {};
     var acc = s.account || {};
     var bot = s.bot_ledger || {};
+    var ana = s.analytics || {};
     var running = !!tel.running;
 
     $("dashTitle").textContent = "Plan Z1 · B-218 · " + (cfg.symbol || "ETHUSDC");
@@ -505,45 +748,121 @@ def render_dashboard_html() -> str:
     $("btnStop").disabled = !running;
     showErr("dashErr", tel.last_error || "");
 
+    if ($("liveSpeedSel") && cfg.poll_interval_sec != null) {
+      var spdStr = String(cfg.poll_interval_sec);
+      if (["0.25", "0.5", "1", "2"].indexOf(spdStr) >= 0) $("liveSpeedSel").value = spdStr;
+    }
+    $("spdPoll").textContent = "Fast Poll: " + fmt(tel.fast_poll_ms, 1) + " ms";
+    $("spdLoop").textContent = "Loop Total: " + fmt(tel.last_loop_ms, 1) + " ms";
+    $("spdSend").textContent = "Send Limit: " + fmt(tel.last_order_send_ms, 1) + " ms (avg " + fmt(tel.avg_order_send_ms, 1) + " ms)";
+    $("spdCancel").textContent = "Cancel Order: " + fmt(tel.last_order_cancel_ms, 1) + " ms (avg " + fmt(tel.avg_order_cancel_ms, 1) + " ms)";
+
     $("marketLine").textContent =
-      "Zone: " + fmt(cfg.zone_low, 0) + " - " + fmt(cfg.zone_high, 0) +
+      "Zone: " + fmt(cfg.zone_low, 0) + "-" + fmt(cfg.zone_high, 0) +
       " | Mark: " + fmt(tel.mark_price, 2) +
-      " | Bid/Ask: " + fmt(tel.best_bid, 2) + " / " + fmt(tel.best_ask, 2) +
+      " | Bid/Ask: " + fmt(tel.best_bid, 2) + "/" + fmt(tel.best_ask, 2) +
       " | Next Qty: " + fmt(tel.next_order_qty, 3) + " ETH" +
-      " | Updated: " + (tel.last_tick_utc || "-");
+      " | Gate: " + (tel.entry_gate_reason || "-");
 
     var unit = acc.asset_unit || "USDC";
     $("accEquity").textContent = fmt(acc.equity, 2) + " " + unit;
-    $("accUniMmr").textContent = acc.uni_mmr != null ? ("uniMMR: " + fmt(acc.uni_mmr, 2)) : ("Status: " + (acc.status || "OK"));
-    $("accWallet").textContent = fmt(acc.wallet_balance, 2) + " " + unit;
-    $("accMode").textContent = "Position Mode: " + (tel.position_mode || "-");
+    $("accWalletLine").textContent = "Wallet: " + fmt(acc.wallet_balance, 2) + " " + unit + " · Mode: " + (tel.position_mode || "-");
     $("accAvail").textContent = fmt(acc.available_balance, 2) + " " + unit;
-    $("accMark").textContent = "Mark: " + fmt(tel.mark_price, 2);
-    $("accPos").textContent = fmt(acc.exchange_pos_qty, 4) + " ETH";
-    $("accUpnl").textContent = "Exchange uPnL: " + fmt(acc.exchange_unrealized_pnl, 2) + " " + unit;
+    $("accPosLine").textContent = "Acct Pos: " + fmt(acc.exchange_pos_qty, 4) + " ETH · uPnL: " + fmt(acc.exchange_unrealized_pnl, 2);
 
     var openQty = Number(bot.bot_open_qty || 0);
     var capQty = Number(cfg.max_open_qty || 0.20);
     var pct = capQty > 0 ? Math.min(100, (openQty / capQty) * 100) : 0;
-    $("botQty").textContent = fmt(openQty, 3) + " / " + fmt(capQty, 2) + " ETH";
+    var capU = ana.capital_utilization || {};
+    $("botQty").textContent = fmt(openQty, 3) + " / " + fmt(capQty, 2) + " ETH (" + fmt(capU.qty_util_pct, 1) + "%)";
     $("capFill").style.width = pct.toFixed(1) + "%";
-    $("botPending").textContent = "Committed (incl open buy): " + fmt(bot.bot_committed_qty, 3) + " ETH";
-
-    var upnl = Number(bot.bot_unrealized_pnl || 0);
-    $("botUpnl").textContent = (upnl >= 0 ? "+" : "") + fmt(upnl, 2) + " USDC";
-    $("botUpnl").className = "metric-val " + (upnl >= 0 ? "pos" : "neg");
-    $("botOpenCounts").textContent =
-      "Holding: " + (bot.holding_lots || 0) +
-      " | Open Buy: " + (bot.open_buy_orders || 0) +
-      " | Open TP: " + (bot.open_tp_orders || 0);
+    $("botUtilLine").textContent = "Inv Cost: $" + fmt(capU.inventory_cost_usd, 2) + " + Pending: $" + fmt(capU.pending_buy_usd, 2);
 
     var rcf = Number(bot.bot_realized_cashflow || 0);
-    $("botRealized").textContent = (rcf >= 0 ? "+" : "") + fmt(rcf, 2) + " USDC";
+    var betaInfo = ana.beta || {};
+    $("botRealized").textContent = (rcf >= 0 ? "+" : "") + fmt(rcf, 2) + " USDC (" + (bot.closed_trades || 0) + " fills)";
     $("botRealized").className = "metric-val " + (rcf >= 0 ? "pos" : "neg");
-    $("botClosed").textContent = "Closed Trades: " + (bot.closed_trades || 0);
+    $("botBetaLine").textContent = "Beta: " + fmt(betaInfo.realized_beta_vs_eth, 3) + " | Signal: " + (tel.signal_label || "-") + " · " + fmt(tel.spacing_pct, 2) + "%";
 
-    $("bSignal").textContent = (tel.signal_label || "-") + " · " + fmt(tel.spacing_pct, 2) + "%";
-    $("bGate").textContent = "Gate: " + (tel.entry_gate_reason || "-") + (tel.deferred_tp_count ? (" · Deferred TP: " + tel.deferred_tp_count) : "");
+    // Render 6 Beta-style analytics charts
+    var wList = ana.weekly_realized_cf || [];
+    $("subWeekly").textContent = "Mean: $" + fmt(ana.weekly_mean_cf, 2) + "/wk";
+    drawBars(
+      "chartWeekly",
+      wList.map(function (w) { return { label: w.week.slice(5), val: w.net_cf }; }),
+      ana.weekly_mean_cf,
+      "รอปิดไม้เพื่อสร้าง Weekly CF"
+    );
+
+    var accSeries = ana.accumulated_cf_series || [];
+    drawLineSeries(
+      "chartAccCf",
+      [{ color: "#22c55e", points: accSeries.map(function (p, i) { return { x: i, y: Number(p.cum_cf || 0) }; }) }],
+      "รอจับคู่ปิดกำไร (+1.5% TP)"
+    );
+
+    var eqSeries = ana.equity_vs_eth_series || [];
+    drawLineSeries(
+      "chartEqEth",
+      [
+        { color: "#38bdf8", points: eqSeries.map(function (p, i) { return { x: i, y: Number(p.bot_ret_pct || 0) }; }) },
+        { color: "#f59e0b", dashed: true, points: eqSeries.map(function (p, i) { return { x: i, y: Number(p.eth_ret_pct || 0) }; }) }
+      ],
+      "กำลังเก็บ Snapshot Equity vs ETH..."
+    );
+
+    drawLineSeries(
+      "chartCapUtil",
+      [
+        { color: "#38bdf8", points: eqSeries.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) }; }) },
+        { color: "#a78bfa", dashed: true, points: eqSeries.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) + Number(p.pending_buy_usd || 0) }; }) }
+      ],
+      "Capital Base: $" + fmt(ana.capital_base_usd, 0)
+    );
+
+    var vol = ana.executed_volume || {};
+    $("subVol").textContent = "Total: " + fmt(vol.total_volume_eth, 3) + " ETH ($" + fmt(vol.total_turnover_usdc, 2) + ")";
+    drawBars(
+      "chartVolume",
+      [
+        { label: "BUY ETH", val: Number(vol.buy_volume_eth || 0), color: "#22c55e" },
+        { label: "SELL ETH", val: Number(vol.sell_volume_eth || 0), color: "#38bdf8" }
+      ],
+      null,
+      "ยังไม่มี Match Volume"
+    );
+
+    $("kpiRealBeta").textContent = fmt(betaInfo.realized_beta_vs_eth, 3);
+    $("kpiSamples").textContent = (betaInfo.sample_count || 0) + " snapshots";
+    $("kpiInstBeta").textContent = fmt(betaInfo.instant_exposure_beta, 3);
+    $("kpiCorr").textContent = "Corr vs ETH: " + fmt(betaInfo.corr_vs_eth, 3);
+    $("kpiVolFees").textContent =
+      "BUY Turnover: $" + fmt(vol.buy_turnover_usdc, 2) + " | SELL Turnover: $" + fmt(vol.sell_turnover_usdc, 2) +
+      " | Fees: $" + fmt(vol.total_fees_usdc, 4) +
+      " | Maker Fills: " + (vol.maker_trade_count || 0) + "/" + (vol.matched_trade_count || 0);
+
+    // Matched Real Trades Ledger
+    var matched = s.matched_trades || [];
+    $("ledgerBadge").textContent = matched.length + " Matched Fills · " + (s.lots || []).length + " Lots";
+    var mHtml = "";
+    for (var m = 0; m < matched.length; m++) {
+      var tr = matched[m];
+      var side = String(tr.side || "");
+      var pnlVal = Number(tr.realized_pnl || 0);
+      mHtml += "<tr>" +
+        "<td>" + esc(tr.trade_id) + "</td>" +
+        "<td>" + esc(tr.client_order_id || tr.order_id) + "</td>" +
+        "<td>#" + esc(tr.lot_id || "-") + "</td>" +
+        '<td class="' + (side === "BUY" ? "pos" : "neg") + '">' + esc(side) + "</td>" +
+        "<td>" + fmt(tr.qty, 3) + "</td>" +
+        "<td>" + fmt(tr.price, 2) + "</td>" +
+        "<td>" + fmt(tr.quote_qty, 2) + "</td>" +
+        "<td>" + fmt(tr.commission, 5) + "</td>" +
+        "<td>" + (Number(tr.is_maker) === 1 ? "MAKER" : "TAKER") + "</td>" +
+        '<td class="' + (pnlVal >= 0 ? "pos" : "neg") + '">' + fmt(pnlVal, 4) + "</td>" +
+        "</tr>";
+    }
+    $("matchedBody").innerHTML = mHtml || '<tr><td colspan="10" style="color:var(--muted);">ยังไม่มีรายการจับคู่ซื้อขายจริง (Match) บน Exchange</td></tr>';
 
     var lots = s.lots || [];
     var rowsHtml = "";
@@ -552,7 +871,7 @@ def render_dashboard_html() -> str:
       var entry = Number(l.avg_entry_price || 0) > 0 ? fmt(l.avg_entry_price, 2) : fmt(l.target_buy_price, 2);
       var qty = Number(l.filled_buy_qty || 0) > 0 ? fmt(l.filled_buy_qty, 3) : fmt(l.target_qty, 3);
       var tp = l.tp_price ? fmt(l.tp_price, 2) : "-";
-      var pnl = l.status === "CLOSED" ? fmt(l.realized_pnl_usd, 2) : "-";
+      var pnl = l.status === "CLOSED" ? fmt(l.realized_pnl_usd, 4) : "-";
       rowsHtml += "<tr>" +
         "<td>#" + esc(l.lot_id) + "</td>" +
         "<td>" + esc(l.status) + "</td>" +
@@ -575,12 +894,7 @@ def render_dashboard_html() -> str:
   }
 
   async function refreshState() {
-    try {
-      var state = await api("/api/state");
-      renderState(state);
-    } catch (e) {
-      showErr("dashErr", e.message);
-    }
+    try { renderState(await api("/api/state")); } catch (e) { showErr("dashErr", e.message); }
   }
 
   $("loginForm").addEventListener("submit", async function (ev) {
@@ -591,6 +905,7 @@ def render_dashboard_html() -> str:
       var payload = {
         account_type: $("accountType").value,
         auto_min_notional: $("autoMinNotional").value === "true",
+        poll_interval_sec: Number($("pollInterval").value),
         api_key: $("apiKey").value,
         api_secret: $("apiSecret").value,
         symbol: $("symbol").value,
@@ -623,18 +938,28 @@ def render_dashboard_html() -> str:
     try { renderState(await api("/api/stop", { method: "POST" })); } catch (e) { showErr("dashErr", e.message); }
   });
   $("btnCancelOwned").addEventListener("click", async function () {
-    if (!window.confirm("ยืนยันยกเลิกเฉพาะออเดอร์ของบอท (ขึ้นต้นด้วย Z1B218)? ออเดอร์อื่นในบัญชีจะไม่ถูกแตะต้อง")) return;
-    try {
-      var res = await api("/api/cancel-owned", { method: "POST" });
-      renderState(res.state);
-    } catch (e) { showErr("dashErr", e.message); }
+    if (!window.confirm("ยืนยันถอดเฉพาะออเดอร์ของบอท (ขึ้นต้นด้วย Z1B218)? ออเดอร์อื่นในบัญชีจะไม่ถูกแตะต้อง")) return;
+    try { renderState((await api("/api/cancel-owned", { method: "POST" })).state); } catch (e) { showErr("dashErr", e.message); }
   });
   $("btnLogout").addEventListener("click", async function () {
     try { renderState(await api("/api/logout", { method: "POST" })); } catch (e) { showErr("dashErr", e.message); }
   });
+  $("liveSpeedSel").addEventListener("change", async function () {
+    try {
+      renderState(await api("/api/speed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ poll_interval_sec: Number($("liveSpeedSel").value) })
+      }));
+    } catch (e) { showErr("dashErr", e.message); }
+  });
+
+  $("tabMatched").addEventListener("click", function () { renderTabs("matched"); });
+  $("tabLots").addEventListener("click", function () { renderTabs("lots"); });
+  $("tabEvents").addEventListener("click", function () { renderTabs("events"); });
 
   refreshState();
-  pollTimer = window.setInterval(refreshState, 2000);
+  window.setInterval(refreshState, 1000);
 })();
 </script>
 </body>
@@ -693,8 +1018,7 @@ class _Z1RequestHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/login":
                 payload = self._read_json_body()
-                state = self.controller.login(payload)
-                self._send_json(HTTPStatus.OK, state)
+                self._send_json(HTTPStatus.OK, self.controller.login(payload))
                 return
             if path == "/api/logout":
                 self._send_json(HTTPStatus.OK, self.controller.logout())
@@ -704,6 +1028,10 @@ class _Z1RequestHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/stop":
                 self._send_json(HTTPStatus.OK, self.controller.stop())
+                return
+            if path == "/api/speed":
+                payload = self._read_json_body()
+                self._send_json(HTTPStatus.OK, self.controller.set_speed(payload))
                 return
             if path == "/api/cancel-owned":
                 self._send_json(HTTPStatus.OK, self.controller.cancel_owned())

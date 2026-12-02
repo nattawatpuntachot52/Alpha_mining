@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from decimal import Decimal
 import threading
@@ -37,7 +38,8 @@ class Z1BotConfig:
     tp_fee_buffer_pct: float = 0.04
     time_in_force: str = "GTX"
     client_prefix: str = "Z1B218"
-    poll_interval_sec: float = 2.0
+    poll_interval_sec: float = 0.5
+    account_refresh_sec: float = 4.0
 
     def __post_init__(self) -> None:
         self.symbol = self.symbol.strip().upper()
@@ -76,6 +78,7 @@ class Z1BotConfig:
             "time_in_force": self.time_in_force,
             "client_prefix": self.client_prefix,
             "poll_interval_sec": self.poll_interval_sec,
+            "account_refresh_sec": self.account_refresh_sec,
         }
 
 
@@ -96,6 +99,12 @@ class Z1EngineTelemetry:
     next_order_qty: float = 0.012
     entry_gate_reason: str = "INIT"
     deferred_tp_count: int = 0
+    fast_poll_ms: float = 0.0
+    last_loop_ms: float = 0.0
+    last_order_send_ms: float = 0.0
+    avg_order_send_ms: float = 0.0
+    last_order_cancel_ms: float = 0.0
+    avg_order_cancel_ms: float = 0.0
     last_error: str = ""
     account: dict[str, Any] = field(default_factory=dict)
     owned_open_orders: list[dict[str, Any]] = field(default_factory=list)
@@ -124,7 +133,43 @@ class Z1GridEngine:
         self._running = False
         self._warmed_up = False
         self._last_bar_open_ms = 0
+        self._last_account_mono = 0.0
+        self._last_klines_mono = 0.0
+        self._send_samples = 0
+        self._cancel_samples = 0
+        self._executor = ThreadPoolExecutor(max_workers=6, thread_name_prefix="z1-io")
         self._telemetry = Z1EngineTelemetry()
+
+    def set_poll_interval(self, sec: float) -> float:
+        with self._lock:
+            val = max(0.15, min(10.0, float(sec)))
+            self.config.poll_interval_sec = val
+            self.ledger.log_event("SPEED_SET", f"Fast loop interval set to {val:.2f}s")
+            return val
+
+    def _place_order_timed(self, **kwargs: Any) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        resp = self.client.place_limit_order(**kwargs)
+        ms = (time.perf_counter() - t0) * 1000.0
+        self._send_samples += 1
+        n = self._send_samples
+        self._telemetry.last_order_send_ms = round(ms, 2)
+        self._telemetry.avg_order_send_ms = round(
+            ((self._telemetry.avg_order_send_ms * (n - 1)) + ms) / n, 2
+        )
+        return resp
+
+    def _cancel_order_timed(self, client_order_id: str) -> dict[str, Any]:
+        t0 = time.perf_counter()
+        resp = self.client.cancel_owned_order(client_order_id)
+        ms = (time.perf_counter() - t0) * 1000.0
+        self._cancel_samples += 1
+        n = self._cancel_samples
+        self._telemetry.last_order_cancel_ms = round(ms, 2)
+        self._telemetry.avg_order_cancel_ms = round(
+            ((self._telemetry.avg_order_cancel_ms * (n - 1)) + ms) / n, 2
+        )
+        return resp
 
     @property
     def is_running(self) -> bool:
@@ -147,6 +192,10 @@ class Z1GridEngine:
             self._telemetry.entry_gate_reason = "PAUSED"
             self.ledger.log_event("ENGINE_STOP", "Paused automated order placement")
 
+    def close(self) -> None:
+        self.stop()
+        self._executor.shutdown(wait=False)
+
     def warmup(self) -> None:
         with self._lock:
             self.client.sync_server_time()
@@ -160,6 +209,9 @@ class Z1GridEngine:
             self._ingest_closed_bars(bars)
             self._warmed_up = True
             self._telemetry.warmed_up = True
+            self._last_klines_mono = time.monotonic()
+            self._telemetry.account = self.client.fetch_account_summary()
+            self._last_account_mono = time.monotonic()
             self.reconcile_owned_orders()
             self.ledger.log_event(
                 "WARMUP_OK",
@@ -199,7 +251,14 @@ class Z1GridEngine:
             bucket["pnl"] += float(row.get("realizedPnl") or 0.0)
         return by_order
 
-    def _record_trades_for_order(self, order_id: str, trades: list[dict[str, Any]]) -> None:
+    def _record_trades_for_order(
+        self,
+        order_id: str,
+        trades: list[dict[str, Any]],
+        *,
+        client_order_id: str = "",
+        lot_id: int = 0,
+    ) -> None:
         if not order_id:
             return
         for row in trades:
@@ -216,6 +275,10 @@ class Z1GridEngine:
                 price=float(row.get("price") or 0.0),
                 commission=float(row.get("commission") or 0.0),
                 realized_pnl=float(row.get("realizedPnl") or 0.0),
+                client_order_id=client_order_id,
+                lot_id=lot_id,
+                is_maker=bool(row.get("maker", True)),
+                trade_time_ms=int(row.get("time") or 0),
             )
 
     def _query_order_safe(self, client_order_id: str) -> dict[str, Any] | None:
@@ -226,29 +289,50 @@ class Z1GridEngine:
                 return None
             raise
 
-    def reconcile_owned_orders(self) -> list[dict[str, Any]]:
-        """Reconcile bot-owned open orders & fills exclusively by Z1B218 clientOrderId prefix."""
-        with self._lock:
-            owned_open = self.client.fetch_owned_open_orders()
-            open_by_cid = {str(o.get("clientOrderId") or ""): o for o in owned_open}
-            trades = self.client.fetch_user_trades(limit=200)
-            trade_stats = self._aggregate_trades(trades)
+    def reconcile_owned_orders(self, owned_open: list[dict[str, Any]] | None = None) -> tuple[list[dict[str, Any]], bool]:
+        """Reconcile bot-owned open orders & fills exclusively by Z1B218 clientOrderId prefix.
 
-            for lot in self.ledger.list_lots(("OPEN_BUY",)):
+        Returns `(owned_open_orders, order_state_changed)` and skips `userTrades` queries on
+        steady-state fast ticks when every tracked order is still open.
+        """
+        with self._lock:
+            if owned_open is None:
+                owned_open = self.client.fetch_owned_open_orders()
+            open_by_cid = {str(o.get("clientOrderId") or ""): o for o in owned_open}
+            open_buys = self.ledger.list_lots(("OPEN_BUY",))
+            open_tps = self.ledger.list_lots(("OPEN_TP",))
+
+            missing_buys = [l for l in open_buys if str(l["client_buy_id"]) not in open_by_cid]
+            missing_tps = [l for l in open_tps if str(l["client_sell_id"]) not in open_by_cid]
+            if not missing_buys and not missing_tps:
+                self._telemetry.owned_open_orders = owned_open
+                return owned_open, False
+
+            f_trades = self._executor.submit(self.client.fetch_user_trades, 200)
+            buy_queries = {int(l["lot_id"]): self._executor.submit(self._query_order_safe, str(l["client_buy_id"])) for l in missing_buys}
+            tp_queries = {
+                int(l["lot_id"]): self._executor.submit(self._query_order_safe, str(l["client_sell_id"]))
+                for l in missing_tps
+                if str(l["client_sell_id"])
+            }
+            trades = f_trades.result()
+            trade_stats = self._aggregate_trades(trades)
+            changed = False
+
+            for lot in missing_buys:
                 lot_id = int(lot["lot_id"])
                 cid = str(lot["client_buy_id"])
                 buy_oid = str(lot["buy_order_id"])
-                self._record_trades_for_order(buy_oid, trades)
-                if cid in open_by_cid:
-                    continue
-                order = self._query_order_safe(cid)
+                order = buy_queries[lot_id].result()
                 if order is None:
+                    self._record_trades_for_order(buy_oid, trades, client_order_id=cid, lot_id=lot_id)
                     self.ledger.mark_buy_canceled(lot_id)
                     self.ledger.log_event("BUY_MISSING", f"Buy {cid} not found on exchange; marked closed", level="WARN")
+                    changed = True
                     continue
                 status = str(order.get("status") or "").upper()
                 oid = str(order.get("orderId") or buy_oid)
-                self._record_trades_for_order(oid, trades)
+                self._record_trades_for_order(oid, trades, client_order_id=cid, lot_id=lot_id)
                 filled_qty = float(order.get("executedQty") or 0.0)
                 t_info = trade_stats.get(oid, {})
                 if filled_qty <= 1e-9 and t_info.get("qty", 0.0) > 1e-9:
@@ -276,25 +360,28 @@ class Z1GridEngine:
                             "BUY_FILLED",
                             f"Lot #{lot_id} filled {filled_qty:.4f} ETH @ {avg_price:.2f} (fee={fee:.4f})",
                         )
+                        changed = True
                 elif status in {"CANCELED", "EXPIRED", "REJECTED"}:
                     self.ledger.mark_buy_canceled(lot_id)
                     self.ledger.log_event("BUY_CANCELED", f"Buy {cid} ended with status {status}")
+                    changed = True
 
-            for lot in self.ledger.list_lots(("OPEN_TP",)):
+            for lot in missing_tps:
                 lot_id = int(lot["lot_id"])
                 cid = str(lot["client_sell_id"])
                 sell_oid = str(lot["sell_order_id"])
-                self._record_trades_for_order(sell_oid, trades)
-                if not cid or cid in open_by_cid:
+                if not cid:
                     continue
-                order = self._query_order_safe(cid)
+                order = tp_queries[lot_id].result()
                 if order is None:
+                    self._record_trades_for_order(sell_oid, trades, client_order_id=cid, lot_id=lot_id)
                     self.ledger.clear_tp_order(lot_id)
                     self.ledger.log_event("TP_MISSING", f"TP {cid} absent; returned lot #{lot_id} to HOLDING", level="WARN")
+                    changed = True
                     continue
                 status = str(order.get("status") or "").upper()
                 oid = str(order.get("orderId") or sell_oid)
-                self._record_trades_for_order(oid, trades)
+                self._record_trades_for_order(oid, trades, client_order_id=cid, lot_id=lot_id)
                 t_info = trade_stats.get(oid, {})
                 filled_sell = float(order.get("executedQty") or 0.0)
                 if filled_sell <= 1e-9 and t_info.get("qty", 0.0) > 1e-9:
@@ -321,12 +408,14 @@ class Z1GridEngine:
                         "TP_FILLED",
                         f"Lot #{lot_id} TP closed {filled_sell:.4f} ETH @ {avg_exit:.2f}",
                     )
+                    changed = True
                 elif status in {"CANCELED", "EXPIRED", "REJECTED"}:
                     self.ledger.clear_tp_order(lot_id)
                     self.ledger.log_event("TP_CLEARED", f"TP {cid} ended ({status}); will re-arm lot #{lot_id}")
+                    changed = True
 
             self._telemetry.owned_open_orders = owned_open
-            return owned_open
+            return owned_open, changed
 
     def _percent_price_bounds(self, mark_price: float, filters: SymbolFilters) -> tuple[Decimal, Decimal]:
         m = Decimal(str(mark_price))
@@ -360,7 +449,7 @@ class Z1GridEngine:
                 continue
             cid = self.ledger.next_client_id(f"TP{lot_id}")
             try:
-                resp = self.client.place_limit_order(
+                resp = self._place_order_timed(
                     side="SELL",
                     qty=qty,
                     price=tp_price,
@@ -429,7 +518,7 @@ class Z1GridEngine:
             )
             if out_of_zone or signal_paused or moved_up_one_step:
                 try:
-                    self.client.cancel_owned_order(lot_cid)
+                    self._cancel_order_timed(lot_cid)
                 except BinanceApiError as exc:
                     if exc.code not in (-2011, -2013):
                         raise
@@ -464,7 +553,7 @@ class Z1GridEngine:
 
         cid = self.ledger.next_client_id("BUY")
         try:
-            resp = self.client.place_limit_order(
+            resp = self._place_order_timed(
                 side="BUY",
                 qty=order_qty,
                 price=target_buy,
@@ -490,34 +579,73 @@ class Z1GridEngine:
             f"Placed LIMIT {self.config.time_in_force} BUY {order_qty} ETH @ {target_buy} ({cid})",
         )
 
-    def refresh_readonly(self) -> dict[str, Any]:
-        """Refresh market data, klines, account balances, and owned order state without placing orders."""
+    def refresh_readonly(self, *, force_full: bool = False) -> dict[str, Any]:
+        """Parallel fast-path market/order refresh with cadence gating for heavy klines/account calls."""
         with self._lock:
+            t0 = time.perf_counter()
             if self._filters is None:
                 self._filters = self.client.fetch_symbol_filters()
-            bars = self.client.fetch_klines(interval="1m", limit=1000 if not self._warmed_up else 60)
-            self._ingest_closed_bars(bars)
+
+            now_mono = time.monotonic()
+            now_ms = self._clock_ms()
+            due_klines = force_full or (not self._warmed_up) or ((now_mono - self._last_klines_mono) >= 15.0)
+            due_account = force_full or (not self._warmed_up) or ((now_mono - self._last_account_mono) >= self.config.account_refresh_sec)
+
+            t_fast = time.perf_counter()
+            f_book = self._executor.submit(self.client.fetch_book_ticker)
+            f_mark = self._executor.submit(self.client.fetch_mark_price)
+            f_open = self._executor.submit(self.client.fetch_owned_open_orders)
+            f_bars = (
+                self._executor.submit(self.client.fetch_klines, "1m", 1000 if not self._warmed_up else 60)
+                if due_klines
+                else None
+            )
+            f_acct = self._executor.submit(self.client.fetch_account_summary) if due_account else None
+
+            bid, ask = f_book.result()
+            mark_price = f_mark.result()
+            owned_open = f_open.result()
+            self._telemetry.fast_poll_ms = round((time.perf_counter() - t_fast) * 1000.0, 2)
+
+            if f_bars is not None:
+                bars = f_bars.result()
+                self._ingest_closed_bars(bars)
+                self._last_klines_mono = now_mono
+            if f_acct is not None:
+                self._telemetry.account = f_acct.result()
+                self._last_account_mono = now_mono
+
             self._warmed_up = True
             self._telemetry.warmed_up = True
 
-            bid, ask = self.client.fetch_book_ticker()
-            mark_price = self.client.fetch_mark_price()
             if mark_price <= 0:
                 mark_price = (bid + ask) / 2.0
-            account = self.client.fetch_account_summary()
-            self.reconcile_owned_orders()
+
+            _, changed = self.reconcile_owned_orders(owned_open=owned_open)
+            if changed and not due_account:
+                self._telemetry.account = self.client.fetch_account_summary()
+                self._last_account_mono = time.monotonic()
 
             self._telemetry.best_bid = bid
             self._telemetry.best_ask = ask
             self._telemetry.mark_price = mark_price
-            self._telemetry.account = account
             self._telemetry.last_tick_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            self.ledger.record_equity_snapshot(
+                ts_ms=now_ms,
+                eth_price=mark_price,
+                max_open_qty=self.config.max_open_qty,
+                zone_low=self.config.zone_low,
+                zone_high=self.config.zone_high,
+                force=changed,
+            )
+            self._telemetry.last_loop_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             return self.snapshot()
 
     def tick_once(self) -> dict[str, Any]:
-        """Run one complete cycle: bars + reconcile + TP management + grid BUY (when running)."""
+        """Run one fast cycle: parallel poll + reconcile + Limit GTX TP/BUY execution."""
         with self._lock:
-            snap = self.refresh_readonly()
+            t0 = time.perf_counter()
+            self.refresh_readonly()
             if not self._running:
                 self._telemetry.entry_gate_reason = "PAUSED"
                 return self.snapshot()
@@ -528,6 +656,10 @@ class Z1GridEngine:
             mark = self._telemetry.mark_price
             lower_bound, upper_bound = self._percent_price_bounds(mark, filters)
 
+            prev_lots_sig = (
+                len(self.ledger.list_lots(("OPEN_BUY",))),
+                len(self.ledger.list_lots(("OPEN_TP",))),
+            )
             self._sync_holding_tps(
                 filters=filters,
                 bid=bid,
@@ -543,39 +675,65 @@ class Z1GridEngine:
                 lower_bound=lower_bound,
                 upper_bound=upper_bound,
             )
-            self._telemetry.owned_open_orders = self.client.fetch_owned_open_orders()
+            new_lots_sig = (
+                len(self.ledger.list_lots(("OPEN_BUY",))),
+                len(self.ledger.list_lots(("OPEN_TP",))),
+            )
+            if new_lots_sig != prev_lots_sig:
+                self._telemetry.owned_open_orders = self.client.fetch_owned_open_orders()
+            self._telemetry.last_loop_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             return self.snapshot()
 
     def cancel_all_owned_orders(self) -> dict[str, Any]:
-        """Cancel ONLY open orders matching `client_prefix` (never bulk cancelAllOpenOrders)."""
+        """Cancel ONLY open orders matching `client_prefix` concurrently (never bulk cancelAllOpenOrders)."""
         with self._lock:
+            t0 = time.perf_counter()
             owned = self.client.fetch_owned_open_orders()
-            canceled_ids: list[str] = []
-            for order in owned:
-                cid = str(order.get("clientOrderId") or "")
-                if not cid.startswith(self.config.client_prefix):
-                    continue
+            cids = [
+                str(o.get("clientOrderId") or "")
+                for o in owned
+                if str(o.get("clientOrderId") or "").startswith(self.config.client_prefix)
+            ]
+
+            def _cancel_one(cid: str) -> str | None:
                 try:
-                    self.client.cancel_owned_order(cid)
-                    canceled_ids.append(cid)
+                    self._cancel_order_timed(cid)
+                    return cid
                 except BinanceApiError as exc:
-                    if exc.code not in (-2011, -2013):
-                        raise
+                    if exc.code in (-2011, -2013):
+                        return None
+                    raise
+
+            canceled_ids: list[str] = []
+            if cids:
+                futures = [self._executor.submit(_cancel_one, cid) for cid in cids]
+                for fut in futures:
+                    res = fut.result()
+                    if res:
+                        canceled_ids.append(res)
+
             for lot in self.ledger.list_lots(("OPEN_BUY",)):
                 self.ledger.mark_buy_canceled(int(lot["lot_id"]))
             for lot in self.ledger.list_lots(("OPEN_TP",)):
                 self.ledger.clear_tp_order(int(lot["lot_id"]))
             self._telemetry.owned_open_orders = []
+            elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             self.ledger.log_event(
                 "CANCELED_OWNED_ORDERS",
-                f"Canceled {len(canceled_ids)} Z1-owned orders (foreign orders untouched)",
+                f"Canceled {len(canceled_ids)} Z1-owned orders in {elapsed_ms:.1f}ms (foreign orders untouched)",
             )
-            return {"canceled_count": len(canceled_ids), "canceled_ids": canceled_ids}
+            return {"canceled_count": len(canceled_ids), "canceled_ids": canceled_ids, "elapsed_ms": elapsed_ms}
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             ref_price = self._telemetry.mark_price or self._telemetry.last_price
             bot_summary = self.ledger.summary(current_price=ref_price)
+            analytics = self.ledger.analytics(
+                current_price=ref_price,
+                max_open_qty=self.config.max_open_qty,
+                zone_low=self.config.zone_low,
+                zone_high=self.config.zone_high,
+            )
             return {
                 "config": self.config.to_dict(),
                 "telemetry": {
@@ -594,11 +752,19 @@ class Z1GridEngine:
                     "next_order_qty": self._telemetry.next_order_qty,
                     "entry_gate_reason": self._telemetry.entry_gate_reason,
                     "deferred_tp_count": self._telemetry.deferred_tp_count,
+                    "fast_poll_ms": self._telemetry.fast_poll_ms,
+                    "last_loop_ms": self._telemetry.last_loop_ms,
+                    "last_order_send_ms": self._telemetry.last_order_send_ms,
+                    "avg_order_send_ms": self._telemetry.avg_order_send_ms,
+                    "last_order_cancel_ms": self._telemetry.last_order_cancel_ms,
+                    "avg_order_cancel_ms": self._telemetry.avg_order_cancel_ms,
                     "last_error": self._telemetry.last_error,
                 },
                 "account": dict(self._telemetry.account),
                 "bot_ledger": bot_summary,
+                "analytics": analytics,
                 "owned_open_orders": list(self._telemetry.owned_open_orders),
-                "lots": self.ledger.list_lots()[:50],
+                "lots": self.ledger.list_lots()[:60],
+                "matched_trades": self.ledger.list_matched_trades(limit=120),
                 "events": self.ledger.recent_events(limit=60),
             }
