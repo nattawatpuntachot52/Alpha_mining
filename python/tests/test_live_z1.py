@@ -397,6 +397,8 @@ class LiveZ1Tests(unittest.TestCase):
 
     def test_web_app_http_lifecycle_ram_only_keys_and_js_syntax(self) -> None:
         html = render_dashboard_html()
+        self.assertIn('id="botUpnl"', html)
+        self.assertIn("Unrealized / Realized PnL", html)
         m = re.search(r"<script>(.*)</script>", html, flags=re.DOTALL)
         self.assertIsNotNone(m)
         js_file = self.tmp_dir / "dash.js"
