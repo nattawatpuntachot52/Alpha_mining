@@ -330,6 +330,8 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
             for s in specs1:
                 sz_part = s.split("@")[3]
                 self.assertLessEqual(create_size_provider(sz_part).max_order_qty, 0.03 + 1e-12)
+                self.assertTrue(s.split("@")[0].startswith(("tf5m:", "tf15m:", "tf30m:")))
+            self.assertEqual({s.split("@")[0].split(":", 1)[0] for s in specs1}, {"tf5m", "tf15m", "tf30m"})
             b2 = generate_novel_beta_batch(store, 15, exclude_specs=specs1)
             self.assertTrue(specs1.isdisjoint({m["signal_spec"] for m in b2}))
 
@@ -350,6 +352,66 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
             )
             self.assertNotEqual(bad.returncode, 0)
             self.assertIn("2.0 ETH", bad.stderr)
+
+    def test_beta_timeframe_signal_adapter_strictly_5m_15m_30m_and_causal(self) -> None:
+        # Allowed signal TFs are strictly >1m and <1h: 5m, 15m, 30m
+        for disallowed in ("tf1m:ema_9_21", "tf1h:ema_9_21", "tf4h:ha", "tf1d:supertrend"):
+            with self.assertRaises(ValueError):
+                create_signal_provider(disallowed)
+
+        # UTC epoch aligned 1m bars starting on exact 30m boundary
+        t0 = 1_760_000_400_000  # divisible by 1_800_000
+        bars_a = [
+            Bar(
+                open_time_ms=t0 + i * 60_000,
+                open=3000.0 + 40.0 * math.sin(i / 8.0),
+                high=3010.0 + 40.0 * math.sin(i / 8.0),
+                low=2990.0 + 40.0 * math.sin(i / 8.0),
+                close=3002.0 + 40.0 * math.sin(i / 8.0),
+                volume=100.0,
+            )
+            for i in range(240)
+        ]
+        # Corrupt future bars after index 185 to prove zero lookahead on prefix [:185]
+        bars_b = list(bars_a[:185]) + [
+            Bar(
+                open_time_ms=b.open_time_ms,
+                open=9000.0,
+                high=9050.0,
+                low=8950.0,
+                close=9010.0,
+                volume=9999.0,
+            )
+            for b in bars_a[185:]
+        ]
+        for sig_spec in ("tf5m:ema_3_6", "tf15m:ha", "tf30m:spring_hooke_5_-0.5_0.6"):
+            pa = create_signal_provider(sig_spec)
+            pb = create_signal_provider(sig_spec)
+            seq_a = [pa.on_closed_bar(b) for b in bars_a[:185]]
+            seq_b = [pb.on_closed_bar(b) for b in bars_b[:185]]
+            self.assertEqual(seq_a, seq_b, f"lookahead detected in {sig_spec}")
+
+        # Verify 5m signal only transitions at exact 5m closes (i % 5 == 4)
+        p5 = create_signal_provider("tf5m:ema_3_6")
+        sigs = [p5.on_closed_bar(b) for b in bars_a]
+        for i in range(1, len(sigs)):
+            if i % 5 != 4:
+                self.assertEqual(sigs[i], sigs[i - 1], f"5m signal mutated intra-bar at minute idx={i}")
+
+        cfg = _cfg_2eth()
+        opt = BacktestOptions(initial_capital=Decimal("10000"), fill_mode="strict_cross", record_trades=False)
+        for tf_sig in ("tf5m:ha", "tf15m:spring_hooke_45_-0.5_0.6", "tf30m:reynolds_lam_30_0.45"):
+            res = run_lgb154_backtest(
+                _synth_crash_rebound_bars(360),
+                cfg,
+                signal_provider=create_signal_provider(tf_sig),
+                spacing_provider=create_spacing_provider("fixed_0.50"),
+                tp_policy=create_tp_policy("net_fixed_1.5"),
+                size_provider=create_size_provider("size_usd_30_0.005_0.03"),
+                options=opt,
+            )
+            self.assertLessEqual(res.max_open_qty, 2.0 + 1e-9)
+            self.assertEqual(res.signal_name, tf_sig)
 
 
 if __name__ == "__main__":

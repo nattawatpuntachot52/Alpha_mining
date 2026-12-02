@@ -14,14 +14,16 @@ from ..strategy.lgb154 import create_signal_provider, create_size_provider
 from .beta_store import BetaModelStore
 
 
+BETA_SIGNAL_TIMEFRAMES: tuple[str, ...] = ("15m", "5m", "30m")
+
+
 def _slugify(sig_spec: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", sig_spec.strip().lower()).strip("_")
 
 
 def _candidate_stream() -> Iterator[tuple[str, str, str]]:
-    """Open-ended interleaved generator of `(signal_spec, theme, hypothesis)` across 4 round archetypes."""
-    signals_core = [
-        "pure_grid",
+    """Open-ended interleaved generator of `(signal_spec, theme, hypothesis)` across 5m/15m/30m (>1m and <1h)."""
+    base_signals = [
         "spring_hooke_45_-0.5_0.6",
         "reynolds_lam_30_0.45",
         "kinematic_brake_20_0.25",
@@ -39,8 +41,9 @@ def _candidate_stream() -> Iterator[tuple[str, str, str]]:
         "sweep_rev_45",
         "rsi_trend_21_50_50",
         "ema_13_55",
-        "ha_1m",
+        "ha",
     ]
+    signals_core = [f"tf{tf}:{sig}" for sig in base_signals for tf in BETA_SIGNAL_TIMEFRAMES]
 
     # Archetype 1: Broad-Coverage Churning Fixed Spacing % x Churning NET TP % x Dynamic Size (>=$20, <=0.03 ETH/order)
     arch_wide_dyn: list[tuple[str, str, str]] = []
@@ -137,8 +140,11 @@ def generate_novel_beta_batch(
     for spec, theme, hyp in _candidate_stream():
         if spec in mined_specs:
             continue
-        # Validate eagerly via create_signal_provider & enforce <= 0.03 ETH per-order cap
+        # Validate eagerly via create_signal_provider & enforce >1m/<1h signal TF + <= 0.03 ETH per-order cap
         create_signal_provider(spec)
+        sig_part = spec.split("@")[0].strip().lower()
+        if not sig_part.startswith(("tf5m:", "tf15m:", "tf30m:")):
+            raise ValueError(f"beta_innovator signal {sig_part!r} must use 5m/15m/30m (>1m and <1h)")
         sz_part = spec.split("@")[3]
         if create_size_provider(sz_part).max_order_qty > 0.03 + 1e-12:
             raise ValueError(f"beta_innovator size {sz_part!r} exceeds 0.03 ETH per-order cap")
