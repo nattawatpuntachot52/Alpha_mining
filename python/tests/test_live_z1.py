@@ -859,10 +859,12 @@ class LiveZ1Tests(unittest.TestCase):
         # 4) Binance -1021 timestamp drift triggers automatic /fapi/v1/time re-sync and succeeds on retry
         ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN")
         client = self._make_client(ex)
+        self.assertEqual(client.recv_window, 15000)
         ex.fail_next_signed_1021 = True
         mode = client.resolve_position_mode()
         self.assertEqual(mode, "ONE_WAY")
         self.assertIn(("GET", "/fapi/v1/time"), ex.calls)
+        self.assertGreater(client._last_time_sync_mono, 0.0)
 
         # 5) Rate-limit (429/418) exponential backoff scales and caps safely
         rl_exc = BinanceApiError(429, -1003, "Too many requests", "/papi/v1/um/openOrders")
