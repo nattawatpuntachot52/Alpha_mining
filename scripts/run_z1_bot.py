@@ -21,7 +21,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--port", type=int, default=8787, help="Bind port (default: 8787)")
     parser.add_argument("--data-dir", default="data/live_z1", help="Directory for Z1 SQLite ledger state")
     parser.add_argument("--no-browser", action="store_true", help="Do not auto-open the web browser")
+    parser.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="Explicitly allow binding a non-loopback host (unsafe without network firewall/reverse proxy auth)",
+    )
     args = parser.parse_args(argv)
+
+    loopback_hosts = {"127.0.0.1", "localhost", "::1"}
+    if args.host.strip().lower() not in loopback_hosts and not args.allow_remote:
+        parser.error(
+            f"Refusing to bind non-loopback host {args.host!r} without --allow-remote (protect live trading endpoints)."
+        )
 
     server, controller = create_app_server(
         host=args.host,
