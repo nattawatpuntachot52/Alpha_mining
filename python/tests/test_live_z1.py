@@ -1,0 +1,479 @@
+"""Offline tests for Plan Z1 (B-218 ETHUSDC live bot & local web dashboard)."""
+
+from __future__ import annotations
+
+from decimal import Decimal
+import hashlib
+import hmac
+import json
+import math
+from pathlib import Path
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.parse
+import urllib.request
+
+_PYTHON_SRC = Path(__file__).resolve().parents[1]
+if str(_PYTHON_SRC) not in sys.path:
+    sys.path.insert(0, str(_PYTHON_SRC))
+
+from alpha_mining.live_z1.engine import Z1BotConfig, Z1GridEngine
+from alpha_mining.live_z1.exchange_client import BinanceApiError, BinanceUmClient, SymbolFilters, compute_safe_order_qty
+from alpha_mining.live_z1.ledger import Z1Ledger
+from alpha_mining.live_z1.web_app import create_app_server, render_dashboard_html
+
+
+def _build_spring_armed_klines(count: int = 850, base_price: float = 1600.0) -> list[list[str | int]]:
+    """Build 1m klines ending in an upward/damped spring inflection so 15m Hooke Spring (+1) arms."""
+    rows: list[list[str | int]] = []
+    start_ms = 1_700_000_000_000
+    for i in range(count):
+        # Smooth multi-15m oscillation finishing in a dip-then-bounce to trigger spring_hooke_45_-0.5_0.6 == +1
+        phase = i / 15.0
+        if i < count - 60:
+            px = base_price + 18.0 * math.sin(phase / 4.0)
+        elif i < count - 30:
+            px = base_price - 22.0 * ((i - (count - 60)) / 30.0)
+        else:
+            px = (base_price - 22.0) + 12.0 * ((i - (count - 30)) / 30.0)
+        o_ms = start_ms + i * 60_000
+        c_ms = o_ms + 59_999
+        rows.append([o_ms, f"{px - 0.5:.2f}", f"{px + 1.0:.2f}", f"{px - 1.0:.2f}", f"{px:.2f}", "120.0", c_ms])
+    return rows
+
+
+class MockBinanceExchange:
+    """In-memory mock Binance UM / Portfolio Margin HTTP transport for deterministic testing."""
+
+    def __init__(
+        self,
+        *,
+        account_type: str = "PORTFOLIO_MARGIN",
+        dual_side: bool = False,
+        bid: float = 1590.0,
+        ask: float = 1591.0,
+        mark: float = 1590.5,
+        foreign_pos_qty: float = 1.50,
+    ) -> None:
+        self.account_type = account_type
+        self.dual_side = dual_side
+        self.bid = bid
+        self.ask = ask
+        self.mark = mark
+        self.foreign_pos_qty = foreign_pos_qty
+        self.expected_secret = "test_secret_key"
+        self.klines = _build_spring_armed_klines(850, base_price=1600.0)
+        self.orders: dict[str, dict[str, str | float | int]] = {
+            "MANUAL_ORDER_XYZ": {
+                "symbol": "ETHUSDC",
+                "orderId": 999001,
+                "clientOrderId": "MANUAL_ORDER_XYZ",
+                "side": "BUY",
+                "positionSide": "LONG" if dual_side else "BOTH",
+                "type": "LIMIT",
+                "timeInForce": "GTC",
+                "price": "1500.00",
+                "origQty": "0.05",
+                "executedQty": "0",
+                "avgPrice": "0",
+                "cumQuote": "0",
+                "status": "NEW",
+            }
+        }
+        self.user_trades: list[dict[str, str | int]] = []
+        self.next_order_id = 1000
+        self.next_trade_id = 5000
+        self.calls: list[tuple[str, str]] = []
+        self.fail_next_gtx = False
+        self.bulk_cancel_called = False
+
+    def fill_order(self, client_order_id: str, fill_price: float | None = None, fee_usdc: float = 0.005) -> None:
+        o = self.orders[client_order_id]
+        px = float(fill_price if fill_price is not None else o["price"])
+        qty = float(o["origQty"])
+        o["executedQty"] = f"{qty:.4f}"
+        o["avgPrice"] = f"{px:.2f}"
+        o["cumQuote"] = f"{qty * px:.4f}"
+        o["status"] = "FILLED"
+        self.next_trade_id += 1
+        self.user_trades.append(
+            {
+                "id": self.next_trade_id,
+                "orderId": o["orderId"],
+                "symbol": "ETHUSDC",
+                "side": o["side"],
+                "price": f"{px:.2f}",
+                "qty": f"{qty:.4f}",
+                "commission": f"{fee_usdc:.6f}",
+                "commissionAsset": "USDC",
+                "realizedPnl": "0.35" if o["side"] == "SELL" else "0",
+            }
+        )
+
+    def transport(self, method: str, url: str, headers: dict[str, str], timeout: float) -> tuple[int, str]:
+        parsed = urllib.parse.urlparse(url)
+        path = parsed.path
+        self.calls.append((method, path))
+        q = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+        flat = {k: v[-1] for k, v in q.items()}
+
+        if "allOpenOrders" in path:
+            self.bulk_cancel_called = True
+            return 500, json.dumps({"code": -9999, "msg": "bulk cancel forbidden"})
+
+        # Public market endpoints
+        if path == "/fapi/v1/time":
+            return 200, json.dumps({"serverTime": 1_800_000_000_000})
+        if path == "/fapi/v1/exchangeInfo":
+            return 200, json.dumps(
+                {
+                    "symbols": [
+                        {
+                            "symbol": "ETHUSDC",
+                            "quoteAsset": "USDC",
+                            "filters": [
+                                {"filterType": "PRICE_FILTER", "tickSize": "0.01"},
+                                {"filterType": "LOT_SIZE", "stepSize": "0.001", "minQty": "0.001"},
+                                {"filterType": "MIN_NOTIONAL", "notional": "20"},
+                                {"filterType": "PERCENT_PRICE", "multiplierUp": "1.0500", "multiplierDown": "0.9500"},
+                            ],
+                        }
+                    ]
+                }
+            )
+        if path == "/fapi/v1/ticker/bookTicker":
+            return 200, json.dumps({"symbol": "ETHUSDC", "bidPrice": f"{self.bid:.2f}", "askPrice": f"{self.ask:.2f}"})
+        if path == "/fapi/v1/premiumIndex":
+            return 200, json.dumps({"symbol": "ETHUSDC", "markPrice": f"{self.mark:.2f}"})
+        if path == "/fapi/v1/klines":
+            lim = int(flat.get("limit", "250"))
+            return 200, json.dumps(self.klines[-lim:])
+
+        # Signed private endpoints: verify HMAC-SHA256 & API key header
+        if not headers.get("X-MBX-APIKEY"):
+            return 401, json.dumps({"code": -2015, "msg": "Invalid API-key"})
+        raw_params = [(k, v) for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if k != "signature"]
+        unsigned_query = urllib.parse.urlencode(raw_params)
+        expected_sig = hmac.new(self.expected_secret.encode("utf-8"), unsigned_query.encode("utf-8"), hashlib.sha256).hexdigest()
+        if flat.get("signature") != expected_sig:
+            return 401, json.dumps({"code": -1022, "msg": "Signature invalid"})
+
+        if path in {"/papi/v1/um/accountConfig", "/fapi/v1/positionSide/dual"}:
+            return 200, json.dumps({"dualSidePosition": self.dual_side})
+
+        if path == "/papi/v1/account":
+            return 200, json.dumps(
+                {"accountEquity": "5200.50", "totalAvailableBalance": "4100.25", "uniMMR": "12.40", "accountStatus": "NORMAL"}
+            )
+        if path == "/papi/v1/balance":
+            return 200, json.dumps([{"asset": "USDC", "crossWalletBalance": "5000.00", "umWalletBalance": "5000.00"}])
+        if path == "/fapi/v2/account":
+            return 200, json.dumps(
+                {
+                    "canTrade": True,
+                    "assets": [{"asset": "USDC", "marginBalance": "3100.00", "walletBalance": "3050.00", "availableBalance": "2800.00"}],
+                }
+            )
+        if path in {"/papi/v1/um/positionRisk", "/fapi/v3/positionRisk"}:
+            return 200, json.dumps(
+                [
+                    {
+                        "symbol": "ETHUSDC",
+                        "positionAmt": f"{self.foreign_pos_qty}",
+                        "unRealizedProfit": "125.40",
+                        "markPrice": f"{self.mark:.2f}",
+                    }
+                ]
+            )
+        if path in {"/papi/v1/um/openOrders", "/fapi/v1/openOrders"}:
+            return 200, json.dumps([o for o in self.orders.values() if o["status"] == "NEW"])
+        if path in {"/papi/v1/um/userTrades", "/fapi/v1/userTrades"}:
+            return 200, json.dumps(self.user_trades)
+
+        if path in {"/papi/v1/um/order", "/fapi/v1/order"}:
+            if method == "GET":
+                cid = flat.get("origClientOrderId", "")
+                if cid not in self.orders:
+                    return 400, json.dumps({"code": -2013, "msg": "Order does not exist."})
+                return 200, json.dumps(self.orders[cid])
+            if method == "DELETE":
+                cid = flat.get("origClientOrderId", "")
+                if cid not in self.orders:
+                    return 400, json.dumps({"code": -2011, "msg": "Unknown order sent."})
+                self.orders[cid]["status"] = "CANCELED"
+                return 200, json.dumps(self.orders[cid])
+            if method == "POST":
+                if self.fail_next_gtx:
+                    self.fail_next_gtx = False
+                    return 400, json.dumps({"code": -5022, "msg": "Post Only order will be rejected."})
+                self.next_order_id += 1
+                cid = flat["newClientOrderId"]
+                order = {
+                    "symbol": "ETHUSDC",
+                    "orderId": self.next_order_id,
+                    "clientOrderId": cid,
+                    "side": flat["side"],
+                    "positionSide": flat["positionSide"],
+                    "reduceOnly": flat.get("reduceOnly", ""),
+                    "type": flat["type"],
+                    "timeInForce": flat["timeInForce"],
+                    "price": flat["price"],
+                    "origQty": flat["quantity"],
+                    "executedQty": "0",
+                    "avgPrice": "0",
+                    "cumQuote": "0",
+                    "status": "NEW",
+                }
+                self.orders[cid] = order
+                return 200, json.dumps(order)
+
+        return 404, json.dumps({"code": -404, "msg": f"unhandled {method} {path}"})
+
+
+class LiveZ1Tests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp_dir = Path(tempfile.mkdtemp(prefix="z1_test_"))
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmp_dir, ignore_errors=True)
+
+    def _make_client(self, ex: MockBinanceExchange) -> BinanceUmClient:
+        return BinanceUmClient(
+            api_key="test_api_key",
+            api_secret="test_secret_key",
+            account_type=ex.account_type,
+            symbol="ETHUSDC",
+            client_prefix="Z1B218",
+            transport=ex.transport,
+        )
+
+    def test_compute_safe_order_qty_respects_ethusdc_min_notional(self) -> None:
+        filters = SymbolFilters(
+            symbol="ETHUSDC",
+            tick_size=Decimal("0.01"),
+            step_size=Decimal("0.001"),
+            min_qty=Decimal("0.001"),
+            min_notional=Decimal("20"),
+            pct_up=Decimal("1.05"),
+            pct_down=Decimal("0.95"),
+        )
+        for px in (Decimal("1000"), Decimal("1350"), Decimal("1600"), Decimal("1999")):
+            qty = compute_safe_order_qty(price=px, filters=filters, auto_min_notional=True)
+            self.assertGreaterEqual(qty * px, Decimal("20.5"))
+            self.assertGreaterEqual(qty, Decimal("0.010"))
+        fixed = compute_safe_order_qty(price=Decimal("1200"), filters=filters, auto_min_notional=False)
+        self.assertEqual(fixed, Decimal("0.010"))
+
+    def test_account_mode_routing_and_hedge_vs_one_way_params(self) -> None:
+        ex_std = MockBinanceExchange(account_type="STANDARD", dual_side=True)
+        client_std = self._make_client(ex_std)
+        self.assertEqual(client_std.resolve_position_mode(), "HEDGE")
+        summary_std = client_std.fetch_account_summary()
+        self.assertEqual(summary_std["equity"], 3100.0)
+        client_std.place_limit_order(
+            side="SELL", qty=Decimal("0.013"), price=Decimal("1650.00"), client_order_id="Z1B218_TP_HEDGE", reduce_only=True
+        )
+        placed = ex_std.orders["Z1B218_TP_HEDGE"]
+        self.assertEqual(placed["positionSide"], "LONG")
+        self.assertEqual(placed["reduceOnly"], "")
+        self.assertTrue(any(p.startswith("/fapi/") for _, p in ex_std.calls))
+
+        ex_pm = MockBinanceExchange(account_type="PORTFOLIO_MARGIN", dual_side=False)
+        client_pm = self._make_client(ex_pm)
+        self.assertEqual(client_pm.resolve_position_mode(), "ONE_WAY")
+        summary_pm = client_pm.fetch_account_summary()
+        self.assertEqual(summary_pm["uni_mmr"], 12.40)
+        client_pm.place_limit_order(
+            side="SELL", qty=Decimal("0.013"), price=Decimal("1650.00"), client_order_id="Z1B218_TP_ONEWAY", reduce_only=True
+        )
+        placed_pm = ex_pm.orders["Z1B218_TP_ONEWAY"]
+        self.assertEqual(placed_pm["positionSide"], "BOTH")
+        self.assertEqual(placed_pm["reduceOnly"], "true")
+        self.assertTrue(any(p.startswith("/papi/v1/um/") for _, p in ex_pm.calls))
+
+    def test_managed_only_isolation_and_full_cycle_with_restart(self) -> None:
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN", dual_side=False, foreign_pos_qty=1.50)
+        client = self._make_client(ex)
+        ledger = Z1Ledger(self.tmp_dir / "state.db")
+        engine = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+
+        # Foreign order cannot be touched directly by client guard
+        with self.assertRaises(ValueError):
+            client.cancel_owned_order("MANUAL_ORDER_XYZ")
+
+        engine.start()
+        snap1 = engine.tick_once()
+        self.assertEqual(snap1["telemetry"]["signal_value"], 1)
+        # Foreign 1.50 ETH position did NOT block Z1 from placing its first BUY order!
+        self.assertEqual(snap1["bot_ledger"]["open_buy_orders"], 1)
+        buy_lot = snap1["lots"][0]
+        buy_cid = buy_lot["client_buy_id"]
+        self.assertTrue(buy_cid.startswith("Z1B218_"))
+        self.assertTrue(buy_cid.endswith("_BUY"))
+        self.assertEqual(ex.orders[buy_cid]["timeInForce"], "GTX")
+
+        # Fill BUY order on exchange -> next tick attaches Limit GTX TP SELL
+        ex.fill_order(buy_cid, fill_price=1590.0, fee_usdc=0.004)
+        snap2 = engine.tick_once()
+        holding = [l for l in snap2["lots"] if l["lot_id"] == buy_lot["lot_id"]][0]
+        self.assertEqual(holding["status"], "OPEN_TP")
+        tp_cid = holding["client_sell_id"]
+        self.assertTrue(tp_cid.startswith("Z1B218_"))
+        self.assertTrue(tp_cid.endswith(f"_TP{buy_lot['lot_id']}"))
+        self.assertGreater(float(holding["tp_price"]), 1590.0 * 1.015)
+
+        # Simulate full process restart against the exact same SQLite ledger
+        ledger.close()
+        ledger2 = Z1Ledger(self.tmp_dir / "state.db")
+        engine2 = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger2,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        engine2.start()
+        ex.fill_order(tp_cid, fill_price=float(holding["tp_price"]), fee_usdc=0.004)
+        snap3 = engine2.tick_once()
+        self.assertEqual(snap3["bot_ledger"]["closed_trades"], 1)
+        self.assertGreater(snap3["bot_ledger"]["bot_realized_cashflow"], 0.0)
+
+        # Verify cancel_all_owned_orders leaves foreign order untouched & never calls bulk cancel
+        cancel_res = engine2.cancel_all_owned_orders()
+        self.assertFalse(ex.bulk_cancel_called)
+        self.assertEqual(ex.orders["MANUAL_ORDER_XYZ"]["status"], "NEW")
+        self.assertEqual(cancel_res["canceled_count"], snap3["bot_ledger"]["open_buy_orders"])
+        ledger2.close()
+
+    def test_gtx_rejection_zone_gate_and_percent_price_tp_deferral(self) -> None:
+        ex = MockBinanceExchange(account_type="STANDARD", bid=1600.0, ask=1601.0, mark=1600.5)
+        client = self._make_client(ex)
+        ledger = Z1Ledger(self.tmp_dir / "z1_resilience.db")
+        engine = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        engine.start()
+
+        # Simulate -5022 Post-Only GTX rejection on BUY -> gracefully deferred, no crash
+        ex.fail_next_gtx = True
+        snap = engine.tick_once()
+        self.assertIn("GTX_POST_ONLY_RETRY", snap["telemetry"]["entry_gate_reason"])
+        self.assertEqual(snap["bot_ledger"]["open_buy_orders"], 0)
+
+        # Seed a deep underwater HOLDING lot at 1950 while mark=1200 -> TP (>5% above mark) is deferred safely
+        lot_id = ledger.create_buy_lot(client_buy_id="Z1B218_OLD", buy_order_id="888", price=1950.0, qty=0.011)
+        ledger.mark_buy_filled(lot_id, filled_qty=0.011, avg_price=1950.0)
+        ex.bid, ex.ask, ex.mark = 1200.0, 1201.0, 1200.5
+        snap_deep = engine.tick_once()
+        self.assertEqual(snap_deep["telemetry"]["deferred_tp_count"], 1)
+
+        # Out-of-zone price above 2000 stops BUY orders cleanly
+        ex.bid, ex.ask, ex.mark = 2150.0, 2151.0, 2150.5
+        snap_high = engine.tick_once()
+        self.assertIn("OUT_OF_ZONE", snap_high["telemetry"]["entry_gate_reason"])
+        ledger.close()
+
+    def test_web_app_http_lifecycle_ram_only_keys_and_js_syntax(self) -> None:
+        html = render_dashboard_html()
+        m = re.search(r"<script>(.*)</script>", html, flags=re.DOTALL)
+        self.assertIsNotNone(m)
+        js_file = self.tmp_dir / "dash.js"
+        js_file.write_text(m.group(1), encoding="utf-8")
+        proc = subprocess.run(["node", "--check", str(js_file)], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN")
+        server, controller = create_app_server(
+            host="127.0.0.1",
+            port=0,
+            data_dir=self.tmp_dir / "web_data",
+            client_factory=lambda **kw: BinanceUmClient(
+                api_key=kw["api_key"],
+                api_secret=kw["api_secret"],
+                account_type=kw["account_type"],
+                symbol=kw["symbol"],
+                client_prefix=kw["client_prefix"],
+                transport=ex.transport,
+            ),
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t.start()
+        base = f"http://127.0.0.1:{server.server_port}"
+        try:
+            def _req(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+                raw = json.dumps(body).encode("utf-8") if body is not None else b""
+                req = urllib.request.Request(
+                    base + path,
+                    data=raw if method == "POST" else None,
+                    headers={"Content-Type": "application/json"},
+                    method=method,
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=5) as resp:
+                        return int(resp.status), json.loads(resp.read().decode("utf-8"))
+                except urllib.error.HTTPError as exc:
+                    return int(exc.code), json.loads(exc.read().decode("utf-8"))
+
+            # Starting before login is rejected
+            st_unauth, _ = _req("POST", "/api/start")
+            self.assertEqual(st_unauth, 401)
+
+            # Login stores credentials only in RAM, never in /api/state or SQLite
+            st_login, state = _req(
+                "POST",
+                "/api/login",
+                {"api_key": "test_api_key", "api_secret": "test_secret_key", "account_type": "PORTFOLIO_MARGIN"},
+            )
+            self.assertEqual(st_login, 200)
+            self.assertTrue(state["logged_in"])
+            serialized = json.dumps(state)
+            self.assertNotIn("test_api_key", serialized)
+            self.assertNotIn("test_secret_key", serialized)
+
+            # Start -> places order -> Cancel owned -> Stop -> Logout
+            st_start, state_run = _req("POST", "/api/start")
+            self.assertEqual(st_start, 200)
+            self.assertTrue(state_run["telemetry"]["running"])
+            self.assertEqual(state_run["bot_ledger"]["open_buy_orders"], 1)
+
+            st_cancel, cancel_payload = _req("POST", "/api/cancel-owned")
+            self.assertEqual(st_cancel, 200)
+            self.assertEqual(cancel_payload["cancel_result"]["canceled_count"], 1)
+            self.assertEqual(ex.orders["MANUAL_ORDER_XYZ"]["status"], "NEW")
+
+            st_stop, state_stop = _req("POST", "/api/stop")
+            self.assertEqual(st_stop, 200)
+            self.assertFalse(state_stop["telemetry"]["running"])
+
+            st_out, state_out = _req("POST", "/api/logout")
+            self.assertEqual(st_out, 200)
+            self.assertFalse(state_out["logged_in"])
+
+            # Verify no API key/secret leaked anywhere in SQLite
+            with sqlite3.connect(self.tmp_dir / "web_data" / "state.db") as conn:
+                events_blob = "\n".join(str(r) for r in conn.execute("SELECT code, message FROM events").fetchall())
+                self.assertNotIn("test_api_key", events_blob)
+                self.assertNotIn("test_secret_key", events_blob)
+        finally:
+            server.shutdown()
+            server.server_close()
+            controller.shutdown()
+
+
+if __name__ == "__main__":
+    unittest.main()
