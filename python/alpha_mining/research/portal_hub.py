@@ -92,7 +92,13 @@ def humanize_beta_signal(signal_name: str, model_id: str = "") -> str:
     """Format LGB154 grid signal names cleanly for human reading."""
     s = (signal_name or model_id).strip()
     low = s.lower()
-    if low in {"ha_1m", "ha", "baseline"}:
+    if low.startswith("tf") and ":" in low:
+        tf_part, inner = s.split(":", 1)
+        tf_lbl = tf_part[2:].upper()
+        return f"{humanize_beta_signal(inner)} ({tf_lbl})"
+    if low in {"ha", "baseline"}:
+        return "Heikin-Ashi"
+    if low == "ha_1m":
         return "Heikin-Ashi (1m)"
     if low.startswith("ema_"):
         parts = low.split("_")

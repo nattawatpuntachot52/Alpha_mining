@@ -105,6 +105,10 @@ _ALPHA_SIGNAL_EXPLAINERS: dict[str, str] = {
 
 def _explain_beta_signal(sig_name: str) -> str:
     k = sig_name.strip().lower()
+    if k.startswith("tf") and ":" in k:
+        tf_part, inner = sig_name.strip().split(":", 1)
+        tf_lbl = tf_part[2:].upper()
+        return f"[สัญญาณปิดแท่ง {tf_lbl} · จับคู่กริด/DD บน 1m] {_explain_beta_signal(inner)}"
     if k in {"pure_grid", "always_on", "grid_only"}:
         return "Pure Grid (ไม่มีตัวกรอง): วาง Bid/Ask พร้อมกันสองฝั่งตลอดเวลา เพื่อปั่น Cashflow ทุกรอบที่ราคาแกว่ง"
     if k.startswith("spring_hooke_"):
@@ -126,7 +130,7 @@ def _explain_beta_signal(sig_name: str) -> str:
     if k.startswith("supertrend"):
         return f"Supertrend ({sig_name}): ใช้แถบ ATR Trend กรองทิศทางก่อนวางกริด"
     if k in {"ha_1m", "ha", "baseline"}:
-        return "Heikin-Ashi 1m: แปลงแท่ง 1 นาทีเป็น Heikin-Ashi เพื่อกรองแนวโน้มระยะสั้น"
+        return "Heikin-Ashi: แปลงแท่งเทียนเป็น Heikin-Ashi เพื่อกรองแนวโน้มระยะสั้น"
     return f"Signal ({sig_name}): คำนวณจากแท่งเทียนปิดล่าสุดแบบ Causal (ไม่มองอนาคต)"
 
 
@@ -242,8 +246,10 @@ def _describe_beta_conditions(spec: dict[str, Any], metrics: dict[str, Any]) -> 
     init_cap = cfg.get("initial_capital") or metrics.get("initial_capital") or 10000
     fill = cfg.get("fill_mode") or "strict_cross"
     rec = cfg.get("recovery_mode") or "partial_only"
+    tf_sig = sig.split("@")[0].split(":", 1)[0][2:].upper() if sig.lower().startswith("tf") and ":" in sig else ""
+    tf_badge = f"Execution 1m · Signal {tf_sig}" if tf_sig else "1m"
     return [
-        f"ระบบกริด: LGB154 ETHUSDT (1m) · โซนราคา {high} → {low} · {details['entry_rule']}",
+        f"ระบบกริด: LGB154 ETHUSDT ({tf_badge}) · โซนราคา {high} → {low} · {details['entry_rule']}",
         f"ระยะออก & ขนาดไม้: {details['exit_rule']} · {details['size_rule']}",
         f"วิธีคำนวณสัญญาณ ({sig}): {details['signal_formula']}",
         f"ทุนเริ่มต้น ${init_cap} · Max Notional ${max_not} · fill_mode={fill} · recovery_mode={rec} · รวม Funding 8h และค่าธรรมเนียมแล้ว",

@@ -1,0 +1,85 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-beta-signal-tf-5m-15m-30m-20261202",
+  "title": "Causal 5m/15m/30m (>1m and <1h) Signal Adapter for Beta Mining Grid + 2026-12-02 Batch",
+  "public_summary": "Add causal TimeframeSignalAdapter (5m, 15m, 30m — strictly >1m and <1h) to LGB154 Beta Mining so indicator gating updates strictly on closed higher-timeframe bars while retaining 1m OHLC execution and Max Drawdown precision; update beta_innovator, portal UI explainers, unit causality tests, and run the first 10-model 2026-12-02 batch (beta_193..202).",
+  "domain": "quant_research",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Existing Beta catalog on main (192 historical 1m models preserved for comparison)",
+    "Binance Vision 1,000-day um/ETHUSDT 1m OHLCV + 8h funding rates"
+  ],
+  "outputs": [
+    "TimeframeSignalAdapter in lgb154.py allowing strictly 5m, 15m, 30m (rejecting 1m and >=1h in tf<X>: specs)",
+    "Updated beta_innovator.py generating tf15m/tf5m/tf30m specs <=0.03 ETH/order and <=2.0 ETH portfolio cap",
+    "Updated model_library.py and portal_hub.py signal badges/descriptions",
+    "First 10-model live batch on 5m/15m/30m (beta_193..202) for 2026-12-02 + rebuilt Beta dashboard"
+  ],
+  "variables": [
+    "Beta signal timeframes restricted to 5m, 15m, 30m (>1m and <1h); execution & Max DD remain 1m",
+    "Per-order size bounds >=$20 and <=0.03 ETH, portfolio inventory cap <=2.0 ETH"
+  ],
+  "constraints": [
+    "Zero-lookahead closed-bar causal aggregation (1m -> 5m/15m/30m) verified by prefix invariance test",
+    "Preserve beta_001..192 historical records intact; apply new TFs to beta_193+ onward"
+  ],
+  "assumptions": [
+    "Higher-timeframe signals (5m/15m/30m) filter 1m microstructure noise while 1m execution preserves fill/DD fidelity"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "alpha-ovca validate-brief and Rust fmt/test/clippy pass",
+    "36 Python tests pass including TimeframeSignalAdapter zero-lookahead and disallowed TF tests",
+    "2026-12-02 Beta batch (beta_193..202) completes with <=2.0 ETH inventory, <=40% DD, and live portal render"
+  ],
+  "hypothesis": {
+    "statement": "Evaluating Beta indicator gating on closed 5m/15m/30m bars instead of raw 1m noise reduces knife-catching entries and drawdown while keeping 1m limit-order grid execution.",
+    "economic_rationale": "1m indicator flips react to microstructure jitter; 5m-30m closed candles reflect true short-horizon trend exhaustion and volatility transitions without overfitting slow >=1h regimes.",
+    "alternative_explanations": [
+      "Higher timeframe gating trades less frequently on ultra-short bounces, potentially generating slightly lower gross turnover than always-on 1m pure grid"
+    ],
+    "falsification_criteria": [
+      "TimeframeSignalAdapter exhibits lookahead on suffix mutation, accepts tf1m/tf1h, or 5m/15m/30m runs exceed 2.0 ETH cap"
+    ]
+  },
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "ETHUSDT Binance USD-M perp, 1,000d 1m OHLCV, strict_cross maker/taker + 8h historical funding"
+    ],
+    "leakage_controls": [
+      "Causal prefix-invariance test across tf5m/tf15m/tf30m confirms future 1m bars never leak into prior signals, plus 5m boundary assertion"
+    ],
+    "multiple_testing_plan": "10 unmined trials (beta_193..202) increment cumulative total_trials from 192 to 202",
+    "oos_validation_plan": "Full 1,000d walk-forward simulation + 30d -46% stress crash test across 5m/15m/30m",
+    "target_proof_level": "correctness"
+  },
+  "governance": {
+    "solver_actor": "engineer-beta-signal-tf",
+    "verifier_actor": "verifier-ci-suite",
+    "reviewer_actor": "ovca-reviewer-bot",
+    "auditor_actor": "katherine-conditioner-audit"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-beta-signal-tf-5m-15m-30m-001",
+    "granted_by": "owner",
+    "objective": "Upgrade Beta Track signal gating to >1m and <1h (5m/15m/30m) on 1m grid execution and deploy live batch",
+    "scope": [
+      "python/alpha_mining",
+      "python/tests",
+      "beta_mining",
+      "workflows/runs"
+    ],
+    "constraints": [
+      "Beta portfolio inventory cap <= 2.0 ETH, per-order <= 0.03 ETH",
+      "Do not modify live bot.py or governance charters"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-12-02T00:44:30Z"
+}

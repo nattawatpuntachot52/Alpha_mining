@@ -1009,6 +1009,93 @@ class PureGridSignal:
         return 1
 
 
+BETA_SIGNAL_TIMEFRAME_MS: dict[str, int] = {
+    "5m": 300_000,
+    "15m": 900_000,
+    "30m": 1_800_000,
+}
+
+
+class TimeframeSignalAdapter:
+    """Causal 1m->higher-timeframe SignalProvider adapter (>1m and <1h: 5m, 15m, 30m).
+
+    Aggregates closed 1m bars into UTC epoch-aligned buckets of `timeframe` and updates the inner
+    `SignalProvider` strictly on closed higher-timeframe bars while grid fills stay on 1m bars.
+    """
+
+    def __init__(self, timeframe: str, inner: SignalProvider, *, name: str | None = None) -> None:
+        tf_key = timeframe.strip().lower()
+        if tf_key not in BETA_SIGNAL_TIMEFRAME_MS:
+            raise ValueError(
+                f"Beta signal timeframe {timeframe!r} not allowed; expected one of {tuple(BETA_SIGNAL_TIMEFRAME_MS)} (>1m and <1h)"
+            )
+        self._tf_label = tf_key
+        self._tf_ms = BETA_SIGNAL_TIMEFRAME_MS[tf_key]
+        self._inner = inner
+        self._name = name or f"tf{tf_key}:{inner.name}"
+        self.is_simultaneous_grid = bool(getattr(inner, "is_simultaneous_grid", False))
+        self.reset()
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._inner.reset()
+        self._cur_bucket: int | None = None
+        self._o = 0.0
+        self._h = 0.0
+        self._l = 0.0
+        self._c = 0.0
+        self._v = 0.0
+        self._last_signal = 0
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        bucket = (int(bar.open_time_ms) // self._tf_ms) * self._tf_ms
+        if self._cur_bucket is not None and bucket != self._cur_bucket:
+            closed_bar = Bar(
+                open_time_ms=self._cur_bucket,
+                open=self._o,
+                high=self._h,
+                low=self._l,
+                close=self._c,
+                volume=self._v,
+                close_time_ms=self._cur_bucket + self._tf_ms - 1,
+            )
+            self._last_signal = self._inner.on_closed_bar(closed_bar)
+            self._cur_bucket = None
+
+        if self._cur_bucket is None:
+            self._cur_bucket = bucket
+            self._o = float(bar.open)
+            self._h = float(bar.high)
+            self._l = float(bar.low)
+            self._c = float(bar.close)
+            self._v = float(bar.volume)
+        else:
+            if float(bar.high) > self._h:
+                self._h = float(bar.high)
+            if float(bar.low) < self._l:
+                self._l = float(bar.low)
+            self._c = float(bar.close)
+            self._v += float(bar.volume)
+
+        if int(bar.open_time_ms) + 60_000 >= self._cur_bucket + self._tf_ms:
+            closed_bar = Bar(
+                open_time_ms=self._cur_bucket,
+                open=self._o,
+                high=self._h,
+                low=self._l,
+                close=self._c,
+                volume=self._v,
+                close_time_ms=self._cur_bucket + self._tf_ms - 1,
+            )
+            self._last_signal = self._inner.on_closed_bar(closed_bar)
+            self._cur_bucket = None
+
+        return self._last_signal
+
+
 def parse_beta_model_spec_full(
     spec: str,
     *,
@@ -1063,6 +1150,19 @@ def create_signal_provider(spec: str) -> SignalProvider:
         create_tp_policy(tp_part)
         create_size_provider(size_part)
     key = sig_only.strip().lower()
+    if key.startswith("tf") and ":" in key:
+        tf_prefix, inner_key = key.split(":", 1)
+        tf_label = tf_prefix[2:].strip()
+        if tf_label not in BETA_SIGNAL_TIMEFRAME_MS:
+            raise ValueError(
+                f"Beta signal timeframe {tf_label!r} not allowed in {spec!r}; "
+                f"expected one of {tuple(BETA_SIGNAL_TIMEFRAME_MS)} (>1m and <1h)"
+            )
+        if not inner_key or ":" in inner_key:
+            raise ValueError(f"invalid nested/empty signal in {spec!r}")
+        inner_prov = create_signal_provider(inner_key)
+        inner_label = "ha" if inner_key in {"ha", "ha_1m", "baseline"} else inner_prov.name
+        return TimeframeSignalAdapter(tf_label, inner_prov, name=f"tf{tf_label}:{inner_label}")
     if key in {"pure_grid", "always_on", "grid_only"}:
         return PureGridSignal(name="pure_grid")
     if key in {"ha", "ha_1m", "baseline"}:
