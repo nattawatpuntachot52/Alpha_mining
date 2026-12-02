@@ -117,6 +117,14 @@ def _explain_beta_signal(sig_name: str) -> str:
         return f"ฟิสิกส์เลขเรย์โนลด์ ({sig_name}): วัดอัตราส่วนการไหลตรงเทียบระยะทางรวม ปั่นกริดช่วงตลาดแกว่ง และเบรกเมื่อไหลลงเป็นเส้นตรง (Laminar Crash)"
     if k.startswith("kinematic_brake_"):
         return f"ฟิสิกส์เบรกจลนศาสตร์ ({sig_name}): วัดความเร็วและความเร่งขาลง พักรับมีดตอนเร่งลงแรง และเปิดรับเมื่อความเร่งเริ่มเบรก"
+    if k.startswith("thermo_grid_"):
+        return f"ฟิสิกส์อุณหพลศาสตร์ ({sig_name}): วัด Shannon Entropy ของ Return แยกช่วงตลาดมีระเบียบ vs พายุความผันผวน"
+    if k.startswith("asym_skew_"):
+        return f"Asymmetric Semivariance ({sig_name}): แยกความผันผวนฝั่งขึ้น (RV+) เทียบฝั่งลง (RV-) คุมรับซื้อเมื่อแรงขายนำขาด"
+    if k.startswith("squeeze_pulse_"):
+        return f"Bollinger/Keltner Squeeze ({sig_name}): จับจังหวะบีบอัดความผันผวนเพื่อปั่นกริดและพักรับเมื่อหลุดขอบ Keltner ล่าง"
+    if k.startswith("hawkes_flow_"):
+        return f"Hawkes Shock Exhaustion ({sig_name}): จำลองแรงกระแทกสะสมฝั่งขาย หยุดรับช่วง Panic และเปิดรับทันทีเมื่อแรงขายหมด"
     if k.startswith("kalman_er_"):
         return f"Adaptive Kalman ER ({sig_name}): ใช้ Efficiency Ratio แยกช่วงไซด์เวย์กับเทรนด์ขาลงแรง"
     if k.startswith("vwap_z_"):

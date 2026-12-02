@@ -1,10 +1,10 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-12-02)
 
-- **Generated (UTC):** `2026-12-02T02:09:56Z`
-- **Batch Models Tested Today:** `20` | **Cumulative Total Trials (`N_trials`):** `212`
+- **Generated (UTC):** `2026-12-02T02:22:21Z`
+- **Batch Models Tested Today:** `30` | **Cumulative Total Trials (`N_trials`):** `222`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
-## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-02 — 20 โมเดล)
+## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-02 — 30 โมเดล)
 
 | Model ID | Signal | Spacing (Avg%) | Realized Cashflow | Wk+ % | Max DD (%) | CF / DD | MTM Return | Crash -46% DD | Trades (Win%) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -28,6 +28,16 @@
 | `beta_210_tf15m_reynolds_lam_30_0_45_fixed_0_35_net_fixed_0_8_siz` | `tf15m:reynolds_lam_30_0.45` | `fixed_0.35` (0.35%) | +2196.57 (+21.97%) | 75.5% | 15.12% | 1.45x | +10.98% | 5.39% | 1,259 (100.0%) |
 | `beta_211_tf15m_reynolds_lam_30_0_45_atr_60_4_5_0_35_1_40_net_dyn` | `tf15m:reynolds_lam_30_0.45` | `atr_60_4.5_0.35_1.40` (0.71%) | +2575.23 (+25.75%) | 83.5% | 16.32% | 1.58x | +14.95% | 5.77% | 949 (100.0%) |
 | `beta_212_tf5m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size` | `tf5m:reynolds_lam_30_0.45` | `fixed_0.40` (0.40%) | +3492.80 (+34.93%) | 87.8% | 20.55% | 1.70x | +19.33% | 5.90% | 1,932 (100.0%) |
+| `beta_213_tf5m_thermo_grid_36_6_0_82_fixed_0_1_net_fixed_0_4_size` | `tf5m:thermo_grid_36_6_0.82` | `fixed_0.1` (0.10%) | +3363.42 (+33.63%) | 42.5% | 36.93% | 0.91x | -3.84% | 11.78% | 10,949 (100.0%) |
+| `beta_214_tf15m_asym_skew_32_0_25_atr_60_4_5_0_1_1_5_net_fixed_1` | `tf15m:asym_skew_32_0.25` | `atr_60_4.5_0.1_1.5` (0.49%) | +3487.27 (+34.87%) | 71.2% | 25.23% | 1.38x | +11.11% | 5.54% | 1,390 (100.0%) |
+| `beta_215_tf30m_squeeze_pulse_20_2_0_1_5_logret_60_3_8_0_1_1_2_ne` | `tf30m:squeeze_pulse_20_2.0_1.5` | `logret_60_3.8_0.1_1.2` (0.38%) | +3362.49 (+33.62%) | 42.5% | 40.49% | 0.83x | -6.75% | 16.12% | 749 (100.0%) |
+| `beta_216_tf30m_hawkes_flow_24_0_85_1_4_parkinson_60_4_2_0_1_1_8` | `tf30m:hawkes_flow_24_0.85_1.4` | `parkinson_60_4.2_0.1_1.8` (0.32%) | +3737.81 (+37.38%) | 48.9% | 34.11% | 1.10x | +2.83% | 11.99% | 936 (100.0%) |
+| `beta_217_tf5m_reynolds_lam_30_0_45_ewma_logret_30_3_5_1_6_0_1_1` | `tf5m:reynolds_lam_30_0.45` | `ewma_logret_30_3.5_1.6_0.1_1.4` (0.60%) | +3188.25 (+31.88%) | 96.4% | 17.75% | 1.80x | +18.42% | 4.87% | 1,982 (100.0%) |
+| `beta_218_tf15m_spring_hooke_45_0_5_0_6_inv_step_0_2_3_5_2_0_0_1` | `tf15m:spring_hooke_45_-0.5_0.6` | `inv_step_0.2_3.5_2.0_0.1_2.0` (0.51%) | +2416.16 (+24.16%) | 99.3% | 18.34% | 1.32x | +8.62% | 3.21% | 2,829 (100.0%) |
+| `beta_219_tf5m_kalman_er_45_0_50_fixed_0_3_net_fixed_0_8_size_fix` | `tf5m:kalman_er_45_0.50` | `fixed_0.3` (0.30%) | +2772.37 (+27.72%) | 23.0% | 47.89% | 0.58x | -19.65% | 25.14% | 1,468 (100.0%) |
+| `beta_220_tf15m_kinematic_brake_20_0_25_logret_90_4_8_0_1_1_6_net` | `tf15m:kinematic_brake_20_0.25` | `logret_90_4.8_0.1_1.6` (0.87%) | +3076.72 (+30.77%) | 33.1% | 21.45% | 1.43x | +18.26% | 6.33% | 283 (100.0%) |
+| `beta_221_tf30m_rsi_reversion_14_40_60_parkinson_45_3_5_0_1_1_4_n` | `tf30m:rsi_reversion_14_40_60` | `parkinson_45_3.5_0.1_1.4` (0.34%) | +2934.03 (+29.34%) | 66.9% | 28.27% | 1.04x | +3.54% | 8.70% | 1,876 (100.0%) |
+| `beta_222_tf5m_rsi_trend_21_50_50_ewma_logret_60_4_8_1_8_0_1_1_8` | `tf5m:rsi_trend_21_50_50` | `ewma_logret_60_4.8_1.8_0.1_1.8` (0.52%) | +1876.98 (+18.77%) | 100.0% | 13.13% | 1.43x | +8.63% | 3.03% | 2,315 (100.0%) |
 
 ## 2. Cumulative Top-9 Ranking Board (Cashflow สูงสุด → DD ต่ำสุด)
 
@@ -42,3 +52,8 @@
 | **#7** | `beta_134_vwap_z_60_0_6_0_4_fixed_1_0_net_fixed_3_0_size_prog_0_0` | #134 | `2026-11-30` | **+3884.36** | 25.86% | 1.50x | -0.08% | NO |
 | **#8** | `beta_115_pure_grid_fixed_1_0_net_fixed_5_0_size_fixed_0_03` | #115 | `2026-11-29` | **+3818.70** | 27.74% | 1.38x | -2.14% | NO |
 | **#9** | `beta_159_kalman_er_45_0_50_fixed_0_60_net_fixed_1_5_size_usd_85` | #159 | `2026-12-01` | **+3780.81** | 28.10% | 1.35x | +7.94% | NO |
+
+### โมเดลที่ไม่ผ่าน Hard Gate (Disqualified)
+
+- `beta_215_tf30m_squeeze_pulse_20_2_0_1_5_logret_60_3_8_0_1_1_2_ne`: Cashflow `+3362.49`, Max DD `40.49%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT`
+- `beta_219_tf5m_kalman_er_45_0_50_fixed_0_3_net_fixed_0_8_size_fix`: Cashflow `+2772.37`, Max DD `47.89%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT`

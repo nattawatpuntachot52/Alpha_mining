@@ -1,123 +1,180 @@
-"""Autonomous Round-Adaptive Hypothesis Generator for Beta Mining (`max_position_quantity <= 2.0 ETH`).
+"""Autonomous Round-Diverse Hypothesis Generator for Beta Mining (`<= 2.0 ETH` cap).
 
-Eliminates stale `top_leaders_refresh` repetition by generating strictly unmined `<signal>@<spacing>@<tp>@<size>`
-candidates across 4 rotating round archetypes ("แล้วแต่รอบ" — varying Signal, Spacing %, TP %, and
-Fixed vs Dynamic Size per round, always strictly bounded by `max_position_quantity <= 2.0 ETH`).
+Generates strictly unmined `<signal>@<spacing>@<tp>@<size>` candidates with genuine intra-round and
+cross-round innovation across:
+- **15 distinct Signal Families** on causal higher-timeframe bars (`5m`, `15m`, `30m`: strictly >1m & <1h),
+  including Thermodynamic Entropy, Asymmetric Semivariance Skew, Volatility Squeeze, Hawkes Exhaustion,
+  Hooke Spring, Reynolds Laminar, Kinematic Brake, Adaptive Kalman ER, VWAP Z-Score, Liquidity Sweep,
+  Supertrend, EMA Cross, RSI Trend, RSI Reversion, and Heikin-Ashi.
+- **Spacing >= 0.1% strictly 1 decimal digit** across Fixed (`0.1`..`2.0%`) and all 5 Dynamic Volatility/
+  Inventory families (`atr`, `parkinson`, `logret`, `ewma_logret`, `inv_step`).
+- **Per-order Order Size strictly `[0.01, 0.05] ETH`** across Fixed and Dynamic controllers.
+- **Maximal Per-Round Diversity Picker** ensuring each 10-model round explores multiple signal families,
+  spacings, timeframes, TP regimes, and sizing mechanisms rather than repeating variations of one idea.
 """
 
 from __future__ import annotations
 
+from collections import Counter
+import random
 import re
 from typing import Any, Iterator
 
-from ..strategy.lgb154 import create_signal_provider, create_size_provider
+from ..strategy.lgb154 import (
+    create_signal_provider,
+    create_size_provider,
+    create_spacing_provider,
+)
 from .beta_store import BetaModelStore
 
+BETA_SIGNAL_TIMEFRAMES: tuple[str, ...] = ("5m", "15m", "30m")
 
-BETA_SIGNAL_TIMEFRAMES: tuple[str, ...] = ("15m", "5m", "30m")
+# 15 distinct signal families (4 new innovation families listed first for catalog priority)
+_SIGNAL_POOL: tuple[tuple[str, str], ...] = (
+    ("thermo_grid", "thermo_grid_36_6_0.82"),
+    ("asym_skew", "asym_skew_32_0.25"),
+    ("squeeze_pulse", "squeeze_pulse_20_2.0_1.5"),
+    ("hawkes_flow", "hawkes_flow_24_0.85_1.4"),
+    ("reynolds_lam", "reynolds_lam_30_0.45"),
+    ("spring_hooke", "spring_hooke_45_-0.5_0.6"),
+    ("kinematic_brake", "kinematic_brake_20_0.25"),
+    ("kalman_er", "kalman_er_30_0.55"),
+    ("vwap_z", "vwap_z_60_-0.6_0.4"),
+    ("sweep_rev", "sweep_rev_30"),
+    ("supertrend", "supertrend_14_4"),
+    ("ema", "ema_20_50"),
+    ("rsi_trend", "rsi_trend_28_50_50"),
+    ("rsi_reversion", "rsi_reversion_14_40_60"),
+    ("ha", "ha"),
+    ("thermo_grid", "thermo_grid_48_6_0.78"),
+    ("asym_skew", "asym_skew_48_0.20"),
+    ("squeeze_pulse", "squeeze_pulse_30_2.0_1.4"),
+    ("hawkes_flow", "hawkes_flow_36_0.88_1.3"),
+    ("reynolds_lam", "reynolds_lam_45_0.40"),
+    ("spring_hooke", "spring_hooke_60_-0.7_0.5"),
+    ("kinematic_brake", "kinematic_brake_30_0.20"),
+    ("kalman_er", "kalman_er_45_0.50"),
+    ("vwap_z", "vwap_z_90_-0.8_0.5"),
+    ("sweep_rev", "sweep_rev_45"),
+    ("supertrend", "supertrend_10_3"),
+    ("ema", "ema_13_55"),
+    ("rsi_trend", "rsi_trend_21_50_50"),
+)
+
+# Strictly >= 0.1% and 1 decimal digit across Fixed and all 5 Dynamic Spacing families
+_SPACING_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("fixed", "fixed_0.1", ("net_fixed_0.4", "net_fixed_0.6", "net_dyn")),
+    ("fixed", "fixed_0.2", ("net_fixed_0.5", "net_fixed_0.8", "net_dyn")),
+    ("fixed", "fixed_0.3", ("net_fixed_0.8", "net_fixed_1.0", "net_dyn")),
+    ("fixed", "fixed_0.4", ("net_fixed_1.0", "net_fixed_1.5", "net_dyn")),
+    ("fixed", "fixed_0.5", ("net_fixed_1.0", "net_fixed_1.5", "net_fixed_2.0")),
+    ("fixed", "fixed_0.6", ("net_fixed_1.2", "net_fixed_2.0", "net_fixed_2.5")),
+    ("fixed", "fixed_0.8", ("net_fixed_1.5", "net_fixed_2.0", "net_fixed_3.0")),
+    ("fixed", "fixed_1.0", ("net_fixed_2.0", "net_fixed_3.0", "net_fixed_4.0")),
+    ("fixed", "fixed_1.2", ("net_fixed_2.0", "net_fixed_3.0", "net_fixed_4.0")),
+    ("fixed", "fixed_1.5", ("net_fixed_2.5", "net_fixed_3.0", "net_fixed_5.0")),
+    ("fixed", "fixed_2.0", ("net_fixed_3.0", "net_fixed_4.0", "net_fixed_5.0")),
+    ("atr", "atr_45_3.2_0.1_1.2", ("net_dyn", "net_fixed_0.8", "net_fixed_1.5")),
+    ("atr", "atr_60_4.5_0.1_1.5", ("net_dyn", "net_fixed_1.0", "net_fixed_2.0")),
+    ("parkinson", "parkinson_45_3.5_0.1_1.4", ("net_dyn", "net_fixed_1.0", "net_fixed_1.5")),
+    ("parkinson", "parkinson_60_4.2_0.1_1.8", ("net_dyn", "net_fixed_1.2", "net_fixed_2.0")),
+    ("logret", "logret_60_3.8_0.1_1.2", ("net_dyn", "net_fixed_0.8", "net_fixed_1.5")),
+    ("logret", "logret_90_4.8_0.1_1.6", ("net_dyn", "net_fixed_1.0", "net_fixed_2.0")),
+    ("ewma", "ewma_logret_30_3.5_1.6_0.1_1.4", ("net_dyn", "net_fixed_1.0", "net_fixed_1.5")),
+    ("ewma", "ewma_logret_60_4.8_1.8_0.1_1.8", ("net_dyn", "net_fixed_1.2", "net_fixed_2.0")),
+    ("inv_step", "inv_step_0.1_3.0_1.6_0.1_1.5", ("net_dyn", "net_fixed_1.0", "net_fixed_1.5")),
+    ("inv_step", "inv_step_0.2_3.5_2.0_0.1_2.0", ("net_dyn", "net_fixed_1.5", "net_fixed_2.5")),
+)
+
+# Order size specs strictly within [0.01, 0.05] ETH
+_SIZE_SPECS: tuple[str, ...] = (
+    "size_fixed_0.01",
+    "size_usd_35_0.01_0.05",
+    "size_prog_0.01_0.05",
+    "size_invvol_0.025_60_0.10",
+    "size_eqpct_0.50_0.01_0.05",
+    "size_fixed_0.02",
+    "size_usd_50_0.01_0.05",
+    "size_fixed_0.03",
+    "size_prog_0.015_0.05",
+    "size_usd_75_0.01_0.05",
+    "size_fixed_0.04",
+    "size_fixed_0.05",
+)
 
 
 def _slugify(sig_spec: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", sig_spec.strip().lower()).strip("_")
 
 
-def _candidate_stream() -> Iterator[tuple[str, str, str]]:
-    """Open-ended interleaved generator of `(signal_spec, theme, hypothesis)` across 5m/15m/30m (>1m and <1h)."""
-    base_signals = [
-        "spring_hooke_45_-0.5_0.6",
-        "reynolds_lam_30_0.45",
-        "kinematic_brake_20_0.25",
-        "kalman_er_30_0.55",
-        "vwap_z_60_-0.6_0.4",
-        "sweep_rev_30",
-        "rsi_trend_28_50_50",
-        "ema_20_50",
-        "supertrend_14_4",
-        "spring_hooke_60_-0.7_0.5",
-        "reynolds_lam_45_0.40",
-        "kinematic_brake_30_0.20",
-        "kalman_er_45_0.50",
-        "vwap_z_90_-0.8_0.5",
-        "sweep_rev_45",
-        "rsi_trend_21_50_50",
-        "ema_13_55",
-        "ha",
-    ]
-    signals_core = [f"tf{tf}:{sig}" for sig in base_signals for tf in BETA_SIGNAL_TIMEFRAMES]
+def _validate_one_digit_spacing(sp_part: str) -> None:
+    sp_prov = create_spacing_provider(sp_part)
+    if sp_prov.min_spacing_pct < 0.1 - 1e-12:
+        raise ValueError(f"beta_innovator spacing {sp_part!r} min {sp_prov.min_spacing_pct} < 0.1%")
+    low = sp_part.strip().lower()
+    parts = low.split("_")
+    checked_vals: list[float] = []
+    if parts[0] == "fixed" and len(parts) == 2:
+        checked_vals.append(float(parts[1]))
+    elif parts[0] in {"atr", "parkinson", "logret"} and len(parts) == 5:
+        checked_vals.extend((float(parts[3]), float(parts[4])))
+    elif len(parts) == 7 and parts[0] == "ewma" and parts[1] == "logret":
+        checked_vals.extend((float(parts[5]), float(parts[6])))
+    elif len(parts) == 7 and parts[0] == "inv" and parts[1] == "step":
+        checked_vals.extend((float(parts[2]), float(parts[5]), float(parts[6])))
+    for v in checked_vals:
+        if abs(v - round(v, 1)) > 1e-9 or v < 0.1 - 1e-12:
+            raise ValueError(f"spacing value {v!r} in {sp_part!r} must be >= 0.1 with 1 decimal digit")
 
-    # Archetype 1: Broad-Coverage Churning Fixed Spacing % x Churning NET TP % x Dynamic Size (0.01-0.05 ETH/order)
-    arch_wide_dyn: list[tuple[str, str, str]] = []
-    for sp in ("fixed_0.40", "fixed_0.50", "fixed_0.60", "fixed_0.80", "fixed_1.0", "fixed_0.35"):
-        for tp in ("net_fixed_1.0", "net_fixed_1.5", "net_fixed_2.0", "net_fixed_0.8", "net_fixed_2.5", "net_fixed_3.0"):
-            for sz in (
-                "size_usd_35_0.01_0.05",
-                "size_usd_50_0.01_0.05",
-                "size_usd_75_0.01_0.05",
-                "size_prog_0.01_0.05",
-                "size_invvol_0.025_60_0.10",
-                "size_eqpct_0.50_0.01_0.05",
-            ):
-                for sig in signals_core:
-                    spec = f"{sig}@{sp}@{tp}@{sz}"
-                    arch_wide_dyn.append(
-                        (
-                            spec,
-                            "innov_churn_dynsize_001_005",
-                            f"Autonomous Beta Innovation: {sig} on {sp} grid with {tp} and dynamic {sz} (0.01-0.05 ETH/order, <=2.0 ETH cap).",
-                        )
-                    )
 
-    # Archetype 2: Per-Round Fixed Order Sizing across 0.01-0.05 ETH x Churning Spacing & NET TP %
-    arch_fixed_size: list[tuple[str, str, str]] = []
-    for sp, q_fix in (
-        ("fixed_0.35", "size_fixed_0.01"),
-        ("fixed_0.40", "size_fixed_0.015"),
-        ("fixed_0.50", "size_fixed_0.02"),
-        ("fixed_0.60", "size_fixed_0.03"),
-        ("fixed_0.80", "size_fixed_0.04"),
-        ("fixed_1.0", "size_fixed_0.05"),
-    ):
-        for tp in ("net_fixed_0.8", "net_fixed_1.0", "net_fixed_1.5", "net_fixed_2.0", "net_fixed_2.5", "net_fixed_3.0"):
-            for sig in signals_core:
-                spec = f"{sig}@{sp}@{tp}@{q_fix}"
-                arch_fixed_size.append(
-                    (
-                        spec,
-                        "innov_churn_fixed_001_005",
-                        f"Autonomous Beta Innovation (Fixed Size Round): {sig} on {sp} grid + {tp} + {q_fix} (0.01-0.05 ETH/order, <=2.0 ETH cap).",
-                    )
+def _build_diverse_candidates() -> list[dict[str, str]]:
+    """Build deterministic multi-axis candidate pool covering all Signal x TF x Spacing x TP x Size combos."""
+    items: list[dict[str, str]] = []
+    rng = random.Random(20261202)
+    n_sp = len(_SPACING_SPECS)
+    n_sz = len(_SIZE_SPECS)
+    n_tf = len(BETA_SIGNAL_TIMEFRAMES)
+
+    for layer in range(3):
+        for sig_idx, (sig_fam, sig_base) in enumerate(_SIGNAL_POOL):
+            for sp_offset in range(n_sp):
+                sp_idx = (sig_idx * 3 + layer * 7 + sp_offset) % n_sp
+                sp_fam, sp_spec, tp_choices = _SPACING_SPECS[sp_idx]
+                tf = BETA_SIGNAL_TIMEFRAMES[(sig_idx + layer + sp_offset) % n_tf]
+                tp_spec = tp_choices[(sig_idx + sp_offset + layer) % len(tp_choices)]
+                sz_spec = _SIZE_SPECS[(sig_idx * 5 + layer * 3 + sp_offset) % n_sz]
+                full_spec = f"tf{tf}:{sig_base}@{sp_spec}@{tp_spec}@{sz_spec}"
+                items.append(
+                    {
+                        "spec": full_spec,
+                        "sig_family": sig_fam,
+                        "tf": tf,
+                        "sp_family": sp_fam,
+                        "sp_spec": sp_spec,
+                        "tp_spec": tp_spec,
+                        "sz_spec": sz_spec,
+                        "theme": f"innov_{sig_fam}_{sp_fam}",
+                        "hypothesis": (
+                            f"Beta Innovation [{tf} {sig_fam}] x [{sp_spec} | {tp_spec} | {sz_spec}]: "
+                            f"evaluates {sig_base} on {tf} closed bars with 1-digit >={sp_prov_min(sp_spec):.1f}% spacing "
+                            "on 1m Grid/DD under <=2.0 ETH cap."
+                        ),
+                    }
                 )
+    # Shuffle within slices after the first curated tier so long-term runs avoid stale ordering
+    head = items[:120]
+    tail = items[120:]
+    rng.shuffle(tail)
+    return head + tail
 
-    # Archetype 3: Dynamic Volatility/Range Spacing (0.35%-1.50%) x Churning NET TP x 0.01-0.05 ETH Size
-    arch_dyn_spacing: list[tuple[str, str, str]] = []
-    dyn_spacings = [
-        "atr_60_4.5_0.35_1.40",
-        "parkinson_60_4.2_0.35_1.40",
-        "logret_90_4.8_0.35_1.40",
-        "ewma_logret_45_4.5_1.7_0.35_1.40",
-        "inv_step_0.35_3.2_1.6_0.35_1.50",
-        "atr_90_5.0_0.40_1.50",
-        "ewma_logret_60_5.0_1.8_0.40_1.50",
-    ]
-    for sp in dyn_spacings:
-        for tp in ("net_dyn", "net_fixed_1.0", "net_fixed_1.5", "net_fixed_2.5"):
-            for sz in ("size_usd_45_0.01_0.05", "size_fixed_0.01", "size_prog_0.015_0.05", "size_invvol_0.025_60_0.10"):
-                for sig in signals_core:
-                    spec = f"{sig}@{sp}@{tp}@{sz}"
-                    arch_dyn_spacing.append(
-                        (
-                            spec,
-                            "innov_dyn_spacing_001_005",
-                            f"Autonomous Beta Innovation (Dynamic-Spacing Churn): {sig} + {sp} + {tp} + {sz} (0.01-0.05 ETH/order, <=2.0 ETH cap).",
-                        )
-                    )
 
-    streams = [arch_wide_dyn, arch_fixed_size, arch_dyn_spacing]
-    max_len = max(len(st) for st in streams)
-    for idx in range(max_len):
-        for st in streams:
-            if idx < len(st):
-                yield st[idx]
+def sp_prov_min(sp_spec: str) -> float:
+    return 0.1 if not sp_spec.startswith("fixed_") else float(sp_spec.split("_", 1)[1])
+
+
+def _candidate_stream() -> Iterator[tuple[str, str, str]]:
+    for item in _build_diverse_candidates():
+        yield item["spec"], item["theme"], item["hypothesis"]
 
 
 def generate_novel_beta_batch(
@@ -126,7 +183,7 @@ def generate_novel_beta_batch(
     *,
     exclude_specs: set[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Generate `batch_size` strictly unmined Beta model definitions under the <=2.0 ETH rule."""
+    """Generate `batch_size` maximally diverse, strictly unmined Beta specs (`>=0.1%` 1-digit spacing, `[0.01,0.05]` size)."""
     if batch_size <= 0:
         return []
     catalog = store.load_catalog()
@@ -136,33 +193,93 @@ def generate_novel_beta_batch(
         mined_specs |= set(exclude_specs)
     next_idx = int(catalog.get("total_trials", 0))
 
-    out: list[dict[str, Any]] = []
-    for spec, theme, hyp in _candidate_stream():
-        if spec in mined_specs:
-            continue
-        # Validate eagerly via create_signal_provider & enforce >1m/<1h signal TF + [0.01, 0.05] ETH per-order range
+    # Track already-mined signal families globally so genuinely new families get slight priority boost
+    seen_families_global = {
+        str(info.get("signal_name", "")).split(":", 1)[-1].split("_")[0]
+        for info in existing.values()
+        if info.get("signal_name")
+    }
+
+    pool = [item for item in _build_diverse_candidates() if item["spec"] not in mined_specs]
+    dedup_pool: list[dict[str, str]] = []
+    seen_pool: set[str] = set()
+    for item in pool:
+        if item["spec"] not in seen_pool:
+            seen_pool.add(item["spec"])
+            dedup_pool.append(item)
+
+    batch_sig_fams: Counter[str] = Counter()
+    batch_sp_specs: Counter[str] = Counter()
+    batch_sp_fams: Counter[str] = Counter()
+    batch_tfs: Counter[str] = Counter()
+    batch_tps: Counter[str] = Counter()
+    batch_szs: Counter[str] = Counter()
+    picked_items: list[dict[str, str]] = []
+
+    scan_cap = min(len(dedup_pool), max(350, batch_size * 40))
+    remaining = dedup_pool[:scan_cap]
+
+    while len(picked_items) < batch_size and remaining:
+        best_idx = 0
+        best_score = float("inf")
+        for idx, item in enumerate(remaining):
+            sig_fam = item["sig_family"]
+            sp_spec = item["sp_spec"]
+            sp_fam = item["sp_family"]
+            tf = item["tf"]
+            tp_spec = item["tp_spec"]
+            sz_spec = item["sz_spec"]
+
+            score = (
+                1000.0 * batch_sig_fams[sig_fam]
+                + 500.0 * batch_sp_specs[sp_spec]
+                + 150.0 * batch_sp_fams[sp_fam]
+                + 90.0 * batch_tfs[tf]
+                + 40.0 * batch_tps[tp_spec]
+                + 40.0 * batch_szs[sz_spec]
+                + idx * 0.01
+            )
+            if sig_fam.split("_", 1)[0] not in seen_families_global and batch_sig_fams[sig_fam] == 0:
+                score -= 50.0
+            if score < best_score:
+                best_score = score
+                best_idx = idx
+
+        chosen = remaining.pop(best_idx)
+        spec = chosen["spec"]
         create_signal_provider(spec)
-        sig_part = spec.split("@")[0].strip().lower()
+        parts = spec.split("@")
+        sig_part, sp_part, _tp_part, sz_part = parts[0].strip().lower(), parts[1].strip().lower(), parts[2], parts[3]
         if not sig_part.startswith(("tf5m:", "tf15m:", "tf30m:")):
             raise ValueError(f"beta_innovator signal {sig_part!r} must use 5m/15m/30m (>1m and <1h)")
-        sz_part = spec.split("@")[3]
+        _validate_one_digit_spacing(sp_part)
         sz_prov = create_size_provider(sz_part)
         if sz_prov.min_order_qty < 0.01 - 1e-12 or sz_prov.max_order_qty > 0.05 + 1e-12:
             raise ValueError(
                 f"beta_innovator size {sz_part!r} [{sz_prov.min_order_qty}, {sz_prov.max_order_qty}] "
                 "must stay within [0.01, 0.05] ETH per-order range"
             )
+
         mined_specs.add(spec)
+        batch_sig_fams[chosen["sig_family"]] += 1
+        batch_sp_specs[chosen["sp_spec"]] += 1
+        batch_sp_fams[chosen["sp_family"]] += 1
+        batch_tfs[chosen["tf"]] += 1
+        batch_tps[chosen["tp_spec"]] += 1
+        batch_szs[chosen["sz_spec"]] += 1
+        picked_items.append(chosen)
+
+    out: list[dict[str, Any]] = []
+    for chosen in picked_items:
         next_idx += 1
+        spec = chosen["spec"]
         mid = f"beta_{next_idx:03d}_{_slugify(spec)}"[:64].rstrip("_")
         out.append(
             {
                 "model_id": mid,
                 "signal_spec": spec,
-                "hypothesis": hyp,
-                "tags": ["beta_mining", theme],
+                "hypothesis": chosen["hypothesis"],
+                "tags": ["beta_mining", chosen["theme"]],
             }
         )
-        if len(out) >= batch_size:
-            break
     return out

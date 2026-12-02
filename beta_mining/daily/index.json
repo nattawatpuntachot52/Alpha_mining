@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-02T02:10:00Z",
+  "generated_at_utc": "2026-12-02T02:22:22Z",
   "latest_date": "2026-12-02",
   "total_days": 10,
   "dates": [
@@ -18,9 +18,9 @@
   "days": [
     {
       "batch_date": "2026-12-02",
-      "generated_at_utc": "2026-12-02T02:10:00Z",
-      "model_count": 20,
-      "qualified_count": 20,
+      "generated_at_utc": "2026-12-02T02:22:22Z",
+      "model_count": 30,
+      "qualified_count": 28,
       "model_ids": [
         "beta_193_tf15m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0",
         "beta_194_tf15m_spring_hooke_45_0_5_0_6_fixed_0_35_net_fixed_0_8",
@@ -41,10 +41,20 @@
         "beta_209_tf15m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_siz",
         "beta_210_tf15m_reynolds_lam_30_0_45_fixed_0_35_net_fixed_0_8_siz",
         "beta_211_tf15m_reynolds_lam_30_0_45_atr_60_4_5_0_35_1_40_net_dyn",
-        "beta_212_tf5m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size"
+        "beta_212_tf5m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size",
+        "beta_213_tf5m_thermo_grid_36_6_0_82_fixed_0_1_net_fixed_0_4_size",
+        "beta_214_tf15m_asym_skew_32_0_25_atr_60_4_5_0_1_1_5_net_fixed_1",
+        "beta_215_tf30m_squeeze_pulse_20_2_0_1_5_logret_60_3_8_0_1_1_2_ne",
+        "beta_216_tf30m_hawkes_flow_24_0_85_1_4_parkinson_60_4_2_0_1_1_8",
+        "beta_217_tf5m_reynolds_lam_30_0_45_ewma_logret_30_3_5_1_6_0_1_1",
+        "beta_218_tf15m_spring_hooke_45_0_5_0_6_inv_step_0_2_3_5_2_0_0_1",
+        "beta_219_tf5m_kalman_er_45_0_50_fixed_0_3_net_fixed_0_8_size_fix",
+        "beta_220_tf15m_kinematic_brake_20_0_25_logret_90_4_8_0_1_1_6_net",
+        "beta_221_tf30m_rsi_reversion_14_40_60_parkinson_45_3_5_0_1_1_4_n",
+        "beta_222_tf5m_rsi_trend_21_50_50_ewma_logret_60_4_8_1_8_0_1_1_8"
       ],
-      "best_cashflow_model_id": "beta_212_tf5m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size",
-      "best_cashflow_usd": 3492.8,
+      "best_cashflow_model_id": "beta_216_tf30m_hawkes_flow_24_0_85_1_4_parkinson_60_4_2_0_1_1_8",
+      "best_cashflow_usd": 3737.81,
       "lowest_dd_model_id": "beta_199_tf30m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0",
       "lowest_dd_pct": 5.53,
       "window_start_utc": "2024-03-07T00:00:00Z",

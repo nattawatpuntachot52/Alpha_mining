@@ -156,6 +156,14 @@ def humanize_beta_signal(signal_name: str, model_id: str = "") -> str:
         return "Reynolds"
     if low.startswith("kinematic_brake_"):
         return "Kinematic Brake"
+    if low.startswith("thermo_grid_"):
+        return "Thermo Entropy"
+    if low.startswith("asym_skew_"):
+        return "Semivar Skew"
+    if low.startswith("squeeze_pulse_"):
+        return "Vol Squeeze"
+    if low.startswith("hawkes_flow_"):
+        return "Hawkes Flow"
     if low.startswith("kalman_er_"):
         return "Kalman ER"
     if low.startswith("vwap_z_"):
