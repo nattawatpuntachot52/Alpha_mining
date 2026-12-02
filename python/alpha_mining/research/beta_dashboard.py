@@ -928,6 +928,7 @@ def render_dashboard_html(
       maxVol: 22,
       minR2: 0.05,
       minCf: 0,
+      minActivePct: 70,
       noLiq: true,
       onlyToday: false,
       topN: Number(PAYLOAD.top_n || 9)
@@ -940,7 +941,9 @@ def render_dashboard_html(
       const cfOk = Number(m.cashflow_net_usd || 0) >= BETA_GATES.minCf;
       const volOk = BETA_GATES.maxVol >= 60 || Number(m.ann_vol_pct || 0) <= BETA_GATES.maxVol;
       const r2Ok = BETA_GATES.minR2 <= 0 || Number(m.equity_r2 || 0) >= BETA_GATES.minR2;
-      return liqOk && ddOk && cfOk && volOk && r2Ok;
+      const actRaw = (m.active_trading_pct != null) ? Number(m.active_trading_pct) : Number(m.weekly_positive_cf_pct || 0);
+      const actOk = BETA_GATES.minActivePct <= 0 || Number(m.weekly_count || 0) <= 0 || actRaw >= BETA_GATES.minActivePct;
+      return liqOk && ddOk && cfOk && volOk && r2Ok && actOk;
     }}
 
     function computeBetaRankedPool() {{

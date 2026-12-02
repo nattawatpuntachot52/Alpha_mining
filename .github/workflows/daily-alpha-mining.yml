@@ -1,14 +1,12 @@
-name: "Daily Alpha Mining Factory (4 Rounds x 30 = 120 Models/Day | XAUUSD + ETHUSDT + NASDAQ)"
+name: "Daily Alpha Mining Factory (3 Rounds x 30 Passing = 30/Asset/Day | XAUUSD + ETHUSDT + NASDAQ)"
 
 on:
   schedule:
-    # Round 1: Daily 07:15 ICT (00:15 UTC) — 30 models (10 XAUUSD + 10 ETHUSDT + 10 NASDAQ)
+    # Round 1: Daily 07:15 ICT (00:15 UTC) — 10 gate-passing models per symbol
     - cron: "15 0 * * *"
-    # Round 2: Daily 11:15 ICT (04:15 UTC) — +30 models (60/day)
-    - cron: "15 4 * * *"
-    # Round 3: Daily 15:15 ICT (08:15 UTC) — +30 models (90/day)
-    - cron: "15 8 * * *"
-    # Round 4: Daily 19:15 ICT (12:15 UTC) — +30 models (accumulates to 120 models/day: 40 XAUUSD + 40 ETHUSDT + 40 NASDAQ)
+    # Round 2: Daily 13:15 ICT (06:15 UTC) — +10 gate-passing models per symbol (20/day each)
+    - cron: "15 6 * * *"
+    # Round 3: Daily 19:15 ICT (12:15 UTC) — +10 gate-passing models per symbol (30 passing/day each)
     - cron: "15 12 * * *"
   workflow_dispatch:
     inputs:
@@ -156,7 +154,9 @@ jobs:
             --per-symbol "$PER_SYMBOL" \
             --symbols "$SYMBOLS" \
             --round "$ROUND_NO" \
-            --max-rounds 4 \
+            --max-rounds 3 \
+            --require-gate-pass \
+            --max-attempts-per-symbol 80 \
             --days "$DAYS" \
             --oos-fraction 0.30 \
             --max-dd-gate 50 \

@@ -183,7 +183,20 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             return 0
         round_no = (max(existing_rounds) + 1) if existing_rounds else 1
 
-    batch_specs = _load_batch_specs(args, store)
+    require_gate_pass = bool(getattr(args, "require_gate_pass", False))
+    per_sym_target = int(args.per_symbol or 5)
+    max_attempts_per_sym = max(per_sym_target, int(getattr(args, "max_attempts_per_symbol", 80)))
+    req_syms = tuple(s.strip().upper() for s in str(args.symbols).split(",") if s.strip())
+
+    if require_gate_pass and args.batch_file is None:
+        batch_specs, _mode = select_next_alpha_batch(
+            args.queue_file,
+            store,
+            per_symbol=max_attempts_per_sym,
+            symbols=req_syms,
+        )
+    else:
+        batch_specs = _load_batch_specs(args, store)
     end_d = date.fromisoformat(args.end_date) if args.end_date else None
 
     # Cache loaded (symbol, timeframe, days_override) series so each dataset is fetched at most once per round.
@@ -191,9 +204,20 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
     loader_summary: dict[str, Any] = {"round_no": round_no, "datasets": {}}
 
     round_metrics: list[dict[str, Any]] = []
+    passed_by_sym: dict[str, int] = {s: 0 for s in req_syms}
+    attempted_by_sym: dict[str, int] = {s: 0 for s in req_syms}
+    rejected_total = 0
+
     for item in batch_specs:
         mid = str(item["model_id"])
         spec: AlphaSpec = item["spec"]
+        if require_gate_pass:
+            if passed_by_sym.get(spec.symbol, 0) >= per_sym_target:
+                continue
+            if attempted_by_sym.get(spec.symbol, 0) >= max_attempts_per_sym:
+                continue
+            attempted_by_sym[spec.symbol] = attempted_by_sym.get(spec.symbol, 0) + 1
+
         days_override = args.days if args.days > 0 else (spec.days if spec.days > 0 else None)
         cache_key = (spec.symbol, spec.timeframe, days_override)
         if cache_key not in series_cache:
@@ -227,6 +251,21 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             timeframe=spec.timeframe,
             direction=spec.direction,
         )
+        if require_gate_pass:
+            gate_ok = (
+                (not bool(res.liquidated))
+                and int(res.trades) >= int(args.min_trades)
+                and float(res.oos_return_pct) > 0.0
+                and float(res.max_drawdown_pct) <= float(args.max_dd_gate)
+            )
+            if not gate_ok:
+                rejected_total += 1
+                store.increment_trials(1)
+                continue
+            cur_trials = int(store.load_catalog().get("total_trials", 0)) + 1
+            mid = make_model_id(cur_trials, spec)
+            passed_by_sym[spec.symbol] = passed_by_sym.get(spec.symbol, 0) + 1
+
         rec = store.record_model_run(
             model_id=mid,
             batch_date=batch_date,
@@ -238,10 +277,17 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
         round_metrics.append(rec)
 
     batch_metrics = merge_batch_models(existing_day_models, round_metrics)
-    print(
-        f"Alpha Round {round_no} mined {len(round_metrics)} model(s); "
-        f"{batch_date} batch now holds {len(batch_metrics)} model(s)."
-    )
+    if require_gate_pass:
+        print(
+            f"Alpha Round {round_no} pass-quota mined {len(round_metrics)} gate-passing model(s) "
+            f"(by_sym={passed_by_sym}, rejected={rejected_total}); "
+            f"{batch_date} batch now holds {len(batch_metrics)} model(s)."
+        )
+    else:
+        print(
+            f"Alpha Round {round_no} mined {len(round_metrics)} model(s); "
+            f"{batch_date} batch now holds {len(batch_metrics)} model(s)."
+        )
 
     board = store.compute_ranking(
         top_n=args.top_n,
@@ -484,6 +530,17 @@ def _build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--top-n", type=int, default=DEFAULT_TOP_N)
     rd.add_argument("--max-dd-gate", type=float, default=DEFAULT_MAX_DD_GATE_PCT)
     rd.add_argument("--min-trades", type=int, default=DEFAULT_MIN_TRADES)
+    rd.add_argument(
+        "--require-gate-pass",
+        action="store_true",
+        help="Count only Hard-Gate-passing models toward --per-symbol (incrementing honest total_trials on rejects).",
+    )
+    rd.add_argument(
+        "--max-attempts-per-symbol",
+        type=int,
+        default=80,
+        help="Safety cap on candidate trials per symbol per round in --require-gate-pass mode.",
+    )
 
     nb = sub.add_parser("next-batch", help="Preview the next round's models from daily_queue.json.")
     nb.add_argument("--queue-file", type=Path, default=DEFAULT_QUEUE_FILE)
