@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-02T00:15:19Z",
+  "generated_at_utc": "2026-12-02T02:09:53Z",
   "ranking_rule": {
     "primary": "oos_sharpe_ann DESC",
     "secondary": "max_drawdown_pct ASC",

@@ -30,6 +30,7 @@ import re
 from typing import Any, Mapping, Sequence
 
 from .beta_store import compute_return_correlation_matrix
+from .portal_hub import humanize_beta_model, humanize_beta_signal
 from .stability import enrich_models_with_stability
 
 _SAFE_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -252,11 +253,23 @@ def render_dashboard_html(
         current_batch_metrics=batch_metrics,
     )
 
-    enriched_batch = enrich_models_with_stability(
-        batch_metrics, batch_series or {}, kind="beta", stability_map=stability_map
+    def _with_labels(rows: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for m in rows:
+            item = dict(m)
+            sig = str(item.get("signal_name") or item.get("signal_spec") or "")
+            mid = str(item.get("model_id") or "")
+            item["label"] = humanize_beta_model(item)
+            item["short_label"] = humanize_beta_model(item, short=True)
+            item["signal_label"] = humanize_beta_signal(sig, mid)
+            out.append(item)
+        return out
+
+    enriched_batch = _with_labels(
+        enrich_models_with_stability(batch_metrics, batch_series or {}, kind="beta", stability_map=stability_map)
     )
-    enriched_all = enrich_models_with_stability(
-        all_models_metrics, batch_series or {}, kind="beta", stability_map=stability_map
+    enriched_all = _with_labels(
+        enrich_models_with_stability(all_models_metrics, batch_series or {}, kind="beta", stability_map=stability_map)
     )
 
     embedded_data = {
@@ -439,7 +452,7 @@ def render_dashboard_html(
     table {{ width: 100%; border-collapse: collapse; font-size: 11.5px; }}
     th, td {{ padding: 6px 6px; border-bottom: 1px solid var(--bm-border); text-align: left; white-space: nowrap; }}
     th {{ color: var(--bm-muted); font-weight: 600; }}
-    .mid-trunc {{ display: inline-block; max-width: 175px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }}
+    .mid-trunc {{ display: inline-block; max-width: 280px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }}
     td.num, th.num {{ text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }}
     tr.data-row {{ cursor: pointer; }}
     tr.data-row:hover, tr.data-row.selected {{ background: var(--bm-surface); }}
@@ -976,6 +989,8 @@ def render_dashboard_html(
     }}
 
     function shortLabel(modelId) {{
+      const m = MODEL_MAP.get(modelId);
+      if (m && (m.short_label || m.label)) return m.short_label || m.label;
       return String(modelId || "").replace(/^beta_\\d+_/, "");
     }}
 
@@ -2508,8 +2523,8 @@ def render_dashboard_html(
             <span class="muted mono">${{cardBadge}}</span>
             <span class="badge ${{pass ? 'badge-pass' : 'badge-fail'}}" title="Gate (Max DD ≤ ${{BETA_GATES.ddCap}}% · Vol ≤ ${{BETA_GATES.maxVol}}% · R² ≥ ${{Number(BETA_GATES.minR2).toFixed(2)}}${{BETA_GATES.noLiq ? ' · No Liq' : ''}}${{BETA_GATES.minCf > 0 ? ' · CF ≥ $' + BETA_GATES.minCf : ''}})">${{pass ? 'PASS' : 'FAIL'}}</span>
           </div>
-          <div class="mono m-card-id" title="${{escHtml(m.model_id)}}">${{escHtml(m.model_id)}}</div>
-          <div class="muted m-card-sub" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_name)}}</div>
+          <div class="mono m-card-id" title="${{escHtml(m.model_id)}}">${{escHtml(m.label || m.model_id)}}</div>
+          <div class="muted m-card-sub" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_label || m.signal_name)}}</div>
           <div class="mono" style="font-size:12px;display:flex;flex-direction:column;gap:2px;">
             <div style="display:flex;justify-content:space-between;gap:8px;"><span>${{cfLbl}}</span><strong class="${{st.cashflow >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(st.cashflow)}}</strong></div>
             <div style="display:flex;justify-content:space-between;gap:8px;"><span>AVG Weekly</span><span class="${{st.avgWeekly >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(st.avgWeekly)}}</span></div>
@@ -2552,8 +2567,8 @@ def render_dashboard_html(
           switchTab("ranking");
         }});
         tr.innerHTML = `
-          <td class="mono" style="font-weight:700;" title="${{escHtml(m.model_id)}}"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${{escHtml(color)}};margin-right:6px;vertical-align:middle;"></span><span class="mid-trunc">${{escHtml(m.model_id)}}</span></td>
-          <td class="mono muted" title="${{escHtml(m.signal_name)}}"><span class="mid-trunc" style="max-width:130px;">${{escHtml(m.signal_name)}}</span></td>
+          <td class="mono" style="font-weight:700;" title="${{escHtml(m.model_id)}}"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${{escHtml(color)}};margin-right:6px;vertical-align:middle;"></span><span class="mid-trunc">${{escHtml(m.label || m.model_id)}}</span></td>
+          <td class="mono muted" title="${{escHtml(m.signal_name)}}"><span class="mid-trunc" style="max-width:140px;">${{escHtml(m.signal_label || m.signal_name)}}</span></td>
           <td class="num">${{fmtUsd(st.finalEquity, false)}}</td>
           <td class="num ${{st.returnPct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(st.returnPct)}}</td>
           <td class="num warn" style="font-weight:700;"${{ddNote}}>-${{Number(st.maxDdPct).toFixed(2)}}%</td>
@@ -2574,9 +2589,9 @@ def render_dashboard_html(
     function renderInspector(m) {{
       if (!m) return;
       selectedId = m.model_id;
-      document.getElementById("insp-id").textContent = m.model_id;
+      document.getElementById("insp-id").textContent = m.label ? `${{m.label}} (${{m.model_id}})` : m.model_id;
       document.getElementById("insp-meta").textContent =
-        `Trial #${{m.trial_number}} · ${{m.signal_name}} · ${{m.symbol}} (${{m.zone_high}}→${{m.zone_low}}) · ${{Number(m.bar_count || 0).toLocaleString()}} bars`;
+        `Trial #${{m.trial_number}} · ${{m.signal_label || m.signal_name}} · ${{m.symbol}} (${{m.zone_high}}→${{m.zone_low}}) · ${{Number(m.bar_count || 0).toLocaleString()}} bars`;
       document.getElementById("insp-cf").textContent = `${{fmtUsd(m.cashflow_net_usd)}} (+${{Number(m.cashflow_pct).toFixed(2)}}%)`;
       document.getElementById("insp-dd").textContent = `${{Number(m.max_drawdown_pct).toFixed(2)}}% ($${{Number(m.max_drawdown_abs).toLocaleString()}})`;
       document.getElementById("insp-wk").textContent = `${{fmtUsd(m.avg_weekly_cf_usd || 0)}} / wk (${{m.weekly_count || 0}} wks)`;
@@ -2709,8 +2724,8 @@ def render_dashboard_html(
         tr.innerHTML = `
           <td class="mono" style="font-weight:700;">${{m.passGate ? "#" + rk : "—"}}</td>
           <td>
-            <div class="mono mid-trunc" style="font-weight:700;max-width:185px;" title="${{escHtml(m.model_id)}}">${{escHtml(m.model_id)}}</div>${{todayTag}}
-            <div class="muted mid-trunc" style="font-size:11px;max-width:205px;" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_name)}} · #${{Number(m.trial_number || 0)}}</div>
+            <div class="mono mid-trunc" style="font-weight:700;max-width:290px;" title="${{escHtml(m.model_id)}}">${{escHtml(m.label || m.model_id)}}</div>${{todayTag}}
+            <div class="muted mid-trunc" style="font-size:11px;max-width:290px;" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_label || m.signal_name)}} · #${{Number(m.trial_number || 0)}}</div>
           </td>
           <td class="num pos" style="font-weight:700;">${{fmtUsd(m.cashflow_net_usd)}}</td>
           <td class="num pos">${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
@@ -2742,8 +2757,8 @@ def render_dashboard_html(
         }});
         tr.innerHTML = `
           <td class="mono">#${{Number(m.trial_number || 0)}}</td>
-          <td class="mono" style="font-weight:700;">${{escHtml(m.model_id)}}</td>
-          <td class="mono">${{escHtml(m.signal_name)}}</td>
+          <td class="mono" style="font-weight:700;" title="${{escHtml(m.model_id)}}">${{escHtml(m.label || m.model_id)}}</td>
+          <td class="mono" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_label || m.signal_name)}}</td>
           <td class="mono">${{escHtml(m.batch_date)}}</td>
           <td class="mono">${{escHtml(m.zone_high)}}→${{escHtml(m.zone_low)}}</td>
           <td class="num pos">${{fmtUsd(m.cashflow_net_usd)}}</td>
@@ -2916,7 +2931,24 @@ def render_portal_index_html(
         resolved_latest = str(sorted_days[0]["batch_date"])
     else:
         resolved_latest = ""
-    top_ranked = list(ranking_board.get("top_ranked") or [])
+    top_ranked = []
+    id_labels: dict[str, str] = {}
+    for row in (ranking_board.get("top_ranked") or []):
+        r = dict(row)
+        sig = str(r.get("signal_name") or r.get("signal_spec") or "")
+        mid = str(r.get("model_id") or "")
+        r["label"] = humanize_beta_model(r)
+        r["short_label"] = humanize_beta_model(r, short=True)
+        r["signal_label"] = humanize_beta_signal(sig, mid)
+        if mid:
+            id_labels[mid] = r["short_label"]
+        top_ranked.append(r)
+    for d in sorted_days:
+        for mid in [*(d.get("model_ids") or []), d.get("best_cashflow_model_id"), d.get("lowest_dd_model_id")]:
+            s_mid = str(mid or "").strip()
+            if s_mid and s_mid not in id_labels:
+                m_num = re.match(r"^beta_(\d+)", s_mid)
+                id_labels[s_mid] = f"B-{int(m_num.group(1)):03d}" if m_num else s_mid
     rule = ranking_board.get("ranking_rule", {})
     top_n = int(rule.get("top_n", 9))
     dd_cap = float(rule.get("hard_gates", {}).get("max_drawdown_pct_limit", 40.0))
@@ -2932,6 +2964,7 @@ def render_portal_index_html(
         "dd_cap": dd_cap,
         "days": sorted_days,
         "top_ranked": top_ranked,
+        "id_labels": id_labels,
     }
     safe_json = _safe_inline_json(portal_payload)
     has_latest_dash = bool(resolved_latest) and (
@@ -3176,6 +3209,8 @@ def render_portal_index_html(
     }}
 
     function shortLabel(modelId) {{
+      const map = PORTAL.id_labels || {{}};
+      if (map[modelId]) return map[modelId];
       return String(modelId || "").replace(/^beta_\\d+_/, "");
     }}
 
@@ -3189,7 +3224,9 @@ def render_portal_index_html(
 
       const top1 = (PORTAL.top_ranked || [])[0];
       if (top1) {{
-        document.getElementById("hub-top1").textContent = top1.model_id;
+        const topEl = document.getElementById("hub-top1");
+        topEl.textContent = top1.short_label || top1.label || top1.model_id;
+        topEl.title = top1.label || top1.model_id;
         document.getElementById("hub-top1-sub").textContent = `CF ${{fmtUsd(top1.cashflow_net_usd)}} · DD ${{Number(top1.max_drawdown_pct).toFixed(2)}}%`;
       }}
 
@@ -3221,8 +3258,8 @@ def render_portal_index_html(
           : escHtml(r.batch_date || "-");
         tr.innerHTML = `
           <td class="mono" style="font-weight:700;">#${{Number(r.rank || 0)}}</td>
-          <td class="mono" style="font-weight:700;">${{escHtml(r.model_id)}}</td>
-          <td class="mono muted">${{escHtml(r.signal_name)}}</td>
+          <td class="mono" style="font-weight:700;" title="${{escHtml(r.model_id)}}">${{escHtml(r.label || r.model_id)}}</td>
+          <td class="mono muted" title="${{escHtml(r.signal_name)}}">${{escHtml(r.signal_label || r.signal_name)}}</td>
           <td class="mono">${{dateCell}}</td>
           <td class="num pos" style="font-weight:700;">${{fmtUsd(r.cashflow_net_usd)}}</td>
           <td class="num pos">${{fmtUsd(r.avg_weekly_cf_usd || 0)}}</td>

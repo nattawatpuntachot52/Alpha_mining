@@ -22,23 +22,39 @@ _SAFE_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _FAMILY_LABELS = {
     "momentum_roc": "Momentum",
     "ma_cross": "MA Cross",
-    "heiken_ma_cross": "Heiken Ashi MA",
-    "donchian_breakout": "Donchian Breakout",
-    "session_time": "Session Time",
-    "impulse_efficiency": "Impulse Efficiency",
-    "ibs_reversion": "IBS Mean Reversion",
+    "heiken_ma_cross": "Heikin MA",
+    "donchian_breakout": "Donchian",
+    "session_time": "Session",
+    "impulse_efficiency": "Impulse ER",
+    "ibs_reversion": "IBS Reversion",
     "rsi_reversion": "RSI Reversion",
     "rsi_regime": "RSI Trend",
-    "bollinger_reversion": "Bollinger Reversion",
+    "bollinger_reversion": "Bollinger",
     "vol_expansion_breakout": "ATR Breakout",
-    "asia_range_breakout": "Asia Range Breakout",
-    "calendar_turn": "Calendar Window",
+    "asia_range_breakout": "Asia Breakout",
+    "calendar_turn": "Calendar",
+    "hurst_variance_regime": "Hurst VR",
+    "vwap_volume_dislocation": "VWAP Surge",
+    "liquidity_sweep_reversal": "Sweep Reversal",
+    "kalman_efficiency_trend": "Kalman Trend",
+    "asymmetric_semivariance": "Semivar Skew",
+    "compositional_signal": "2-Layer Combo",
+    "kinematic_jerk_momentum": "Kinematic Jerk",
+    "damped_oscillator_reversion": "Hooke Spring",
+    "thermo_entropy_regime": "Thermo Entropy",
+    "fluid_reynolds_breakout": "Reynolds Flow",
 }
 
 _DIR_LABELS = {
     "long_only": "Buy อย่างเดียว",
     "short_only": "Sell อย่างเดียว",
     "long_short": "Buy & Sell",
+}
+
+_DIR_SHORT = {
+    "long_only": "L",
+    "short_only": "S",
+    "long_short": "L/S",
 }
 
 
@@ -61,62 +77,187 @@ def _read_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def _extract_trial_code(prefix: str, trial_num: Any, model_id: str, pattern: str) -> str:
+    n = 0
+    if trial_num is not None:
+        try:
+            n = int(trial_num)
+        except (TypeError, ValueError):
+            n = 0
+    if n <= 0 and model_id:
+        m = re.match(pattern, str(model_id).strip())
+        if m:
+            n = int(m.group(1))
+    return f"{prefix}-{n:03d}" if n > 0 else ""
+
+
 def humanize_alpha_model(row: dict[str, Any]) -> str:
-    """Turn cryptic model rows into concise human-readable titles."""
+    """Option 1 Alpha display name: `A-290 · Kalman Trend · NASDAQ 4H (L/S)`."""
+    mid = str(row.get("model_id", ""))
+    code = _extract_trial_code("A", row.get("trial_number"), mid, r"^alpha_(\d+)")
     fam = str(row.get("family", ""))
     params = row.get("params") if isinstance(row.get("params"), dict) else {}
+    sym = str(row.get("symbol", "")).upper()
     tf = str(row.get("timeframe", "")).upper()
-    base = _FAMILY_LABELS.get(fam, fam.replace("_", " ").title() or str(row.get("model_id", "")))
-    detail = ""
+    dir_tag = _DIR_SHORT.get(str(row.get("direction", "")), "")
+
+    base = _FAMILY_LABELS.get(fam, fam.replace("_", " ").title() or mid)
+    strat = base
     if fam in {"ma_cross", "heiken_ma_cross"} and "fast" in params and "slow" in params:
         ma = str(params.get("ma", "MA")).upper()
-        detail = f"{ma} {params['fast']}/{params['slow']}"
-        base = "Heiken " + detail if fam == "heiken_ma_cross" else detail
-        detail = ""
+        core = f"{ma} {params['fast']}/{params['slow']}"
+        strat = f"Heikin {core}" if fam == "heiken_ma_cross" else core
+    elif fam == "compositional_signal":
+        gf = _FAMILY_LABELS.get(str(params.get("gate_family", "")), str(params.get("gate_family", ""))[:10])
+        ef = _FAMILY_LABELS.get(str(params.get("entry_family", "")), str(params.get("entry_family", ""))[:10])
+        if gf and ef:
+            strat = f"Combo ({gf} → {ef})"
     elif fam == "momentum_roc" and "lookback" in params:
-        detail = f"{params['lookback']} แท่ง"
+        strat = f"Momentum {params['lookback']}"
     elif fam == "donchian_breakout" and "entry" in params and "exit" in params:
-        detail = f"{params['entry']}/{params['exit']}"
+        strat = f"Donchian {params['entry']}/{params['exit']}"
     elif fam == "session_time" and "start_hour_utc" in params and "end_hour_utc" in params:
-        detail = f"{int(params['start_hour_utc']):02d}:00–{int(params['end_hour_utc']):02d}:00 UTC"
+        strat = f"Session {int(params['start_hour_utc']):02d}–{int(params['end_hour_utc']):02d} UTC"
     elif fam == "calendar_turn" and params.get("days_of_month"):
         rng = params["days_of_month"][0]
-        detail = f"วันที่ {rng[0]}–{rng[1]}"
+        strat = f"Calendar D{rng[0]}–{rng[1]}"
     elif fam in {"rsi_reversion", "rsi_regime"} and "period" in params:
-        detail = f"RSI({params['period']})"
-    label = f"{base} {detail}".strip()
-    return f"{label} ({tf})" if tf else label
+        kind = "Rev" if fam == "rsi_reversion" else "Trend"
+        strat = f"RSI({params['period']}) {kind}"
+
+    ctx_parts = [p for p in (sym, tf) if p]
+    ctx = " ".join(ctx_parts)
+    if dir_tag:
+        ctx = f"{ctx} ({dir_tag})" if ctx else f"({dir_tag})"
+    parts = [p for p in (code, strat, ctx) if p]
+    return " · ".join(parts) if parts else mid
 
 
 def humanize_beta_signal(signal_name: str, model_id: str = "") -> str:
-    """Format LGB154 grid signal names cleanly for human reading."""
-    s = (signal_name or model_id).strip()
+    """Format LGB154 Beta signal name cleanly with timeframe badge (e.g. `Reynolds [5m]`)."""
+    raw = (signal_name or "").strip()
+    if not raw and "@" in model_id:
+        raw = model_id.split("@", 1)[0]
+    s = raw or model_id.strip()
     low = s.lower()
     if low.startswith("tf") and ":" in low:
         tf_part, inner = s.split(":", 1)
-        tf_lbl = tf_part[2:].upper()
-        return f"{humanize_beta_signal(inner)} ({tf_lbl})"
+        tf_lbl = tf_part[2:].lower()
+        return f"{humanize_beta_signal(inner)} [{tf_lbl}]"
+    if low in {"pure_grid", "always_on", "grid_only"}:
+        return "Pure Grid"
     if low in {"ha", "baseline"}:
         return "Heikin-Ashi"
     if low == "ha_1m":
-        return "Heikin-Ashi (1m)"
+        return "Heikin-Ashi [1m]"
+    if low.startswith("spring_hooke_"):
+        return "Hooke Spring"
+    if low.startswith("reynolds_lam_"):
+        return "Reynolds"
+    if low.startswith("kinematic_brake_"):
+        return "Kinematic Brake"
+    if low.startswith("kalman_er_"):
+        return "Kalman ER"
+    if low.startswith("vwap_z_"):
+        return "VWAP Z"
+    if low.startswith("sweep_rev_"):
+        return "Liquidity Sweep"
+    if low == "ema_cross":
+        return "EMA 9/21"
     if low.startswith("ema_"):
         parts = low.split("_")
         if len(parts) == 3:
-            return f"EMA Cross {parts[1]}/{parts[2]}"
+            return f"EMA {parts[1]}/{parts[2]}"
+    if low == "supertrend":
+        return "Supertrend 10/3"
     if low.startswith("supertrend_"):
         parts = s.split("_")
         if len(parts) == 3:
-            return f"Supertrend ({parts[1]}, {parts[2]})"
+            return f"Supertrend {parts[1]}/{parts[2]}"
     if low.startswith("rsi_reversion_"):
         parts = low.split("_")
         if len(parts) == 5:
-            return f"RSI({parts[2]}) Reversion {parts[3]}/{parts[4]}"
+            return f"RSI({parts[2]}) Rev"
     if low.startswith("rsi_trend_"):
         parts = low.split("_")
         if len(parts) == 5:
-            return f"RSI({parts[2]}) Trend {parts[3]}/{parts[4]}"
+            return f"RSI({parts[2]}) Trend"
     return s
+
+
+def _fmt_beta_spacing(sp_spec: str, row: dict[str, Any]) -> str:
+    low = sp_spec.strip().lower()
+    if low.startswith("fixed_"):
+        val = low.replace("fixed_", "").rstrip("0").rstrip(".") or low.replace("fixed_", "")
+        return f"กริด {val}%"
+    if low.startswith("atr_"):
+        return "กริด ATR"
+    if low.startswith("parkinson_"):
+        return "กริด Park"
+    if low.startswith("logret_"):
+        return "กริด LogRet"
+    if low.startswith("ewma_"):
+        return "กริด EWMA"
+    if low.startswith("inv_step_"):
+        return "กริด Inv"
+    sp_avg = row.get("effective_spacing_avg_pct") or row.get("spacing_pct")
+    if sp_avg is not None:
+        return f"กริด {float(sp_avg):g}%"
+    return sp_spec or "กริด"
+
+
+def _fmt_beta_tp(tp_spec: str) -> str:
+    low = tp_spec.strip().lower()
+    if low.startswith("net_fixed_"):
+        val = low.replace("net_fixed_", "").rstrip("0").rstrip(".") or low.replace("net_fixed_", "")
+        return f"TP +{val}%"
+    if low.startswith("net_dyn"):
+        return "TP Dyn"
+    if "legacy" in low or low == "ppc":
+        return "TP Legacy"
+    return f"TP {tp_spec}" if tp_spec else "TP"
+
+
+def _fmt_beta_size(sz_spec: str) -> str:
+    low = sz_spec.strip().lower()
+    parts = low.split("_")
+    if len(parts) >= 3 and parts[0] == "size" and parts[1] == "fixed":
+        return parts[2]
+    if len(parts) >= 3 and parts[0] == "size" and parts[1] == "usd":
+        bounds = f" ({parts[3]}–{parts[4]})" if len(parts) >= 5 else ""
+        return f"${parts[2]}{bounds}"
+    if len(parts) >= 4 and parts[0] == "size" and parts[1] == "prog":
+        return f"Prog {parts[2]}–{parts[3]}"
+    if len(parts) >= 3 and parts[0] == "size" and parts[1] == "invvol":
+        return f"InvVol {parts[2]}"
+    if len(parts) >= 3 and parts[0] == "size" and parts[1] == "eqpct":
+        return f"Eq {parts[2]}%"
+    return sz_spec
+
+
+def humanize_beta_model(row: dict[str, Any], *, short: bool = False) -> str:
+    """Option 1 Beta display name: `B-212 · Reynolds [5m] · กริด 0.4% | TP +1% | $35 (0.01–0.05)`."""
+    mid = str(row.get("model_id", ""))
+    code = _extract_trial_code("B", row.get("trial_number"), mid, r"^beta_(\d+)")
+    raw_spec = str(row.get("signal_spec") or "")
+    parts = [p.strip() for p in raw_spec.split("@")] if raw_spec else []
+    sig_raw = str(row.get("signal_name") or (parts[0] if parts else "") or mid)
+    sig_lbl = humanize_beta_signal(sig_raw, mid)
+    if "[" not in sig_lbl:
+        sig_lbl = f"{sig_lbl} [1m]"
+
+    sp_spec = str(row.get("spacing_spec") or (parts[1] if len(parts) >= 2 else ""))
+    tp_spec = str(row.get("tp_mode_label") or (parts[2] if len(parts) >= 3 else ""))
+    sz_spec = str(row.get("size_spec") or (parts[3] if len(parts) >= 4 else ""))
+
+    sp_txt = _fmt_beta_spacing(sp_spec, row)
+    if short:
+        sp_short = sp_txt.replace("กริด ", "")
+        return " ".join(p for p in (code, sig_lbl, sp_short) if p)
+
+    spec_bits = [b for b in (sp_txt, _fmt_beta_tp(tp_spec), _fmt_beta_size(sz_spec)) if b]
+    spec_str = " | ".join(spec_bits)
+    return " · ".join(p for p in (code, sig_lbl, spec_str) if p)
 
 
 def _clean_days(raw_days: Any) -> list[dict[str, Any]]:
@@ -154,7 +295,8 @@ def _slim_beta_item(r: dict[str, Any]) -> dict[str, Any]:
     return {
         "rank": int(r.get("rank", 0)),
         "model_id": mid,
-        "title": humanize_beta_signal(sig, mid),
+        "title": humanize_beta_model(r),
+        "signal_label": humanize_beta_signal(sig, mid),
         "cashflow_net_usd": round(float(r.get("cashflow_net_usd", 0.0)), 2),
         "cashflow_pct": round(float(r.get("cashflow_pct", 0.0)), 1),
         "avg_weekly_cf_usd": round(float(r.get("avg_weekly_cf_usd", 0.0)), 2),

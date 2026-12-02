@@ -1,0 +1,86 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-model-display-names-opt1-20261202",
+  "title": "Option 1 Concise Human-Readable Model Display Names Across Portal, Library, Alpha & Beta Dashboards",
+  "public_summary": "Introduce unified Option 1 human-readable display names (e.g., 'A-290 · Kalman Trend · NASDAQ 4H (L/S)' and 'B-212 · Reynolds [5m] · กริด 0.4% | TP +1% | $35 (0.01–0.05)') across portal_hub.py, model_library.py, alpha_dashboard.py, and beta_dashboard.py while keeping internal model_id storage paths unchanged, and rebuild all Alpha and Beta HTML dashboards.",
+  "domain": "quant_research",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Existing 400 Alpha models and 212 Beta models on main (at 46566cd)",
+    "Raw family/signal_spec strings across 23 Alpha families and 12 Beta signal types"
+  ],
+  "outputs": [
+    "Complete _FAMILY_LABELS, humanize_alpha_model, humanize_beta_signal, and humanize_beta_model in portal_hub.py",
+    "Updated UI label rendering in model_library.py, alpha_dashboard.py, and beta_dashboard.py",
+    "Unit test assertions for Option 1 naming in test_portal_hub.py",
+    "Rebuilt Alpha and Beta daily dashboards + archive hubs across all archived dates"
+  ],
+  "variables": [
+    "Presentation-only formatting: internal model_id folders, spec JSONs, and metrics JSONs stay unchanged",
+    "Both full display labels (A-XXX / B-XXX + strategy + specs) and compact chart labels (B-XXX Signal [TF] spacing) provided consistently"
+  ],
+  "constraints": [
+    "Zero CDN / 100% self-contained offline HTML and valid ES6 JS across all generated pages",
+    "Preserve CLI paths and tooltips containing raw model_id for exact reproducibility"
+  ],
+  "assumptions": [
+    "Users scan daily dashboards and top-9 boards faster with standardized code + strategy + key-parameter names than truncated 64-char snake_case IDs"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "alpha-ovca validate-brief and Rust fmt/test/clippy pass",
+    "All 37 Python tests pass including Option 1 formatter assertions and node --check JS validation",
+    "Live GitHub Pages index.html, library.html, alpha/ and beta/ dashboards reflect clean Option 1 model names"
+  ],
+  "hypothesis": {
+    "statement": "Standardized Option 1 display names (short code + readable strategy + timeframe + grid/TP/size tags) eliminate operator confusion across all 612 models without mutating persistent model identities.",
+    "economic_rationale": "Clear visual identification speeds manual audit of regime fit, risk limits, and multi-timeframe behavior.",
+    "alternative_explanations": [
+      "Formatting change has zero impact on backtest numerical outputs"
+    ],
+    "falsification_criteria": [
+      "Any dashboard fails JS syntax check, breaks offline rendering, or mutates backtest catalog IDs"
+    ]
+  },
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "Presentation-only change; underlying backtest metrics, fees, funding, and gates unchanged"
+    ],
+    "leakage_controls": [
+      "No strategy or signal computation touched; only HTML/JSON label rendering updated"
+    ],
+    "multiple_testing_plan": "Cumulative counts unchanged (Alpha=400, Beta=212)",
+    "oos_validation_plan": "Verified identical catalog counts and rebuilt all archived dashboards",
+    "target_proof_level": "correctness"
+  },
+  "governance": {
+    "solver_actor": "engineer-model-naming-ui",
+    "verifier_actor": "verifier-ci-suite",
+    "reviewer_actor": "ovca-reviewer-bot",
+    "auditor_actor": "katherine-conditioner-audit"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-model-display-names-opt1-001",
+    "granted_by": "owner",
+    "objective": "Deploy Option 1 concise human-readable model display names across all research web portals",
+    "scope": [
+      "python/alpha_mining",
+      "python/tests",
+      "alpha_mining",
+      "beta_mining",
+      "workflows/runs"
+    ],
+    "constraints": [
+      "Do not rename model_id directories or alter historical backtest numbers",
+      "Do not modify live bot.py or governance charters"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-12-02T02:10:00Z"
+}

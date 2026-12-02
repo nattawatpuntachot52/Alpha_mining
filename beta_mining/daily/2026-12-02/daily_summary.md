@@ -1,6 +1,6 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-12-02)
 
-- **Generated (UTC):** `2026-12-02T01:03:21Z`
+- **Generated (UTC):** `2026-12-02T02:09:56Z`
 - **Batch Models Tested Today:** `20` | **Cumulative Total Trials (`N_trials`):** `212`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 

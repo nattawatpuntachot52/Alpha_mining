@@ -1,7 +1,7 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-11-29)
 
-- **Generated (UTC):** `2026-11-30T02:15:50Z`
-- **Batch Models Tested Today:** `27` | **Cumulative Total Trials (`N_trials`):** `137`
+- **Generated (UTC):** `2026-12-02T02:09:56Z`
+- **Batch Models Tested Today:** `27` | **Cumulative Total Trials (`N_trials`):** `212`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
 ## 1. สรุปโมเดลที่ Mine วันนี้ (2026-11-29 — 27 โมเดล)
@@ -45,7 +45,7 @@
 | **#3** | `beta_121_pure_grid_fixed_1_0_net_fixed_3_0_size_prog_0_015_0_055` | #121 | `2026-11-29` | **+4166.89** | 25.28% | 1.65x | +2.73% | NO |
 | **#4** | `beta_120_pure_grid_fixed_1_0_net_fixed_2_0_size_prog_0_015_0_055` | #120 | `2026-11-29` | **+4131.20** | 25.09% | 1.65x | +2.62% | NO |
 | **#5** | `beta_136_pure_grid_fixed_0_80_net_fixed_3_0_size_usd_85` | #136 | `2026-11-30` | **+3944.91** | 25.33% | 1.56x | +1.73% | NO |
-| **#6** | `beta_134_vwap_z_60_0_6_0_4_fixed_1_0_net_fixed_3_0_size_prog_0_0` | #134 | `2026-11-30` | **+3884.36** | 25.86% | 1.50x | -0.08% | NO |
-| **#7** | `beta_115_pure_grid_fixed_1_0_net_fixed_5_0_size_fixed_0_03` | #115 | `2026-11-29` | **+3818.70** | 27.74% | 1.38x | -2.14% | NO |
-| **#8** | `beta_133_kalman_er_30_0_55_fixed_0_80_net_fixed_2_5_size_usd_85` | #133 | `2026-11-30` | **+3774.95** | 25.61% | 1.47x | +0.23% | NO |
-| **#9** | `beta_113_pure_grid_fixed_1_0_net_fixed_3_0_size_fixed_0_03` | #113 | `2026-11-29` | **+3763.57** | 27.65% | 1.36x | -2.33% | NO |
+| **#6** | `beta_138_pure_grid_fixed_0_60_net_fixed_1_5_size_usd_85` | #138 | `2026-11-30` | **+3939.53** | 28.41% | 1.39x | -3.48% | NO |
+| **#7** | `beta_134_vwap_z_60_0_6_0_4_fixed_1_0_net_fixed_3_0_size_prog_0_0` | #134 | `2026-11-30` | **+3884.36** | 25.86% | 1.50x | -0.08% | NO |
+| **#8** | `beta_115_pure_grid_fixed_1_0_net_fixed_5_0_size_fixed_0_03` | #115 | `2026-11-29` | **+3818.70** | 27.74% | 1.38x | -2.14% | NO |
+| **#9** | `beta_159_kalman_er_45_0_50_fixed_0_60_net_fixed_1_5_size_usd_85` | #159 | `2026-12-01` | **+3780.81** | 28.10% | 1.35x | +7.94% | NO |

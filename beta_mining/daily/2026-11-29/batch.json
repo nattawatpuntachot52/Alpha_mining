@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "batch_date": "2026-11-29",
-  "generated_at_utc": "2026-11-30T02:15:52Z",
+  "generated_at_utc": "2026-12-02T02:09:59Z",
   "model_count": 27,
   "rounds": [
     1,
@@ -696,7 +696,7 @@
         "would_liquidate": false,
         "closed_trades_count": 12
       },
-      "current_top9_rank": 9
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -872,7 +872,7 @@
         "would_liquidate": false,
         "closed_trades_count": 5
       },
-      "current_top9_rank": 7
+      "current_top9_rank": 8
     },
     {
       "schema_version": "1.0",

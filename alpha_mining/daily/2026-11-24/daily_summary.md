@@ -1,9 +1,9 @@
 # Alpha_mining — Alpha Mining Daily Summary (2026-11-24)
 
-- **Generated (UTC):** `2026-12-01T16:33:06Z`
-- **Models Tested Today:** `30` (`ETHUSDT`: 10, `NASDAQ`: 10, `XAUUSD`: 10) | **Rounds:** `[1, 2, 3]` | **Cumulative Trials (`N_trials`):** `390`
+- **Generated (UTC):** `2026-12-02T02:09:53Z`
+- **Models Tested Today:** `30` (`ETHUSDT`: 10, `NASDAQ`: 10, `XAUUSD`: 10) | **Rounds:** `[1, 2, 3]` | **Cumulative Trials (`N_trials`):** `400`
 - **Top-9 Rule:** `OOS Sharpe DESC -> Max DD ASC` | **Hard Gates:** `no liquidation`, `trades >= 30`, `OOS profit > 0`, `Max DD <= 50%`
-- **Multiple-testing:** expected max daily Sharpe under H0 for `N=390` trials = `1.232417`; `DSR≈` is the probability a model beats that haircut.
+- **Multiple-testing:** expected max daily Sharpe under H0 for `N=400` trials = `1.221526`; `DSR≈` is the probability a model beats that haircut.
 - **Asset feeds:** XAUUSD uses `PAXGUSDT` spot proxy (2 bps/side); ETHUSDT uses Binance USD-M perp (5 bps/side); NASDAQ uses Binance USD-M `QQQUSDT` perp proxy (5 bps/side).
 
 ## 1. โมเดลที่ Mine วันนี้ (2026-11-24 — 30 โมเดล)

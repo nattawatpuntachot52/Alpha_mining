@@ -730,7 +730,7 @@ def render_portal_index_html(
         )
 
     top_rows = "".join(
-        f"<tr><td>#{int(r['rank'])}</td><td>{e(str(r['model_id']))}</td><td>{e(str(r.get('symbol')))}</td>"
+        f"<tr><td>#{int(r['rank'])}</td><td title='{e(str(r['model_id']))}'><b>{e(humanize_alpha_model(r))}</b></td><td>{e(str(r.get('symbol')))}</td>"
         f"<td>{e(str(r.get('timeframe')))}</td><td>{float(r.get('oos_sharpe_ann', 0)):.2f}</td>"
         f"<td>{float(r.get('oos_return_pct', 0)):+.1f}%</td><td>{float(r.get('max_drawdown_pct', 0)):.1f}%</td>"
         f"<td>{float(r.get('dsr_approx', 0)):.2f}</td></tr>"

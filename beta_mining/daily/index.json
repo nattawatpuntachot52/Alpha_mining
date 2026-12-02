@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-02T01:03:22Z",
+  "generated_at_utc": "2026-12-02T02:10:00Z",
   "latest_date": "2026-12-02",
   "total_days": 10,
   "dates": [
@@ -18,7 +18,7 @@
   "days": [
     {
       "batch_date": "2026-12-02",
-      "generated_at_utc": "2026-12-02T01:03:22Z",
+      "generated_at_utc": "2026-12-02T02:10:00Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -57,7 +57,7 @@
     },
     {
       "batch_date": "2026-12-01",
-      "generated_at_utc": "2026-12-01T15:05:12Z",
+      "generated_at_utc": "2026-12-02T02:10:00Z",
       "model_count": 40,
       "qualified_count": 40,
       "model_ids": [
@@ -116,7 +116,7 @@
     },
     {
       "batch_date": "2026-11-30",
-      "generated_at_utc": "2026-11-30T08:51:05Z",
+      "generated_at_utc": "2026-12-02T02:09:59Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -155,7 +155,7 @@
     },
     {
       "batch_date": "2026-11-29",
-      "generated_at_utc": "2026-11-30T02:15:52Z",
+      "generated_at_utc": "2026-12-02T02:09:59Z",
       "model_count": 27,
       "qualified_count": 27,
       "model_ids": [
@@ -201,7 +201,7 @@
     },
     {
       "batch_date": "2026-11-28",
-      "generated_at_utc": "2026-11-30T02:15:51Z",
+      "generated_at_utc": "2026-12-02T02:09:59Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -240,7 +240,7 @@
     },
     {
       "batch_date": "2026-11-27",
-      "generated_at_utc": "2026-11-30T02:15:51Z",
+      "generated_at_utc": "2026-12-02T02:09:58Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -279,7 +279,7 @@
     },
     {
       "batch_date": "2026-11-26",
-      "generated_at_utc": "2026-11-30T02:15:51Z",
+      "generated_at_utc": "2026-12-02T02:09:58Z",
       "model_count": 35,
       "qualified_count": 35,
       "model_ids": [
@@ -333,7 +333,7 @@
     },
     {
       "batch_date": "2026-11-25",
-      "generated_at_utc": "2026-11-30T02:15:51Z",
+      "generated_at_utc": "2026-12-02T02:09:58Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -372,7 +372,7 @@
     },
     {
       "batch_date": "2026-11-24",
-      "generated_at_utc": "2026-11-30T02:15:50Z",
+      "generated_at_utc": "2026-12-02T02:09:57Z",
       "model_count": 10,
       "qualified_count": 10,
       "model_ids": [
@@ -401,7 +401,7 @@
     },
     {
       "batch_date": "2026-11-23",
-      "generated_at_utc": "2026-11-30T02:15:50Z",
+      "generated_at_utc": "2026-12-02T02:09:57Z",
       "model_count": 5,
       "qualified_count": 5,
       "model_ids": [
