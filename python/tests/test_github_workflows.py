@@ -867,6 +867,58 @@ jobs:
         self.assertNotIn("if: ${{ secrets.", text)
         self.assertNotIn("| head -n 1", text)
 
+    def test_all_workflow_jobs_declare_explicit_timeout_minutes(self) -> None:
+        missing: list[str] = []
+        for wf in sorted(WORKFLOWS_DIR.glob("*.yml")):
+            lines = wf.read_text(encoding="utf-8").splitlines()
+            in_jobs = False
+            jobs_indent = -1
+            job_indent: int | None = None
+            current_job: str | None = None
+            has_timeout = False
+
+            def _flush() -> None:
+                if current_job is not None and not has_timeout:
+                    missing.append(f"{wf.name}: job '{current_job}' missing timeout-minutes")
+
+            for raw in lines:
+                stripped = raw.strip()
+                if not stripped or stripped.startswith("#"):
+                    continue
+                indent = len(raw) - len(raw.lstrip(" "))
+                clean = _strip_inline_comment(raw).strip()
+                if not clean:
+                    continue
+                if re.match(r"^jobs\s*:$", clean):
+                    in_jobs = True
+                    jobs_indent = indent
+                    job_indent = None
+                    current_job = None
+                    has_timeout = False
+                    continue
+                if in_jobs and indent <= jobs_indent:
+                    _flush()
+                    in_jobs = False
+                    current_job = None
+                    continue
+                if not in_jobs:
+                    continue
+                if job_indent is None and indent > jobs_indent:
+                    job_indent = indent
+                if indent == job_indent:
+                    jm = re.match(r"^([A-Za-z0-9_-]+)\s*:\s*$", clean)
+                    if jm:
+                        _flush()
+                        current_job = jm.group(1)
+                        has_timeout = False
+                elif current_job is not None and indent > (job_indent or 0):
+                    tm = re.match(r"^timeout-minutes\s*:\s*(\d+)\s*$", clean)
+                    if tm and int(tm.group(1)) > 0:
+                        has_timeout = True
+            _flush()
+
+        self.assertEqual(missing, [], "\n".join(missing))
+
 
 if __name__ == "__main__":
     unittest.main()
