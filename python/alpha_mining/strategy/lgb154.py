@@ -990,6 +990,187 @@ class KinematicBrakeSignal:
         return self._state
 
 
+class ThermoEntropyGridSignal:
+    """Thermodynamic Shannon Entropy Grid (`thermo_grid_<window>_<bins>_<ent_thresh>`): arms BUY grid during ordered / rebounding states and pauses during high-entropy crash cascades."""
+
+    def __init__(self, window: int = 36, bins: int = 6, ent_thresh: float = 0.82, *, name: str | None = None) -> None:
+        if window < 10 or bins < 3 or not (0.2 <= ent_thresh <= 1.0):
+            raise ValueError("invalid ThermoEntropyGridSignal parameters")
+        self.window = int(window)
+        self.bins = int(bins)
+        self.ent_thresh = float(ent_thresh)
+        self._name = name or f"thermo_grid_{self.window}_{self.bins}_{self.ent_thresh:g}"
+        self._prev_close: float | None = None
+        self._rets: deque[float] = deque(maxlen=self.window)
+        self._state = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._prev_close = None
+        self._rets.clear()
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        c = max(float(bar.close), 1e-9)
+        if self._prev_close is not None:
+            ret = math.log(c / max(self._prev_close, 1e-9))
+            self._rets.append(ret)
+            if len(self._rets) >= max(8, self.window // 2):
+                mn = min(self._rets)
+                mx = max(self._rets)
+                span = mx - mn
+                if span <= 1e-12:
+                    norm_h = 0.0
+                else:
+                    counts = [0] * self.bins
+                    for r in self._rets:
+                        idx = min(self.bins - 1, max(0, int(((r - mn) / span) * self.bins)))
+                        counts[idx] += 1
+                    n = len(self._rets)
+                    h_val = -sum((cnt / n) * math.log(cnt / n) for cnt in counts if cnt > 0)
+                    norm_h = h_val / math.log(self.bins)
+                if norm_h > self.ent_thresh and ret < 0.0:
+                    self._state = -1
+                elif norm_h <= self.ent_thresh or ret > 0.0:
+                    self._state = 1
+        self._prev_close = c
+        return self._state
+
+
+class AsymmetricSemivarianceGridSignal:
+    """Downside vs Upside Semivariance Skew Grid (`asym_skew_<window>_<skew_thresh>`): blocks BUYs when downside crash variance dominates upside recovery variance."""
+
+    def __init__(self, window: int = 32, skew_thresh: float = 0.25, *, name: str | None = None) -> None:
+        if window < 8 or not (0.0 <= skew_thresh <= 0.95):
+            raise ValueError("invalid AsymmetricSemivarianceGridSignal parameters")
+        self.window = int(window)
+        self.skew_thresh = float(skew_thresh)
+        self._name = name or f"asym_skew_{self.window}_{self.skew_thresh:g}"
+        self._prev_close: float | None = None
+        self._rets: deque[float] = deque(maxlen=self.window)
+        self._state = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._prev_close = None
+        self._rets.clear()
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        c = max(float(bar.close), 1e-9)
+        if self._prev_close is not None:
+            r = (c - self._prev_close) / max(self._prev_close, 1e-9)
+            self._rets.append(r)
+            if len(self._rets) >= max(6, self.window // 2):
+                rv_up = sum(x * x for x in self._rets if x > 0.0)
+                rv_dn = sum(x * x for x in self._rets if x < 0.0)
+                tot = rv_up + rv_dn
+                if tot > 1e-18:
+                    skew = (rv_up - rv_dn) / tot
+                    self._state = -1 if skew < -self.skew_thresh else 1
+        self._prev_close = c
+        return self._state
+
+
+class VolatilitySqueezeGridSignal:
+    """Bollinger-vs-Keltner Volatility Squeeze Grid (`squeeze_pulse_<period>_<bb_mult>_<kc_mult>`): arms grid during compression & upside expansion, pauses on downside squeeze break."""
+
+    def __init__(self, period: int = 20, bb_mult: float = 2.0, kc_mult: float = 1.5, *, name: str | None = None) -> None:
+        if period < 5 or bb_mult <= 0.1 or kc_mult <= 0.1:
+            raise ValueError("invalid VolatilitySqueezeGridSignal parameters")
+        self.period = int(period)
+        self.bb_mult = float(bb_mult)
+        self.kc_mult = float(kc_mult)
+        self._name = name or f"squeeze_pulse_{self.period}_{self.bb_mult:g}_{self.kc_mult:g}"
+        self._closes: deque[float] = deque(maxlen=self.period)
+        self._trs: deque[float] = deque(maxlen=self.period)
+        self._prev_close: float | None = None
+        self._state = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._closes.clear()
+        self._trs.clear()
+        self._prev_close = None
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        c = float(bar.close)
+        h = float(bar.high)
+        l = float(bar.low)
+        tr = (h - l) if self._prev_close is None else max(h - l, abs(h - self._prev_close), abs(l - self._prev_close))
+        self._prev_close = c
+        self._closes.append(c)
+        self._trs.append(tr)
+        if len(self._closes) >= self.period:
+            mid = sum(self._closes) / len(self._closes)
+            var = sum((x - mid) ** 2 for x in self._closes) / len(self._closes)
+            sd = math.sqrt(max(0.0, var))
+            atr = sum(self._trs) / len(self._trs)
+            in_squeeze = (self.bb_mult * sd) <= (self.kc_mult * atr)
+            kc_low = mid - self.kc_mult * atr
+            if not in_squeeze and c < kc_low:
+                self._state = -1
+            else:
+                self._state = 1
+        return self._state
+
+
+class HawkesExhaustionGridSignal:
+    """Self-Exciting Hawkes Shock Intensity Grid (`hawkes_flow_<window>_<decay>_<ratio>`): pauses during self-exciting crash cascades and arms BUY grid when downward intensity cools."""
+
+    def __init__(self, window: int = 24, decay: float = 0.85, ratio: float = 1.4, *, name: str | None = None) -> None:
+        if window < 5 or not (0.2 <= decay < 0.99) or ratio <= 0.5:
+            raise ValueError("invalid HawkesExhaustionGridSignal parameters")
+        self.window = int(window)
+        self.decay = float(decay)
+        self.ratio = float(ratio)
+        self._name = name or f"hawkes_flow_{self.window}_{self.decay:g}_{self.ratio:g}"
+        self._alpha = 2.0 / (self.window + 1.0)
+        self._prev_close: float | None = None
+        self._atr: float | None = None
+        self._i_up = 0.0
+        self._i_dn = 0.0
+        self._state = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._prev_close = None
+        self._atr = None
+        self._i_up = 0.0
+        self._i_dn = 0.0
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        c = float(bar.close)
+        h = float(bar.high)
+        l = float(bar.low)
+        tr = (h - l) if self._prev_close is None else max(h - l, abs(h - self._prev_close), abs(l - self._prev_close))
+        self._atr = tr if self._atr is None else (self._alpha * tr + (1.0 - self._alpha) * self._atr)
+        if self._prev_close is not None and self._atr > 1e-12:
+            shock = (c - self._prev_close) / self._atr
+            self._i_up = self.decay * self._i_up + max(0.0, shock)
+            self._i_dn = self.decay * self._i_dn + max(0.0, -shock)
+            if self._i_dn > self.ratio * max(self._i_up, 0.25):
+                self._state = -1
+            else:
+                self._state = 1
+        self._prev_close = c
+        return self._state
+
+
 class PureGridSignal:
     """Simultaneous two-sided Pure Grid (`pure_grid` / `always_on`): keeps limit BUY levels and resting NET TP SELLs active simultaneously without indicator lag."""
 
@@ -1230,10 +1411,27 @@ def create_signal_provider(spec: str) -> SignalProvider:
         parts = key.split("_")
         if len(parts) == 4:
             return KinematicBrakeSignal(int(parts[2]), float(parts[3]), name=key)
+    if key.startswith("thermo_grid_"):
+        parts = key.split("_")
+        if len(parts) == 5:
+            return ThermoEntropyGridSignal(int(parts[2]), int(parts[3]), float(parts[4]), name=key)
+    if key.startswith("asym_skew_"):
+        parts = key.split("_")
+        if len(parts) == 4:
+            return AsymmetricSemivarianceGridSignal(int(parts[2]), float(parts[3]), name=key)
+    if key.startswith("squeeze_pulse_"):
+        parts = key.split("_")
+        if len(parts) == 5:
+            return VolatilitySqueezeGridSignal(int(parts[2]), float(parts[3]), float(parts[4]), name=key)
+    if key.startswith("hawkes_flow_"):
+        parts = key.split("_")
+        if len(parts) == 5:
+            return HawkesExhaustionGridSignal(int(parts[2]), float(parts[3]), float(parts[4]), name=key)
     raise ValueError(
         f"unknown signal spec {spec!r}; try one of: pure_grid, ha_1m, ema_9_21, "
         "rsi_reversion, rsi_trend, supertrend_10_3, kalman_er_30_0.55, vwap_z_60_-0.6_0.4, "
-        "sweep_rev_30, spring_hooke_45_-0.5_0.6, reynolds_lam_30_0.45, kinematic_brake_20_0.25"
+        "sweep_rev_30, spring_hooke_45_-0.5_0.6, reynolds_lam_30_0.45, kinematic_brake_20_0.25, "
+        "thermo_grid_36_6_0.82, asym_skew_32_0.25, squeeze_pulse_20_2.0_1.5, hawkes_flow_24_0.85_1.4"
     )
 
 

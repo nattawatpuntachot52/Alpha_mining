@@ -320,21 +320,31 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             store = BetaModelStore(Path(tmp) / "beta_store")
-            b1 = generate_novel_beta_batch(store, 15)
-            self.assertEqual(len(b1), 15)
+            b1 = generate_novel_beta_batch(store, 10)
+            self.assertEqual(len(b1), 10)
             specs1 = {m["signal_spec"] for m in b1}
-            self.assertEqual(len(specs1), 15)
-            # Confirm round generator mixes fixed and dynamic sizing within [0.01, 0.05] ETH
-            self.assertTrue(any("size_usd_" in s or "size_prog_" in s for s in specs1))
-            self.assertTrue(any("size_fixed_0.01" in s for s in specs1))
+            self.assertEqual(len(specs1), 10)
+            sig_families = set()
+            sp_specs = set()
             for s in specs1:
-                sz_part = s.split("@")[3]
+                sig_part, sp_part, _tp_part, sz_part = s.split("@")
+                self.assertTrue(sig_part.startswith(("tf5m:", "tf15m:", "tf30m:")))
+                inner = sig_part.split(":", 1)[1]
+                toks = inner.split("_")
+                fam_key = "_".join(toks[:2]) if toks[0] == "rsi" else toks[0]
+                sig_families.add(fam_key)
+                sp_specs.add(sp_part)
+                self.assertGreaterEqual(create_spacing_provider(sp_part).min_spacing_pct, 0.1 - 1e-12)
                 sz_p = create_size_provider(sz_part)
                 self.assertGreaterEqual(sz_p.min_order_qty, 0.01 - 1e-12)
                 self.assertLessEqual(sz_p.max_order_qty, 0.05 + 1e-12)
-                self.assertTrue(s.split("@")[0].startswith(("tf5m:", "tf15m:", "tf30m:")))
+            # Confirm genuine per-round diversity (10 distinct signal families + 10 distinct 1-digit spacings)
+            self.assertEqual(len(sig_families), 10)
+            self.assertEqual(len(sp_specs), 10)
             self.assertEqual({s.split("@")[0].split(":", 1)[0] for s in specs1}, {"tf5m", "tf15m", "tf30m"})
-            b2 = generate_novel_beta_batch(store, 15, exclude_specs=specs1)
+            self.assertTrue(any("size_usd_" in s or "size_prog_" in s for s in specs1))
+            self.assertTrue(any("size_fixed_" in s for s in specs1))
+            b2 = generate_novel_beta_batch(store, 10, exclude_specs=specs1)
             self.assertTrue(specs1.isdisjoint({m["signal_spec"] for m in b2}))
 
             # Verify CLI strictly rejects --max-position-qty > 2.0 ETH
@@ -402,18 +412,37 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
 
         cfg = _cfg_2eth()
         opt = BacktestOptions(initial_capital=Decimal("10000"), fill_mode="strict_cross", record_trades=False)
-        for tf_sig in ("tf5m:ha", "tf15m:spring_hooke_45_-0.5_0.6", "tf30m:reynolds_lam_30_0.45"):
+        for tf_sig in (
+            "tf5m:ha",
+            "tf15m:spring_hooke_45_-0.5_0.6",
+            "tf30m:reynolds_lam_30_0.45",
+            "tf5m:thermo_grid_36_6_0.82",
+            "tf15m:asym_skew_32_0.25",
+            "tf30m:squeeze_pulse_20_2.0_1.5",
+            "tf15m:hawkes_flow_24_0.85_1.4",
+        ):
             res = run_lgb154_backtest(
                 _synth_crash_rebound_bars(360),
                 cfg,
                 signal_provider=create_signal_provider(tf_sig),
-                spacing_provider=create_spacing_provider("fixed_0.50"),
-                tp_policy=create_tp_policy("net_fixed_1.5"),
+                spacing_provider=create_spacing_provider("fixed_0.1"),
+                tp_policy=create_tp_policy("net_fixed_0.4"),
                 size_provider=create_size_provider("size_usd_45_0.01_0.05"),
                 options=opt,
             )
             self.assertLessEqual(res.max_open_qty, 2.0 + 1e-9)
             self.assertEqual(res.signal_name, tf_sig)
+
+        # Verify causal prefix-invariance for all 4 new innovation signal families
+        for innov_sig in (
+            "tf5m:thermo_grid_12_5_0.82",
+            "tf15m:asym_skew_8_0.25",
+            "tf5m:squeeze_pulse_6_2.0_1.5",
+            "tf15m:hawkes_flow_6_0.85_1.4",
+        ):
+            pa = create_signal_provider(innov_sig)
+            pb = create_signal_provider(innov_sig)
+            self.assertEqual([pa.on_closed_bar(b) for b in bars_a[:185]], [pb.on_closed_bar(b) for b in bars_b[:185]])
 
 
 if __name__ == "__main__":

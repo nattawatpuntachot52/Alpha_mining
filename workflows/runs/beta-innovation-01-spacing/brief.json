@@ -1,0 +1,85 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-beta-innovation-01-spacing-20261202",
+  "title": "0.1% 1-Digit Minimum Spacing, 4 New Innovative Beta Grid Signals & Per-Round Maximal Diversity Picker",
+  "public_summary": "Add 4 brand-new causal Beta Grid signal families (ThermoEntropyGridSignal, AsymmetricSemivarianceGridSignal, VolatilitySqueezeGridSignal, HawkesExhaustionGridSignal) in lgb154.py, enforce minimum 0.1% 1-decimal-digit spacing across Fixed and Dynamic providers, redesign beta_innovator.py with a greedy maximal-diversity batch picker (10 distinct signal families and 10 distinct spacings per 10-model round), update UI explainers, and run live Round 3 (beta_213..222).",
+  "domain": "quant_research",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Existing Beta catalog on main (212 trials) + Binance Vision 1,000d um/ETHUSDT 1m OHLCV & 8h funding rates",
+    "Owner directive: 0.1% minimum 1-digit spacing + genuine intra-round & inter-round innovation"
+  ],
+  "outputs": [
+    "4 new causal signal providers (thermo_grid, asym_skew, squeeze_pulse, hawkes_flow) in lgb154.py",
+    "Greedy intra-round diversity picker + 0.1% 1-digit spacing validator in beta_innovator.py",
+    "Updated Option 1 labels and Thai explainers in portal_hub.py and model_library.py",
+    "Unit causality + diversity tests in test_beta_spacing.py and live 2026-12-02 Round 3 (beta_213..222)"
+  ],
+  "variables": [
+    "Signal timeframes strictly 5m, 15m, 30m (>1m and <1h); execution & Max DD remain 1m",
+    "Spacing >= 0.1% strictly 1 decimal digit; order size strictly [0.01, 0.05] ETH under <= 2.0 ETH cap"
+  ],
+  "constraints": [
+    "Zero-lookahead verified by prefix-invariance causality tests across all 4 new signal families",
+    "Every 10-model round achieves 10 distinct signal families and >= 8 distinct spacings"
+  ],
+  "assumptions": [
+    "Intra-round exploration across uncorrelated physical/statistical signals & volatility-adaptive spacings prevents monotonous cloning and surfaces superior CF/DD combinations"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "alpha-ovca validate-brief and Rust fmt/test/clippy pass",
+    "All Python tests pass including 4 new signal causality tests and 10-family round diversity assertion",
+    "2026-12-02 Round 3 (beta_213..222) executes cleanly on 1,000d ETHUSDT and publishes to GitHub Pages"
+  ],
+  "hypothesis": {
+    "statement": "Introducing thermodynamic entropy, asymmetric semivariance, volatility squeeze, and Hawkes exhaustion signals alongside 0.1% 1-digit multi-regime spacings uncovers higher-efficiency cashflow models than repeating fixed heuristics.",
+    "economic_rationale": "Different ETH volatility regimes (tight calm chop vs parabolic squeeze vs self-exciting crash cascades) reward distinct microstructure/physics filters and spacing geometries.",
+    "alternative_explanations": [
+      "Ultra-tight 0.1% spacing and trend-lagging squeeze filters increase gross inventory turnover and can breach 40% DD under prolonged unidirectional drawdowns"
+    ],
+    "falsification_criteria": [
+      "Any new signal leaks future bars, spacing generator emits <0.1% or >1 decimal digit, or intra-round batch repeats the same signal family"
+    ]
+  },
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "ETHUSDT Binance USD-M perp, 1,000d 1m OHLCV, strict_cross maker/taker + 8h historical funding"
+    ],
+    "leakage_controls": [
+      "Prefix-invariance test verifies future bars never affect past signals for thermo_grid, asym_skew, squeeze_pulse, and hawkes_flow"
+    ],
+    "multiple_testing_plan": "10 diverse unmined trials (beta_213..222) increment cumulative total_trials from 212 to 222",
+    "oos_validation_plan": "Full 1,000d walk-forward simulation + 30d -46% stress crash test",
+    "target_proof_level": "correctness"
+  },
+  "governance": {
+    "solver_actor": "engineer-beta-innovation-diversity",
+    "verifier_actor": "verifier-ci-suite",
+    "reviewer_actor": "ovca-reviewer-bot",
+    "auditor_actor": "katherine-conditioner-audit"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-beta-innovation-01-spacing-001",
+    "granted_by": "owner",
+    "objective": "Implement 0.1% 1-digit spacing, 4 innovative Beta signals, and intra-round diversity picker, run Round 3, and deploy to web portal",
+    "scope": [
+      "python/alpha_mining",
+      "python/tests",
+      "beta_mining",
+      "workflows/runs"
+    ],
+    "constraints": [
+      "Strictly <= 2.0 ETH portfolio cap, [0.01, 0.05] ETH per-order size, >= 0.1% 1-digit spacing",
+      "Do not modify live bot.py or governance charters"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-12-02T02:23:00Z"
+}
