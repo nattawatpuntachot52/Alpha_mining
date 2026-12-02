@@ -13,6 +13,7 @@ Supports four transparent sources without hard third-party dependencies:
 
 from __future__ import annotations
 
+import calendar
 import csv
 import io
 import json
@@ -296,14 +297,14 @@ def fetch_binance_vision_klines(
     current_ym = (today_utc.year, today_utc.month)
 
     months = _iter_months(start_date, end_date)
-    monthly_jobs: list[tuple[str, Path]] = []
+    monthly_jobs: list[tuple[int, int, str, Path]] = []
     daily_jobs: list[tuple[str, Path]] = []
 
     for y, m in months:
         if (y, m) < current_ym:
             fname = f"{sym}-{interval}-{y:04d}-{m:02d}.zip"
             url = f"{BINANCE_VISION_BASE}/{prefix}/monthly/klines/{sym}/{interval}/{fname}"
-            monthly_jobs.append((url, target_dir / fname))
+            monthly_jobs.append((y, m, url, target_dir / fname))
         else:
             # Current incomplete month: fetch completed daily ZIPs up to min(end_date, today - 1)
             day_start = max(start_date, date(y, m, 1))
@@ -315,8 +316,7 @@ def fetch_binance_vision_klines(
                 daily_jobs.append((url, target_dir / fname))
                 cur += timedelta(days=1)
 
-    all_jobs = monthly_jobs + daily_jobs
-    stats = {"cached_files": 0, "downloaded_files": 0, "missing_files": 0}
+    stats = {"cached_files": 0, "downloaded_files": 0, "missing_files": 0, "fallback_daily_files": 0}
 
     def _fetch_one(url: str, dest: Path) -> tuple[Path | None, str]:
         if dest.is_file() and dest.stat().st_size > 0:
@@ -330,9 +330,23 @@ def fetch_binance_vision_klines(
         return None, "missing"
 
     resolved_files: list[Path] = []
+    missing_months: list[tuple[int, int]] = []
+
     with ThreadPoolExecutor(max_workers=max(1, max_workers)) as pool:
-        futs = [pool.submit(_fetch_one, url, dest) for url, dest in all_jobs]
-        for fut in as_completed(futs):
+        m_futs = {pool.submit(_fetch_one, url, dest): (y, m) for y, m, url, dest in monthly_jobs}
+        d_futs = [pool.submit(_fetch_one, url, dest) for url, dest in daily_jobs]
+        for fut in as_completed(m_futs):
+            ym = m_futs[fut]
+            path_out, status_str = fut.result()
+            if status_str == "cached" and path_out is not None:
+                stats["cached_files"] += 1
+                resolved_files.append(path_out)
+            elif status_str == "downloaded" and path_out is not None:
+                stats["downloaded_files"] += 1
+                resolved_files.append(path_out)
+            else:
+                missing_months.append(ym)
+        for fut in as_completed(d_futs):
             path_out, status_str = fut.result()
             if status_str == "cached" and path_out is not None:
                 stats["cached_files"] += 1
@@ -342,6 +356,33 @@ def fetch_binance_vision_klines(
                 resolved_files.append(path_out)
             else:
                 stats["missing_files"] += 1
+
+        # Automatic monthly -> daily fallback for any past month whose monthly rollup ZIP is not published yet (e.g. days 1-5 of a new month)
+        if missing_months:
+            fallback_jobs: list[tuple[str, Path]] = []
+            for y, m in sorted(missing_months):
+                last_dom = calendar.monthrange(y, m)[1]
+                day_start = max(start_date, date(y, m, 1))
+                day_end = min(end_date, date(y, m, last_dom), today_utc - timedelta(days=1))
+                cur = day_start
+                while cur <= day_end:
+                    fname = f"{sym}-{interval}-{cur.strftime('%Y-%m-%d')}.zip"
+                    url = f"{BINANCE_VISION_BASE}/{prefix}/daily/klines/{sym}/{interval}/{fname}"
+                    fallback_jobs.append((url, target_dir / fname))
+                    cur += timedelta(days=1)
+            fb_futs = [pool.submit(_fetch_one, url, dest) for url, dest in fallback_jobs]
+            for fut in as_completed(fb_futs):
+                path_out, status_str = fut.result()
+                if status_str == "cached" and path_out is not None:
+                    stats["cached_files"] += 1
+                    stats["fallback_daily_files"] += 1
+                    resolved_files.append(path_out)
+                elif status_str == "downloaded" and path_out is not None:
+                    stats["downloaded_files"] += 1
+                    stats["fallback_daily_files"] += 1
+                    resolved_files.append(path_out)
+                else:
+                    stats["missing_files"] += 1
 
     start_ms = int(datetime(start_date.year, start_date.month, start_date.day, tzinfo=timezone.utc).timestamp() * 1000)
     end_dt = datetime(end_date.year, end_date.month, end_date.day, 23, 59, 59, 999000, tzinfo=timezone.utc)
