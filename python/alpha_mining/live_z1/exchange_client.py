@@ -11,17 +11,19 @@ verification that `clientOrderId` begins with the bot's own prefix (`Z1B218`).
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_CEILING, ROUND_DOWN, ROUND_FLOOR
 import hashlib
 import hmac
+import http.client
 import json
 import math
+import ssl
+import threading
 import time
 from typing import Any, Callable
-import urllib.error
 import urllib.parse
-import urllib.request
 
 from ..strategy.lgb154 import Bar
 
@@ -68,14 +70,65 @@ class SymbolFilters:
 HttpTransport = Callable[[str, str, dict[str, str], float], tuple[int, str]]
 
 
+_TLS_POOL = threading.local()
+_SSL_CONTEXT = ssl.create_default_context()
+
+
+def _get_pooled_conn(scheme: str, netloc: str, timeout: float) -> http.client.HTTPConnection:
+    conns: dict[tuple[str, str], http.client.HTTPConnection] | None = getattr(_TLS_POOL, "conns", None)
+    if conns is None:
+        conns = {}
+        _TLS_POOL.conns = conns
+    key = (scheme, netloc)
+    conn = conns.get(key)
+    if conn is None:
+        if scheme == "https":
+            conn = http.client.HTTPSConnection(netloc, timeout=timeout, context=_SSL_CONTEXT)
+        else:
+            conn = http.client.HTTPConnection(netloc, timeout=timeout)
+        conns[key] = conn
+    else:
+        conn.timeout = timeout
+    return conn
+
+
+def _drop_pooled_conn(scheme: str, netloc: str) -> None:
+    conns: dict[tuple[str, str], http.client.HTTPConnection] | None = getattr(_TLS_POOL, "conns", None)
+    if not conns:
+        return
+    conn = conns.pop((scheme, netloc), None)
+    if conn is not None:
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+
 def _default_transport(method: str, url: str, headers: dict[str, str], timeout: float) -> tuple[int, str]:
-    req = urllib.request.Request(url, headers=headers, method=method.upper())
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return int(resp.status), resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        body = exc.read().decode("utf-8", errors="replace")
-        return int(exc.code), body
+    """Thread-local HTTP/1.1 Keep-Alive transport avoiding per-call TLS handshakes."""
+    parsed = urllib.parse.urlparse(url)
+    target = parsed.path + (f"?{parsed.query}" if parsed.query else "")
+    req_headers = {"Connection": "keep-alive", **headers}
+    method_u = method.upper()
+    # Safe to retry stale keep-alive socket drop once for GET or idempotent clientOrderId DELETE.
+    max_attempts = 2 if method_u in {"GET", "DELETE"} else 1
+    last_exc: Exception | None = None
+    for attempt in range(max_attempts):
+        conn = _get_pooled_conn(parsed.scheme, parsed.netloc, timeout)
+        try:
+            conn.request(method_u, target, headers=req_headers)
+            resp = conn.getresponse()
+            raw = resp.read().decode("utf-8", errors="replace")
+            if resp.getheader("Connection", "").lower() == "close":
+                _drop_pooled_conn(parsed.scheme, parsed.netloc)
+            return int(resp.status), raw
+        except (http.client.HTTPException, OSError) as exc:
+            _drop_pooled_conn(parsed.scheme, parsed.netloc)
+            last_exc = exc
+            if attempt + 1 >= max_attempts:
+                raise
+    assert last_exc is not None
+    raise last_exc
 
 
 def _parse_decimal(val: Any, default: str = "0") -> Decimal:
@@ -225,14 +278,19 @@ class BinanceUmClient:
 
     def fetch_account_summary(self) -> dict[str, Any]:
         """Return normalized exchange balance/position metrics cleanly for UI display."""
-        acct = self._call("GET", self.trade_base_url, self._private_path("account"), signed=True)
-        positions = self._call(
-            "GET",
-            self.trade_base_url,
-            self._private_path("positionRisk"),
-            {"symbol": self.symbol},
-            signed=True,
-        )
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f_acct = pool.submit(self._call, "GET", self.trade_base_url, self._private_path("account"), None, signed=True)
+            f_pos = pool.submit(
+                self._call, "GET", self.trade_base_url, self._private_path("positionRisk"), {"symbol": self.symbol}, signed=True
+            )
+            f_bal = (
+                pool.submit(self._call, "GET", self.trade_base_url, self._private_path("balance"), None, signed=True)
+                if self.account_type == "PORTFOLIO_MARGIN"
+                else None
+            )
+            acct = f_acct.result()
+            positions = f_pos.result()
+            bal_rows = f_bal.result() if f_bal is not None else None
         pos_list = positions if isinstance(positions, list) else []
         matching = [p for p in pos_list if str(p.get("symbol", "")).upper() == self.symbol]
         pos_qty = sum((float(p.get("positionAmt") or 0.0) for p in matching), 0.0)
@@ -240,7 +298,6 @@ class BinanceUmClient:
         mark_price = max((float(p.get("markPrice") or 0.0) for p in matching), default=0.0)
 
         if self.account_type == "PORTFOLIO_MARGIN":
-            bal_rows = self._call("GET", self.trade_base_url, self._private_path("balance"), signed=True)
             usdc_row = next(
                 (r for r in (bal_rows if isinstance(bal_rows, list) else []) if str(r.get("asset", "")).upper() == "USDC"),
                 {},
