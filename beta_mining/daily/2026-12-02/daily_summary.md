@@ -1,10 +1,10 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-12-02)
 
-- **Generated (UTC):** `2026-12-02T05:10:44Z`
-- **Batch Models Tested Today:** `30` | **Cumulative Total Trials (`N_trials`):** `222`
+- **Generated (UTC):** `2026-12-02T05:58:27Z`
+- **Batch Models Tested Today:** `40` | **Cumulative Total Trials (`N_trials`):** `232`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
-## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-02 — 30 โมเดล)
+## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-02 — 40 โมเดล)
 
 | Model ID | Signal | Spacing (Avg%) | Realized Cashflow | Wk+ % | Max DD (%) | CF / DD | MTM Return | Crash -46% DD | Trades (Win%) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -38,6 +38,16 @@
 | `beta_220_tf15m_kinematic_brake_20_0_25_logret_90_4_8_0_1_1_6_net` | `tf15m:kinematic_brake_20_0.25` | `logret_90_4.8_0.1_1.6` (0.87%) | +3076.72 (+30.77%) | 33.1% | 21.45% | 1.43x | +18.26% | 6.33% | 283 (100.0%) |
 | `beta_221_tf30m_rsi_reversion_14_40_60_parkinson_45_3_5_0_1_1_4_n` | `tf30m:rsi_reversion_14_40_60` | `parkinson_45_3.5_0.1_1.4` (0.34%) | +2934.03 (+29.34%) | 66.9% | 28.27% | 1.04x | +3.54% | 8.70% | 1,876 (100.0%) |
 | `beta_222_tf5m_rsi_trend_21_50_50_ewma_logret_60_4_8_1_8_0_1_1_8` | `tf5m:rsi_trend_21_50_50` | `ewma_logret_60_4.8_1.8_0.1_1.8` (0.52%) | +1876.98 (+18.77%) | 100.0% | 13.13% | 1.43x | +8.63% | 3.03% | 2,315 (100.0%) |
+| `beta_223_tf15m_thermo_grid_36_6_0_82_fixed_0_2_net_fixed_0_8_siz` | `tf15m:thermo_grid_36_6_0.82` | `fixed_0.2` (0.20%) | +2580.82 (+25.81%) | 66.1% | 30.53% | 0.85x | -2.07% | 6.99% | 4,724 (100.0%) |
+| `beta_224_tf30m_asym_skew_32_0_25_parkinson_45_3_5_0_1_1_4_net_fi` | `tf30m:asym_skew_32_0.25` | `parkinson_45_3.5_0.1_1.4` (0.30%) | +2978.60 (+29.79%) | 50.5% | 39.84% | 0.75x | -8.23% | 15.27% | 899 (100.0%) |
+| `beta_225_tf5m_squeeze_pulse_20_2_0_1_5_logret_90_4_8_0_1_1_6_net` | `tf5m:squeeze_pulse_20_2.0_1.5` | `logret_90_4.8_0.1_1.6` (0.42%) | +2921.15 (+29.21%) | 56.9% | 29.47% | 0.99x | +0.53% | 9.74% | 2,119 (100.0%) |
+| `beta_226_tf30m_hawkes_flow_24_0_85_1_4_inv_step_0_2_3_5_2_0_0_1` | `tf30m:hawkes_flow_24_0.85_1.4` | `inv_step_0.2_3.5_2.0_0.1_2.0` (0.53%) | +2753.10 (+27.53%) | 66.1% | 29.14% | 0.94x | +1.08% | 6.98% | 739 (100.0%) |
+| `beta_227_tf15m_ema_13_55_ewma_logret_30_3_5_1_6_0_1_1_4_net_fixe` | `tf15m:ema_13_55` | `ewma_logret_30_3.5_1.6_0.1_1.4` (0.35%) | +1108.98 (+11.09%) | 100.0% | 11.50% | 0.96x | +2.37% | 2.12% | 1,321 (100.0%) |
+| `beta_228_tf5m_reynolds_lam_30_0_45_atr_45_3_2_0_1_1_2_net_dyn_si` | `tf5m:reynolds_lam_30_0.45` | `atr_45_3.2_0.1_1.2` (0.51%) | +2877.72 (+28.78%) | 67.0% | 25.81% | 1.12x | +6.55% | 7.89% | 1,108 (100.0%) |
+| `beta_229_tf30m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_1_1_5_net_fi` | `tf30m:spring_hooke_45_-0.5_0.6` | `atr_60_4.5_0.1_1.5` (0.54%) | +2489.49 (+24.89%) | 87.2% | 24.69% | 1.01x | +1.30% | 5.98% | 1,268 (100.0%) |
+| `beta_230_tf15m_vwap_z_90_0_8_0_5_parkinson_60_4_2_0_1_1_8_net_fi` | `tf15m:vwap_z_90_-0.8_0.5` | `parkinson_60_4.2_0.1_1.8` (0.40%) | +2687.58 (+26.88%) | 73.4% | 33.21% | 0.81x | -5.49% | 6.64% | 1,076 (100.0%) |
+| `beta_231_tf5m_kinematic_brake_20_0_25_fixed_1_5_net_fixed_2_5_si` | `tf5m:kinematic_brake_20_0.25` | `fixed_1.5` (1.50%) | +1215.54 (+12.16%) | 53.2% | 11.45% | 1.06x | +4.66% | 2.66% | 247 (100.0%) |
+| `beta_232_tf30m_kalman_er_30_0_55_inv_step_0_1_3_0_1_6_0_1_1_5_ne` | `tf30m:kalman_er_30_0.55` | `inv_step_0.1_3.0_1.6_0.1_1.5` (0.42%) | +3574.37 (+35.74%) | 31.2% | 42.04% | 0.85x | -8.17% | 25.14% | 1,106 (100.0%) |
 
 ## 2. Cumulative Top-9 Ranking Board (Cashflow สูงสุด → DD ต่ำสุด)
 
@@ -55,5 +65,6 @@
 
 ### โมเดลที่ไม่ผ่าน Hard Gate (Disqualified)
 
+- `beta_232_tf30m_kalman_er_30_0_55_inv_step_0_1_3_0_1_6_0_1_1_5_ne`: Cashflow `+3574.37`, Max DD `42.04%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT`
 - `beta_215_tf30m_squeeze_pulse_20_2_0_1_5_logret_60_3_8_0_1_1_2_ne`: Cashflow `+3362.49`, Max DD `40.49%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT`
 - `beta_219_tf5m_kalman_er_45_0_50_fixed_0_3_net_fixed_0_8_size_fix`: Cashflow `+2772.37`, Max DD `47.89%` — เหตุผล: `MAX_DD_EXCEEDS_40PCT`

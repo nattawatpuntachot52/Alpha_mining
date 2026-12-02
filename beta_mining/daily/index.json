@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-02T05:10:49Z",
+  "generated_at_utc": "2026-12-02T05:58:27Z",
   "latest_date": "2026-12-02",
   "total_days": 10,
   "dates": [
@@ -18,9 +18,9 @@
   "days": [
     {
       "batch_date": "2026-12-02",
-      "generated_at_utc": "2026-12-02T05:10:48Z",
-      "model_count": 30,
-      "qualified_count": 28,
+      "generated_at_utc": "2026-12-02T05:58:27Z",
+      "model_count": 40,
+      "qualified_count": 37,
       "model_ids": [
         "beta_193_tf15m_spring_hooke_45_0_5_0_6_fixed_0_40_net_fixed_1_0",
         "beta_194_tf15m_spring_hooke_45_0_5_0_6_fixed_0_35_net_fixed_0_8",
@@ -51,7 +51,17 @@
         "beta_219_tf5m_kalman_er_45_0_50_fixed_0_3_net_fixed_0_8_size_fix",
         "beta_220_tf15m_kinematic_brake_20_0_25_logret_90_4_8_0_1_1_6_net",
         "beta_221_tf30m_rsi_reversion_14_40_60_parkinson_45_3_5_0_1_1_4_n",
-        "beta_222_tf5m_rsi_trend_21_50_50_ewma_logret_60_4_8_1_8_0_1_1_8"
+        "beta_222_tf5m_rsi_trend_21_50_50_ewma_logret_60_4_8_1_8_0_1_1_8",
+        "beta_223_tf15m_thermo_grid_36_6_0_82_fixed_0_2_net_fixed_0_8_siz",
+        "beta_224_tf30m_asym_skew_32_0_25_parkinson_45_3_5_0_1_1_4_net_fi",
+        "beta_225_tf5m_squeeze_pulse_20_2_0_1_5_logret_90_4_8_0_1_1_6_net",
+        "beta_226_tf30m_hawkes_flow_24_0_85_1_4_inv_step_0_2_3_5_2_0_0_1",
+        "beta_227_tf15m_ema_13_55_ewma_logret_30_3_5_1_6_0_1_1_4_net_fixe",
+        "beta_228_tf5m_reynolds_lam_30_0_45_atr_45_3_2_0_1_1_2_net_dyn_si",
+        "beta_229_tf30m_spring_hooke_45_0_5_0_6_atr_60_4_5_0_1_1_5_net_fi",
+        "beta_230_tf15m_vwap_z_90_0_8_0_5_parkinson_60_4_2_0_1_1_8_net_fi",
+        "beta_231_tf5m_kinematic_brake_20_0_25_fixed_1_5_net_fixed_2_5_si",
+        "beta_232_tf30m_kalman_er_30_0_55_inv_step_0_1_3_0_1_6_0_1_1_5_ne"
       ],
       "best_cashflow_model_id": "beta_216_tf30m_hawkes_flow_24_0_85_1_4_parkinson_60_4_2_0_1_1_8",
       "best_cashflow_usd": 3737.81,
