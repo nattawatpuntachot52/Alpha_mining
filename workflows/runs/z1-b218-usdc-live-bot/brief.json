@@ -1,0 +1,81 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-z1-b218-usdc-live-bot-001",
+  "title": "Plan Z1 Local Live Web App for B-218 ETHUSDC (Zone 1,000-2,000, Cap 0.20 ETH, Limit GTX)",
+  "public_summary": "Add an isolated MANAGED_ONLY live trading module and local browser dashboard for Plan Z1 (B-218 on ETHUSDC with Limit Post-Only GTX orders, RAM-only API keys, and SQLite bot ledger).",
+  "domain": "trading_system",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Owner-approved Plan Z1 specification (B-218 tf15m:spring_hooke_45_-0.5_0.6, inv_step_0.2_3.5_2.0_0.1_2.0, net +1.5% TP, Zone 1,000-2,000, Cap 0.20 ETH matching $1,350 Put hedge)",
+    "Live Binance /fapi/v1/exchangeInfo filters for ETHUSDC (tickSize=0.01, stepSize=0.001, MIN_NOTIONAL=20, PERCENT_PRICE=+-5%)",
+    "Reference MANAGED_ONLY and PAPI/FAPI isolation patterns from Binance_LGB154_V3"
+  ],
+  "outputs": [
+    "python/alpha_mining/live_z1/{__init__,exchange_client,ledger,engine,web_app}.py",
+    "scripts/run_z1_bot.py",
+    "python/tests/test_live_z1.py",
+    ".gitignore updates ignoring live SQLite runtime databases"
+  ],
+  "variables": [
+    "account_type (PORTFOLIO_MARGIN | STANDARD | TESTNET)",
+    "auto_min_notional (true: >= 20.5 USDC ETH stepSize-rounded lot | false: fixed 0.01 ETH)",
+    "time_in_force (GTX Post-Only Limit for BUY grid and resting SELL TP)"
+  ],
+  "constraints": [
+    "Store API key and secret in RAM only; never write credentials to SQLite, logs, HTTP state, or git",
+    "Never invoke bulk cancelAllOpenOrders; restrict inspection and cancellation strictly to Z1B218 clientOrderId prefix",
+    "Never block Z1 entries on foreign account positions, global notional, or whole-account margin/leverage checks",
+    "Reproduce zero existing regressions across Python unittest suite and Rust OVCA workspace checks"
+  ],
+  "assumptions": [
+    "User supplies valid Binance Futures or Portfolio Margin API keys locally at runtime via the web login screen",
+    "ETHUSDC live MIN_NOTIONAL remains >= 20 USDC unless the user overrides sizing to Fixed 0.01 ETH"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "ETHUSDC Limit Post-Only (GTX) Maker fee <= 0.02% per side covered by 0.04% tp_fee_buffer_pct on top of +1.5% net TP",
+      "ETHUSDC MIN_NOTIONAL >= 20 USDC automatically satisfied via stepSize=0.001 ceil_qty(20.5 / price) when auto_min_notional=true"
+    ],
+    "leakage_controls": [
+      "Ingest strictly closed 1m bars (close_time_ms <= clock_ms) matching causal 15m TimeframeSignalAdapter evaluation"
+    ],
+    "multiple_testing_plan": "Frozen B-218 model from historical catalog without new parameter sweep",
+    "oos_validation_plan": "Offline MockBinanceExchange lifecycle + SQLite restart recovery + live exchangeInfo filter verification",
+    "target_proof_level": "correctness"
+  },
+  "acceptance_criteria": [
+    "test_live_z1.py verifies PAPI/FAPI routing, ONE_WAY/HEDGE modes, MANAGED_ONLY isolation, Limit GTX cycle + SQLite restart, -5022 & PERCENT_PRICE resilience, and HTTP endpoints + node --check",
+    "All existing Python unit tests and Rust cargo fmt/test/clippy pass after final edit",
+    "alpha-ovca validate-brief passes on workflows/runs/z1-b218-usdc-live-bot/brief.json"
+  ],
+  "governance": {
+    "solver_actor": "antigravity-katherine-impl",
+    "verifier_actor": "local-cargo-unittest-ci-verifier",
+    "reviewer_actor": "ovca-reviewer-bot-and-pr-audit",
+    "auditor_actor": "post-fix-independent-verifier-auditor"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-z1-b218-usdc-live-bot-001",
+    "granted_by": "owner",
+    "objective": "Deliver Plan Z1 ETHUSDC live trading bot and local web dashboard via clean PR against main",
+    "scope": [
+      ".gitignore",
+      "python/alpha_mining/live_z1/",
+      "python/tests/test_live_z1.py",
+      "scripts/run_z1_bot.py",
+      "workflows/runs/z1-b218-usdc-live-bot/"
+    ],
+    "constraints": [
+      "Keep AGENTS.md and CLAUDE.md byte-identical and do not mutate unrelated strategy or portal code"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 1,
+    "max_events": 14
+  },
+  "created_at": "2026-12-02T11:36:00Z"
+}

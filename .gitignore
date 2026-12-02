@@ -24,6 +24,10 @@ data/cache/
 data/backtest_artifacts/
 data/collector_spool/
 data/collector_parquet/
+data/live_z1/
+*.db
+*.db-wal
+*.db-shm
 *.parquet
 *.tar.zst
 
