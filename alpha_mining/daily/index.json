@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-02T02:09:56Z",
+  "generated_at_utc": "2026-12-02T04:15:19Z",
   "latest_date": "2026-12-02",
   "total_days": 9,
   "dates": [
@@ -17,14 +17,15 @@
   "days": [
     {
       "batch_date": "2026-12-02",
-      "generated_at_utc": "2026-12-02T02:09:56Z",
-      "model_count": 10,
+      "generated_at_utc": "2026-12-02T04:15:19Z",
+      "model_count": 20,
       "rounds": [
-        1
+        1,
+        2
       ],
       "by_symbol": {
-        "XAUUSD": 5,
-        "ETHUSDT": 5
+        "XAUUSD": 10,
+        "ETHUSDT": 10
       },
       "model_ids": [
         "alpha_391_xauusd_1d_vwap_volume_dislocation_20_2_3_1_7_absorptio",
@@ -36,11 +37,21 @@
         "alpha_397_ethusdt_1d_hurst_variance_regime_3_48_0_2_2_0_ls",
         "alpha_398_ethusdt_1d_vwap_volume_dislocation_20_2_3_1_7_absorpti",
         "alpha_399_ethusdt_1d_kalman_efficiency_trend_12_5_0_55_3_30_ls",
-        "alpha_400_ethusdt_1d_liquidity_sweep_reversal_16_0_38_16_ls"
+        "alpha_400_ethusdt_1d_liquidity_sweep_reversal_16_0_38_16_ls",
+        "alpha_401_xauusd_1d_hurst_variance_regime_3_48_0_16_1_8_ls",
+        "alpha_402_xauusd_1d_vwap_volume_dislocation_20_2_3_1_7_absorptio",
+        "alpha_403_xauusd_1d_kalman_efficiency_trend_12_5_0_4_3_30_ls",
+        "alpha_404_xauusd_1d_liquidity_sweep_reversal_16_0_38_10_ls",
+        "alpha_405_xauusd_1d_comp_kalman_eff_ibs_revers_dip_in_ls",
+        "alpha_406_ethusdt_1d_comp_kalman_eff_impulse_ef_agree_ls",
+        "alpha_407_ethusdt_1d_damped_oscillator_reversion_36_14_1_0_1_8_1",
+        "alpha_408_ethusdt_1d_hurst_variance_regime_3_48_0_2_2_0_lo",
+        "alpha_409_ethusdt_1d_vwap_volume_dislocation_20_2_3_1_7_absorpti",
+        "alpha_410_ethusdt_1d_kalman_efficiency_trend_12_5_0_55_3_30_lo"
       ],
-      "best_oos_sharpe_model_id": "alpha_399_ethusdt_1d_kalman_efficiency_trend_12_5_0_55_3_30_ls",
-      "best_oos_sharpe": 0.938,
-      "profitable_oos_count": 4,
+      "best_oos_sharpe_model_id": "alpha_406_ethusdt_1d_comp_kalman_eff_impulse_ef_agree_ls",
+      "best_oos_sharpe": 1.334,
+      "profitable_oos_count": 8,
       "has_dashboard": true,
       "has_summary": true,
       "dashboard_rel_path": "daily/2026-12-02/dashboard.html",
