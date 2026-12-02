@@ -150,7 +150,7 @@ class BinanceUmClient:
         account_type: str = "PORTFOLIO_MARGIN",
         symbol: str = "ETHUSDC",
         client_prefix: str = "Z1B218",
-        recv_window: int = 5000,
+        recv_window: int = 15000,
         timeout: float = 15.0,
         transport: HttpTransport | None = None,
     ) -> None:
@@ -169,7 +169,9 @@ class BinanceUmClient:
         self.recv_window = int(recv_window)
         self.timeout = float(timeout)
         self._transport = transport or _default_transport
+        self._time_lock = threading.Lock()
         self._time_offset_ms = 0
+        self._last_time_sync_mono = 0.0
         self.effective_position_mode: str | None = None  # "ONE_WAY" or "HEDGE"
 
     @property
@@ -209,8 +211,11 @@ class BinanceUmClient:
         params: dict[str, Any] | None = None,
         *,
         signed: bool = False,
-        _retried_time_sync: bool = False,
+        _1021_attempt: int = 0,
     ) -> Any:
+        if signed and self._last_time_sync_mono > 0.0 and (time.monotonic() - self._last_time_sync_mono) >= 300.0:
+            self.sync_server_time()
+
         q = {k: str(v) for k, v in (params or {}).items() if v is not None}
         headers = {"User-Agent": "alpha-mining-live-z1/1.0"}
         if signed:
@@ -238,26 +243,32 @@ class BinanceUmClient:
             code = payload.get("code") if isinstance(payload, dict) else None
             msg = str(payload.get("msg", raw)) if isinstance(payload, dict) else raw
             # Binance rejects -1021 (timestamp outside recvWindow) before order execution;
-            # re-sync server clock once automatically and retry safely.
-            if signed and code == -1021 and not _retried_time_sync:
-                self.sync_server_time()
+            # re-sync server clock with safety bias and retry up to 2 times cleanly.
+            if signed and code == -1021 and _1021_attempt < 2:
+                self.sync_server_time(extra_lag_ms=500 * (_1021_attempt + 1))
                 return self._call(
                     method,
                     base_url,
                     path,
                     params,
                     signed=True,
-                    _retried_time_sync=True,
+                    _1021_attempt=_1021_attempt + 1,
                 )
             raise BinanceApiError(status, code, msg, path=path)
         return payload
 
-    def sync_server_time(self) -> int:
-        data = self._call("GET", self.market_base_url, "/fapi/v1/time", signed=False)
-        srv = int(data["serverTime"])
-        local = int(time.time() * 1000)
-        self._time_offset_ms = srv - local
-        return self._time_offset_ms
+    def sync_server_time(self, *, extra_lag_ms: int = 0) -> int:
+        with self._time_lock:
+            t0 = int(time.time() * 1000)
+            data = self._call("GET", self.market_base_url, "/fapi/v1/time", signed=False)
+            t1 = int(time.time() * 1000)
+            srv = int(data["serverTime"])
+            local_mid = (t0 + t1) // 2
+            # Bias -250ms behind server time so timestamps never exceed Binance's +1000ms ahead limit
+            # (and absorb any fapi-vs-papi clock skew on Portfolio Margin).
+            self._time_offset_ms = (srv - local_mid) - 250 - int(extra_lag_ms)
+            self._last_time_sync_mono = time.monotonic()
+            return self._time_offset_ms
 
     def fetch_symbol_filters(self) -> SymbolFilters:
         data = self._call("GET", self.market_base_url, "/fapi/v1/exchangeInfo", signed=False)
