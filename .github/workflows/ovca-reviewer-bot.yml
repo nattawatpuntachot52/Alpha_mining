@@ -19,6 +19,7 @@ jobs:
   unconfigured-notice:
     if: ${{ vars.OVCA_REVIEWER_APP_ID == '' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Bot App not configured yet
         run: |
@@ -28,6 +29,7 @@ jobs:
   reviewer-audit:
     if: ${{ vars.OVCA_REVIEWER_APP_ID != '' && (github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Check App Private Key availability
         env:
