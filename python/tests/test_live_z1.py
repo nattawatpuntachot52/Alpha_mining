@@ -34,7 +34,7 @@ from alpha_mining.live_z1.exchange_client import (
     compute_safe_order_qty,
 )
 from alpha_mining.live_z1.ledger import Z1Ledger
-from alpha_mining.live_z1.web_app import create_app_server, render_dashboard_html
+from alpha_mining.live_z1.web_app import Z1WebController, create_app_server, render_dashboard_html
 
 
 def _build_spring_armed_klines(count: int = 850, base_price: float = 1600.0) -> list[list[str | int]]:
@@ -99,7 +99,39 @@ class MockBinanceExchange:
         self.next_trade_id = 5000
         self.calls: list[tuple[str, str]] = []
         self.fail_next_gtx = False
+        self.fail_next_signed_1021 = False
+        self.timeout_after_accept_next_post = False
+        self.fill_on_next_cancel_cid: str | None = None
         self.bulk_cancel_called = False
+
+    def partial_fill_and_cancel_order(
+        self,
+        client_order_id: str,
+        *,
+        partial_qty: float,
+        fill_price: float | None = None,
+        fee_usdc: float = 0.002,
+    ) -> None:
+        o = self.orders[client_order_id]
+        px = float(fill_price if fill_price is not None else o["price"])
+        o["executedQty"] = f"{partial_qty:.4f}"
+        o["avgPrice"] = f"{px:.2f}"
+        o["cumQuote"] = f"{partial_qty * px:.4f}"
+        o["status"] = "CANCELED"
+        self.next_trade_id += 1
+        self.user_trades.append(
+            {
+                "id": self.next_trade_id,
+                "orderId": o["orderId"],
+                "symbol": "ETHUSDC",
+                "side": o["side"],
+                "price": f"{px:.2f}",
+                "qty": f"{partial_qty:.4f}",
+                "commission": f"{fee_usdc:.6f}",
+                "commissionAsset": "USDC",
+                "realizedPnl": "0.15" if o["side"] == "SELL" else "0",
+            }
+        )
 
     def fill_order(self, client_order_id: str, fill_price: float | None = None, fee_usdc: float = 0.005) -> None:
         o = self.orders[client_order_id]
@@ -166,6 +198,9 @@ class MockBinanceExchange:
         # Signed private endpoints: verify HMAC-SHA256 & API key header
         if not headers.get("X-MBX-APIKEY"):
             return 401, json.dumps({"code": -2015, "msg": "Invalid API-key"})
+        if self.fail_next_signed_1021:
+            self.fail_next_signed_1021 = False
+            return 400, json.dumps({"code": -1021, "msg": "Timestamp for this request is outside of the recvWindow."})
         raw_params = [(k, v) for k, v in urllib.parse.parse_qsl(parsed.query, keep_blank_values=True) if k != "signature"]
         unsigned_query = urllib.parse.urlencode(raw_params)
         expected_sig = hmac.new(self.expected_secret.encode("utf-8"), unsigned_query.encode("utf-8"), hashlib.sha256).hexdigest()
@@ -212,7 +247,11 @@ class MockBinanceExchange:
                 return 200, json.dumps(self.orders[cid])
             if method == "DELETE":
                 cid = flat.get("origClientOrderId", "")
-                if cid not in self.orders:
+                if self.fill_on_next_cancel_cid and cid == self.fill_on_next_cancel_cid:
+                    self.fill_on_next_cancel_cid = None
+                    self.fill_order(cid, fee_usdc=0.004)
+                    return 400, json.dumps({"code": -2011, "msg": "Unknown order sent."})
+                if cid not in self.orders or self.orders[cid]["status"] != "NEW":
                     return 400, json.dumps({"code": -2011, "msg": "Unknown order sent."})
                 self.orders[cid]["status"] = "CANCELED"
                 return 200, json.dumps(self.orders[cid])
@@ -239,6 +278,9 @@ class MockBinanceExchange:
                     "status": "NEW",
                 }
                 self.orders[cid] = order
+                if self.timeout_after_accept_next_post:
+                    self.timeout_after_accept_next_post = False
+                    raise OSError("simulated read timeout after Binance accepted order")
                 return 200, json.dumps(order)
 
         return 404, json.dumps({"code": -404, "msg": f"unhandled {method} {path}"})
@@ -425,12 +467,36 @@ class LiveZ1Tests(unittest.TestCase):
         t.start()
         base = f"http://127.0.0.1:{server.server_port}"
         try:
-            def _req(method: str, path: str, body: dict | None = None) -> tuple[int, dict]:
+            # Fetch dashboard HTML like a real browser -> check security headers & extract CSRF token
+            with urllib.request.urlopen(base + "/", timeout=5) as root_resp:
+                root_html = root_resp.read().decode("utf-8")
+                self.assertEqual(root_resp.headers.get("X-Content-Type-Options"), "nosniff")
+                self.assertEqual(root_resp.headers.get("X-Frame-Options"), "DENY")
+                self.assertEqual(root_resp.headers.get("Referrer-Policy"), "no-referrer")
+                self.assertIn("default-src 'self'", root_resp.headers.get("Content-Security-Policy") or "")
+            csrf_match = re.search(r'var CSRF_TOKEN = ("[^"]+");', root_html)
+            self.assertIsNotNone(csrf_match)
+            csrf_token = json.loads(csrf_match.group(1))
+            self.assertTrue(len(csrf_token) >= 20)
+
+            def _req(
+                method: str,
+                path: str,
+                body: dict | None = None,
+                *,
+                csrf: str | None = csrf_token,
+                extra_headers: dict[str, str] | None = None,
+            ) -> tuple[int, dict]:
                 raw = json.dumps(body).encode("utf-8") if body is not None else b""
+                req_headers = {"Content-Type": "application/json"}
+                if method == "POST" and csrf is not None:
+                    req_headers["X-Z1-CSRF"] = csrf
+                if extra_headers:
+                    req_headers.update(extra_headers)
                 req = urllib.request.Request(
                     base + path,
                     data=raw if method == "POST" else None,
-                    headers={"Content-Type": "application/json"},
+                    headers=req_headers,
                     method=method,
                 )
                 try:
@@ -439,7 +505,15 @@ class LiveZ1Tests(unittest.TestCase):
                 except urllib.error.HTTPError as exc:
                     return int(exc.code), json.loads(exc.read().decode("utf-8"))
 
-            # Starting before login is rejected
+            # Missing CSRF token and cross-origin POSTs must be blocked with 403 Forbidden
+            st_no_csrf, _ = _req("POST", "/api/start", csrf=None)
+            self.assertEqual(st_no_csrf, 403)
+            st_bad_origin, _ = _req("POST", "/api/start", extra_headers={"Origin": "https://evil.example"})
+            self.assertEqual(st_bad_origin, 403)
+            st_too_large, _ = _req("POST", "/api/login", body={"pad": "x" * 70_000})
+            self.assertEqual(st_too_large, 413)
+
+            # Starting before login is rejected with 401 when CSRF is valid
             st_unauth, _ = _req("POST", "/api/start")
             self.assertEqual(st_unauth, 401)
 
@@ -591,6 +665,213 @@ class LiveZ1Tests(unittest.TestCase):
 
         engine.close()
         ledger.close()
+
+    def test_fill_during_cancel_race_preserves_filled_lot_and_arms_tp(self) -> None:
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN", bid=1590.0, ask=1591.0, mark=1590.5)
+        client = self._make_client(ex)
+        ledger = Z1Ledger(self.tmp_dir / "cancel_race.db")
+        engine = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        engine.start()
+        snap1 = engine.tick_once()
+        buy_cid = snap1["lots"][0]["client_buy_id"]
+
+        # Price moves above zone triggering cancel -> order fills right before cancel arrives (-2011)
+        ex.bid, ex.ask, ex.mark = 2050.0, 2051.0, 2050.5
+        ex.fill_on_next_cancel_cid = buy_cid
+        snap2 = engine.tick_once()
+        lot = [l for l in snap2["lots"] if l["client_buy_id"] == buy_cid][0]
+        # Must NOT be marked CANCELED; must preserve filled buy qty as HOLDING with trade recorded
+        self.assertEqual(lot["status"], "HOLDING")
+        self.assertGreater(float(lot["filled_buy_qty"]), 0.0)
+        self.assertEqual(len(snap2["matched_trades"]), 1)
+
+        # Return inside zone -> next tick arms TP for the recovered HOLDING lot
+        ex.bid, ex.ask, ex.mark = 1595.0, 1596.0, 1595.5
+        snap3 = engine.tick_once()
+        lot_armed = [l for l in snap3["lots"] if l["client_buy_id"] == buy_cid][0]
+        self.assertEqual(lot_armed["status"], "OPEN_TP")
+        tp_cid = lot_armed["client_sell_id"]
+
+        # Race during cancel_all_owned_orders: TP fills right as cancel_all fires (-2011) -> lot CLOSED, not reverted!
+        ex.fill_on_next_cancel_cid = tp_cid
+        engine.cancel_all_owned_orders()
+        lot_closed = ledger.get_lot(int(lot_armed["lot_id"]))
+        assert lot_closed is not None
+        self.assertEqual(lot_closed["status"], "CLOSED")
+        self.assertGreater(float(lot_closed["realized_pnl_usd"]), 0.0)
+
+        engine.close()
+        ledger.close()
+
+    def test_timeout_intent_persistence_and_orphan_adoption_prevent_duplicates(self) -> None:
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN", bid=1590.0, ask=1591.0, mark=1590.5)
+        client = self._make_client(ex)
+        ledger = Z1Ledger(self.tmp_dir / "orphan_recovery.db")
+        engine = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        engine.start()
+
+        # 1) Simulate read timeout AFTER Binance accepted the BUY order
+        ex.timeout_after_accept_next_post = True
+        with self.assertRaises(OSError):
+            engine.tick_once()
+
+        # Local SQLite must already hold the OPEN_BUY intent, and next tick must reconcile without duplicate BUY
+        self.assertEqual(len(ledger.list_lots(("OPEN_BUY",))), 1)
+        snap_recovered = engine.tick_once()
+        bot_buy_orders = [
+            o for cid, o in ex.orders.items() if cid.startswith("Z1B218_") and o["side"] == "BUY" and o["status"] == "NEW"
+        ]
+        self.assertEqual(len(bot_buy_orders), 1)
+        self.assertEqual(snap_recovered["bot_ledger"]["open_buy_orders"], 1)
+        self.assertTrue(bool(snap_recovered["lots"][0]["buy_order_id"]))
+
+        # 2) Simulate an exchange-side orphan TP for an existing HOLDING lot absent from SQLite
+        hold_lot_id = ledger.create_buy_lot(client_buy_id="Z1B218_HOLD", buy_order_id="777", price=1550.0, qty=0.015)
+        ledger.mark_buy_filled(hold_lot_id, filled_qty=0.015, avg_price=1550.0)
+        orphan_tp_cid = f"Z1B218_999002_TP{hold_lot_id}"
+        ex.orders[orphan_tp_cid] = {
+            "symbol": "ETHUSDC",
+            "orderId": 888002,
+            "clientOrderId": orphan_tp_cid,
+            "side": "SELL",
+            "positionSide": "BOTH",
+            "type": "LIMIT",
+            "timeInForce": "GTX",
+            "price": "1575.00",
+            "origQty": "0.015",
+            "executedQty": "0",
+            "avgPrice": "0",
+            "cumQuote": "0",
+            "status": "NEW",
+        }
+        engine.tick_once()
+        lot_after = ledger.get_lot(hold_lot_id)
+        assert lot_after is not None
+        self.assertEqual(lot_after["status"], "OPEN_TP")
+        self.assertEqual(lot_after["client_sell_id"], orphan_tp_cid)
+        tp_orders_for_lot = [
+            cid for cid, o in ex.orders.items() if cid.endswith(f"_TP{hold_lot_id}") and o["status"] == "NEW"
+        ]
+        self.assertEqual(tp_orders_for_lot, [orphan_tp_cid])
+
+        engine.close()
+        ledger.close()
+
+    def test_partial_tp_fill_rearms_only_remaining_qty_and_computes_weighted_pnl(self) -> None:
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN", bid=1590.0, ask=1591.0, mark=1590.5)
+        client = self._make_client(ex)
+        ledger = Z1Ledger(self.tmp_dir / "partial_tp.db")
+        engine = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        engine.start()
+        lot_id = ledger.create_buy_lot(client_buy_id="Z1B218_PARTIAL", buy_order_id="501", price=1590.0, qty=0.020)
+        ledger.mark_buy_filled(lot_id, filled_qty=0.020, avg_price=1590.0, buy_fee_usd=0.004)
+
+        # Tick 1: places initial TP for full 0.020 ETH
+        engine.tick_once()
+        lot1 = ledger.get_lot(lot_id)
+        assert lot1 is not None
+        tp1_cid = lot1["client_sell_id"]
+        self.assertEqual(Decimal(str(ex.orders[tp1_cid]["origQty"])), Decimal("0.02"))
+
+        # Exchange partially fills 0.010 ETH @ 1615.00 and cancels remainder
+        ex.partial_fill_and_cancel_order(tp1_cid, partial_qty=0.010, fill_price=1615.00, fee_usdc=0.002)
+
+        # Tick 2: reconciles partial fill and re-arms TP for ONLY remaining 0.010 ETH (never 0.020!)
+        engine.tick_once()
+        lot2 = ledger.get_lot(lot_id)
+        assert lot2 is not None
+        self.assertEqual(lot2["status"], "OPEN_TP")
+        self.assertAlmostEqual(float(lot2["filled_sell_qty"]), 0.010, places=6)
+        tp2_cid = lot2["client_sell_id"]
+        self.assertNotEqual(tp2_cid, tp1_cid)
+        self.assertEqual(Decimal(str(ex.orders[tp2_cid]["origQty"])), Decimal("0.01"))
+
+        # Tick 3: remaining 0.010 ETH fills @ 1625.00 -> weighted exit = 1620.00, net PnL = (1620-1590)*0.02 - 0.008 = 0.592
+        ex.fill_order(tp2_cid, fill_price=1625.00, fee_usdc=0.002)
+        engine.tick_once()
+        lot3 = ledger.get_lot(lot_id)
+        assert lot3 is not None
+        self.assertEqual(lot3["status"], "CLOSED")
+        self.assertAlmostEqual(float(lot3["filled_sell_qty"]), 0.020, places=6)
+        self.assertAlmostEqual(float(lot3["avg_exit_price"]), 1620.00, places=4)
+        self.assertAlmostEqual(float(lot3["realized_pnl_usd"]), 0.592, places=6)
+
+        engine.close()
+        ledger.close()
+
+    def test_config_non_finite_rejection_remote_guard_latest_snapshots_and_1021_resync(self) -> None:
+        # 1) Non-finite config values must be rejected so max_open_qty / zone cannot be bypassed
+        for bad_kwargs in (
+            {"max_open_qty": float("inf")},
+            {"zone_high": float("inf")},
+            {"zone_low": float("nan")},
+            {"poll_interval_sec": float("nan")},
+            {"base_order_qty": float("inf")},
+        ):
+            with self.assertRaises(ValueError):
+                Z1BotConfig(**bad_kwargs)
+
+        # 2) run_z1_bot.py must refuse non-loopback host without --allow-remote
+        script_path = Path(__file__).resolve().parents[2] / "scripts" / "run_z1_bot.py"
+        proc = subprocess.run(
+            [sys.executable, str(script_path), "--host", "0.0.0.0", "--no-browser"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertIn("--allow-remote", proc.stderr)
+
+        # 3) equity_snapshots analytics must return the LATEST 720 points (never frozen on first 720)
+        ledger = Z1Ledger(self.tmp_dir / "latest_snaps.db")
+        base_ms = 1_900_000_000_000
+        for i in range(750):
+            ledger.record_equity_snapshot(
+                ts_ms=base_ms + i * 35_000,
+                eth_price=1000.0 + float(i),
+                max_open_qty=0.20,
+                zone_low=1000.0,
+                zone_high=2000.0,
+                force=True,
+            )
+        ana = ledger.analytics(current_price=1749.0, max_open_qty=0.20, zone_low=1000.0, zone_high=2000.0)
+        eq_series = ana["equity_vs_eth_series"]
+        self.assertEqual(len(eq_series), 720)
+        self.assertAlmostEqual(float(eq_series[0]["eth_price"]), 1030.0, places=2)
+        self.assertAlmostEqual(float(eq_series[-1]["eth_price"]), 1749.0, places=2)
+        ledger.close()
+
+        # 4) Binance -1021 timestamp drift triggers automatic /fapi/v1/time re-sync and succeeds on retry
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN")
+        client = self._make_client(ex)
+        ex.fail_next_signed_1021 = True
+        mode = client.resolve_position_mode()
+        self.assertEqual(mode, "ONE_WAY")
+        self.assertIn(("GET", "/fapi/v1/time"), ex.calls)
+
+        # 5) Rate-limit (429/418) exponential backoff scales and caps safely
+        rl_exc = BinanceApiError(429, -1003, "Too many requests", "/papi/v1/um/openOrders")
+        b1 = Z1WebController._compute_backoff_sec(0.5, 1, rl_exc)
+        b3 = Z1WebController._compute_backoff_sec(0.5, 3, rl_exc)
+        b9 = Z1WebController._compute_backoff_sec(0.5, 9, rl_exc)
+        self.assertEqual(b1, 1.0)
+        self.assertEqual(b3, 4.0)
+        self.assertEqual(b9, 30.0)
 
 
 if __name__ == "__main__":

@@ -209,6 +209,7 @@ class BinanceUmClient:
         params: dict[str, Any] | None = None,
         *,
         signed: bool = False,
+        _retried_time_sync: bool = False,
     ) -> Any:
         q = {k: str(v) for k, v in (params or {}).items() if v is not None}
         headers = {"User-Agent": "alpha-mining-live-z1/1.0"}
@@ -236,6 +237,18 @@ class BinanceUmClient:
         if status >= 400 or (isinstance(payload, dict) and isinstance(payload.get("code"), int) and payload["code"] < 0):
             code = payload.get("code") if isinstance(payload, dict) else None
             msg = str(payload.get("msg", raw)) if isinstance(payload, dict) else raw
+            # Binance rejects -1021 (timestamp outside recvWindow) before order execution;
+            # re-sync server clock once automatically and retry safely.
+            if signed and code == -1021 and not _retried_time_sync:
+                self.sync_server_time()
+                return self._call(
+                    method,
+                    base_url,
+                    path,
+                    params,
+                    signed=True,
+                    _retried_time_sync=True,
+                )
             raise BinanceApiError(status, code, msg, path=path)
         return payload
 

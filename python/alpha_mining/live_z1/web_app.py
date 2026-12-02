@@ -3,17 +3,28 @@
 from __future__ import annotations
 
 from functools import partial
+import hmac
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
+import secrets
 import threading
 import time
 from typing import Any, Callable
+import urllib.parse
 
 from .engine import Z1BotConfig, Z1GridEngine
 from .exchange_client import BinanceApiError, BinanceUmClient
 from .ledger import Z1Ledger
+
+
+class _ForbiddenError(PermissionError):
+    """Raised when CSRF or Same-Origin verification fails."""
+
+
+class _PayloadTooLargeError(ValueError):
+    """Raised when an HTTP request body exceeds the allowed byte ceiling."""
 
 
 class Z1WebController:
@@ -42,6 +53,7 @@ class Z1WebController:
         self._account_type: str = "PORTFOLIO_MARGIN"
         self._last_config: Z1BotConfig = Z1BotConfig()
         self._session_started_utc: str = ""
+        self.csrf_token: str = secrets.token_urlsafe(32)
         self._stop_worker = threading.Event()
         self._worker: threading.Thread | None = None
 
@@ -50,12 +62,22 @@ class Z1WebController:
         with self._lock:
             return self._engine is not None
 
+    @staticmethod
+    def _compute_backoff_sec(base_interval: float, error_streak: int, exc: Exception) -> float:
+        """Compute bounded exponential backoff (stronger on HTTP 429/418 rate-limit responses)."""
+        if error_streak <= 0:
+            return max(0.15, float(base_interval))
+        if isinstance(exc, BinanceApiError) and exc.status in (418, 429):
+            return min(30.0, max(float(base_interval), 1.0) * (2 ** min(error_streak - 1, 5)))
+        return min(15.0, max(0.15, float(base_interval)) * (2 ** min(error_streak - 1, 4)))
+
     def _start_worker(self) -> None:
         self._stop_worker.clear()
         if self._worker is not None and self._worker.is_alive():
             return
 
         def _loop() -> None:
+            error_streak = 0
             while not self._stop_worker.is_set():
                 engine: Z1GridEngine | None
                 interval = 0.5
@@ -63,17 +85,21 @@ class Z1WebController:
                     engine = self._engine
                     if engine is not None:
                         interval = max(0.15, float(engine.config.poll_interval_sec))
+                wait_sec = interval
                 if engine is not None:
                     try:
                         if engine.is_running:
                             engine.tick_once()
                         else:
                             engine.refresh_readonly()
-                        engine._telemetry.last_error = ""
+                        engine.set_last_error("")
+                        error_streak = 0
                     except Exception as exc:  # noqa: BLE001 - keep local loop resilient
-                        engine._telemetry.last_error = str(exc)
+                        error_streak += 1
+                        engine.set_last_error(str(exc))
                         self.ledger.log_event("TICK_ERROR", str(exc), level="ERROR")
-                self._stop_worker.wait(timeout=interval)
+                        wait_sec = self._compute_backoff_sec(interval, error_streak, exc)
+                self._stop_worker.wait(timeout=wait_sec)
 
         self._worker = threading.Thread(target=_loop, name="z1-bot-loop", daemon=True)
         self._worker.start()
@@ -163,7 +189,8 @@ class Z1WebController:
         with self._lock:
             if self._engine is None:
                 raise PermissionError("ยังไม่ได้เข้าสู่ระบบค่ะ")
-            sec = float(payload.get("poll_interval_sec") or 0.5)
+            raw_sec = payload.get("poll_interval_sec")
+            sec = 0.5 if raw_sec is None else float(raw_sec)
             self._engine.set_poll_interval(sec)
             self._last_config = self._engine.config
             return self.get_state()
@@ -254,9 +281,10 @@ class Z1WebController:
             }
 
 
-def render_dashboard_html() -> str:
+def render_dashboard_html(csrf_token: str = "") -> str:
     """Return 100% self-contained single-page HTML dashboard (zero external CDN)."""
-    return """<!doctype html>
+    csrf_literal = json.dumps(str(csrf_token))
+    html = """<!doctype html>
 <html lang="th">
 <head>
 <meta charset="utf-8">
@@ -567,6 +595,7 @@ def render_dashboard_html() -> str:
 
 <script>
 (function () {
+  var CSRF_TOKEN = __Z1_CSRF_TOKEN__;
   var activeTab = "matched";
   function $(id) { return document.getElementById(id); }
   function esc(v) {
@@ -588,7 +617,12 @@ def render_dashboard_html() -> str:
     el.classList.remove("hidden");
   }
   async function api(url, opts) {
-    var res = await fetch(url, opts || {});
+    var reqOpts = Object.assign({}, opts || {});
+    var method = String(reqOpts.method || "GET").toUpperCase();
+    if (method !== "GET" && method !== "HEAD") {
+      reqOpts.headers = Object.assign({}, reqOpts.headers || {}, { "X-Z1-CSRF": CSRF_TOKEN });
+    }
+    var res = await fetch(url, reqOpts);
     var data = {};
     try { data = await res.json(); } catch (e) {}
     if (!res.ok) { throw new Error(data.error || ("HTTP " + res.status)); }
@@ -985,10 +1019,12 @@ def render_dashboard_html() -> str:
 </script>
 </body>
 </html>"""
+    return html.replace("__Z1_CSRF_TOKEN__", csrf_literal, 1)
 
 
 class _Z1RequestHandler(BaseHTTPRequestHandler):
     controller: Z1WebController
+    MAX_BODY_BYTES = 64 * 1024
 
     def __init__(self, *args: Any, controller: Z1WebController, **kwargs: Any) -> None:
         self.controller = controller
@@ -997,20 +1033,69 @@ class _Z1RequestHandler(BaseHTTPRequestHandler):
     def log_message(self, format: str, *args: Any) -> None:  # noqa: A002 - silent HTTP log avoids leaking context
         return
 
-    def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+    def _send_security_headers(self, *, is_html: bool = False) -> None:
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Referrer-Policy", "no-referrer")
+        if is_html:
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'",
+            )
+
+    def _send_json(self, status: int, payload: dict[str, Any], *, close: bool = False) -> None:
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        if close:
+            self.send_header("Connection", "close")
+            self.close_connection = True
+        self._send_security_headers(is_html=False)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+        self.wfile.flush()
+
+    def _verify_post_security(self) -> None:
+        host = (self.headers.get("Host") or "").strip().lower()
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            origin_host = urllib.parse.urlparse(origin).netloc.strip().lower()
+            if not host or origin_host != host:
+                raise _ForbiddenError("Cross-origin POST request rejected")
+        else:
+            referer = (self.headers.get("Referer") or "").strip()
+            if referer:
+                ref_host = urllib.parse.urlparse(referer).netloc.strip().lower()
+                if not host or ref_host != host:
+                    raise _ForbiddenError("Cross-origin Referer rejected")
+        provided_csrf = (self.headers.get("X-Z1-CSRF") or "").strip()
+        if not provided_csrf or not hmac.compare_digest(provided_csrf, self.controller.csrf_token):
+            raise _ForbiddenError("Invalid or missing X-Z1-CSRF token")
 
     def _read_json_body(self) -> dict[str, Any]:
-        length = int(self.headers.get("Content-Length") or 0)
-        if length <= 0:
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None or not str(raw_len).strip():
             return {}
-        raw = self.rfile.read(min(length, 1024 * 64)).decode("utf-8", errors="replace")
+        try:
+            length = int(str(raw_len).strip())
+        except ValueError as exc:
+            raise ValueError("Invalid Content-Length header") from exc
+        if length < 0:
+            raise ValueError("Negative Content-Length header")
+        if length == 0:
+            return {}
+        if length > self.MAX_BODY_BYTES:
+            # Drain modest oversize bodies in bounded chunks so clients read the 413 response cleanly without TCP RST.
+            remaining = min(length, 256 * 1024)
+            while remaining > 0:
+                chunk = self.rfile.read(min(remaining, 16384))
+                if not chunk:
+                    break
+                remaining -= len(chunk)
+            raise _PayloadTooLargeError(f"Request body exceeds {self.MAX_BODY_BYTES} byte limit")
+        raw = self.rfile.read(length).decode("utf-8", errors="replace")
         if not raw.strip():
             return {}
         parsed = json.loads(raw)
@@ -1021,10 +1106,11 @@ class _Z1RequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
         if path in {"/", "/index.html"}:
-            body = render_dashboard_html().encode("utf-8")
+            body = render_dashboard_html(self.controller.csrf_token).encode("utf-8")
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
+            self._send_security_headers(is_html=True)
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
@@ -1037,6 +1123,7 @@ class _Z1RequestHandler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:  # noqa: N802
         path = self.path.split("?", 1)[0]
         try:
+            self._verify_post_security()
             if path == "/api/login":
                 payload = self._read_json_body()
                 self._send_json(HTTPStatus.OK, self.controller.login(payload))
@@ -1061,12 +1148,17 @@ class _Z1RequestHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, self.controller.refresh_once())
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
+        except _ForbiddenError as exc:
+            self._send_json(HTTPStatus.FORBIDDEN, {"error": str(exc)})
+        except _PayloadTooLargeError as exc:
+            self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": str(exc)}, close=True)
         except PermissionError as exc:
             self._send_json(HTTPStatus.UNAUTHORIZED, {"error": str(exc)})
-        except (ValueError, BinanceApiError) as exc:
+        except (ValueError, json.JSONDecodeError, BinanceApiError) as exc:
             self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
         except Exception as exc:  # noqa: BLE001
-            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(exc)})
+            self.controller.ledger.log_event("API_500", f"{path} failed: {type(exc).__name__}", level="ERROR")
+            self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Internal server error"})
 
 
 def create_app_server(
