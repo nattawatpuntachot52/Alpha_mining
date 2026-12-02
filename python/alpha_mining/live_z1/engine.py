@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from decimal import Decimal
@@ -15,6 +16,7 @@ from ..strategy.lgb154 import (
     Bar,
     SignalProvider,
     SpacingProvider,
+    build_grid_levels,
     create_signal_provider,
     create_spacing_provider,
     within_spacing,
@@ -34,6 +36,7 @@ class Z1BotConfig:
     base_order_qty: float = 0.012
     auto_min_notional: bool = True
     min_notional_usdc: float = 20.5
+    orders_per_batch: int = 3
     signal_spec: str = "tf15m:spring_hooke_45_-0.5_0.6"
     spacing_spec: str = "inv_step_0.2_3.5_2.0_0.1_2.0"
     tp_net_pct: float = 1.5
@@ -80,6 +83,9 @@ class Z1BotConfig:
             raise ValueError("poll_interval_sec must be positive")
         if self.account_refresh_sec <= 0.0:
             raise ValueError("account_refresh_sec must be positive")
+        if not (1 <= int(self.orders_per_batch) <= 10):
+            raise ValueError(f"orders_per_batch must be between 1 and 10, got {self.orders_per_batch!r}")
+        self.orders_per_batch = int(self.orders_per_batch)
         if not self.client_prefix:
             raise ValueError("client_prefix must be non-empty")
         if self.time_in_force not in {"GTX", "GTC"}:
@@ -94,6 +100,7 @@ class Z1BotConfig:
             "base_order_qty": self.base_order_qty,
             "auto_min_notional": self.auto_min_notional,
             "min_notional_usdc": self.min_notional_usdc,
+            "orders_per_batch": self.orders_per_batch,
             "signal_spec": self.signal_spec,
             "spacing_spec": self.spacing_spec,
             "tp_net_pct": self.tp_net_pct,
@@ -121,6 +128,8 @@ class Z1EngineTelemetry:
     spacing_pct: float = 0.2
     next_order_qty: float = 0.012
     entry_gate_reason: str = "INIT"
+    batch_sent: bool = False
+    active_cycle_ms: int = 0
     deferred_tp_count: int = 0
     fast_poll_ms: float = 0.0
     last_loop_ms: float = 0.0
@@ -156,6 +165,13 @@ class Z1GridEngine:
         self._running = False
         self._warmed_up = False
         self._last_bar_open_ms = 0
+        self._prev_ingest_sig = 0
+        self._current_cycle_ms = 0
+        self._batch_sent = False
+        self._batch_sent_cycle_ms = 0
+        self._grid_cache_key: tuple[str, str, str, str] | None = None
+        self._grid_levels: tuple[tuple[int, Decimal, float], ...] = ()
+        self._neg_level_prices_f: list[float] = []
         self._last_account_mono = 0.0
         self._last_klines_mono = 0.0
         self._send_samples = 0
@@ -240,20 +256,50 @@ class Z1GridEngine:
             self._signal.reset()
             self._spacing.reset()
             self._last_bar_open_ms = 0
+            self._prev_ingest_sig = 0
+            self._current_cycle_ms = 0
+            self._batch_sent = False
+            self._batch_sent_cycle_ms = 0
             bars = self.client.fetch_klines(interval="1m", limit=1000)
-            self._ingest_closed_bars(bars)
+            self._ingest_closed_bars(bars, persist_reset=False)
             self._warmed_up = True
             self._telemetry.warmed_up = True
             self._last_klines_mono = time.monotonic()
             self._telemetry.account = self.client.fetch_account_summary()
             self._last_account_mono = time.monotonic()
             self.reconcile_owned_orders()
+            self._sync_cycle_batch_state_after_warmup()
             self.ledger.log_event(
                 "WARMUP_OK",
                 f"Warmed B-218 on {self.config.symbol} ({mode}, bars_last={self._last_bar_open_ms}, signal={self._telemetry.signal_label})",
             )
 
-    def _ingest_closed_bars(self, bars: list[Bar]) -> None:
+    def _sync_cycle_batch_state_after_warmup(self) -> None:
+        if self._telemetry.signal_value != 1:
+            self._batch_sent = False
+            self._batch_sent_cycle_ms = 0
+            self.ledger.set_meta("batch_sent_cycle_ms", "0")
+        else:
+            saved_raw = self.ledger.get_meta("batch_sent_cycle_ms", "0")
+            try:
+                saved_cycle_ms = int(saved_raw or 0)
+            except ValueError:
+                saved_cycle_ms = 0
+            open_buys = self.ledger.list_lots(("OPEN_BUY",))
+            if saved_cycle_ms > 0 and saved_cycle_ms == self._current_cycle_ms:
+                self._batch_sent = True
+                self._batch_sent_cycle_ms = saved_cycle_ms
+            elif open_buys and self._current_cycle_ms > 0:
+                self._batch_sent = True
+                self._batch_sent_cycle_ms = self._current_cycle_ms
+                self.ledger.set_meta("batch_sent_cycle_ms", str(self._current_cycle_ms))
+            else:
+                self._batch_sent = False
+                self._batch_sent_cycle_ms = 0
+        self._telemetry.batch_sent = self._batch_sent
+        self._telemetry.active_cycle_ms = self._current_cycle_ms
+
+    def _ingest_closed_bars(self, bars: list[Bar], *, persist_reset: bool = True) -> None:
         now_ms = self._clock_ms()
         closed = [b for b in bars if b.close_time_ms <= now_ms]
         if not closed and len(bars) > 1:
@@ -264,11 +310,28 @@ class Z1GridEngine:
                 continue
             sig = int(self._signal.on_closed_bar(bar))
             self._spacing.on_closed_bar(bar)
+            if sig == 1 and self._prev_ingest_sig != 1:
+                self._current_cycle_ms = int(bar.open_time_ms)
+                if self._batch_sent and self._batch_sent_cycle_ms != self._current_cycle_ms:
+                    self._batch_sent = False
+                    self._batch_sent_cycle_ms = 0
+                    if persist_reset:
+                        self.ledger.set_meta("batch_sent_cycle_ms", "0")
+            elif sig != 1:
+                self._current_cycle_ms = 0
+                if self._batch_sent or self._batch_sent_cycle_ms:
+                    self._batch_sent = False
+                    self._batch_sent_cycle_ms = 0
+                    if persist_reset:
+                        self.ledger.set_meta("batch_sent_cycle_ms", "0")
+            self._prev_ingest_sig = sig
             self._last_bar_open_ms = bar.open_time_ms
             self._telemetry.last_bar_open_ms = bar.open_time_ms
             self._telemetry.last_price = float(bar.close)
             self._telemetry.signal_value = sig
             self._telemetry.signal_label = {1: "ARMED (+1)", -1: "PAUSED (-1)"}.get(sig, "WARMUP (0)")
+            self._telemetry.batch_sent = self._batch_sent
+            self._telemetry.active_cycle_ms = self._current_cycle_ms
 
     @staticmethod
     def _aggregate_trades(trades: list[dict[str, Any]]) -> dict[str, dict[str, float]]:
@@ -611,7 +674,44 @@ class Z1GridEngine:
             )
         self._telemetry.deferred_tp_count = deferred
 
-    def _resolve_target_buy_price(
+    def _mark_batch_sent(self) -> None:
+        self._batch_sent = True
+        self._batch_sent_cycle_ms = self._current_cycle_ms
+        self._telemetry.batch_sent = True
+        self._telemetry.active_cycle_ms = self._current_cycle_ms
+        if self._current_cycle_ms > 0:
+            self.ledger.set_meta("batch_sent_cycle_ms", str(self._current_cycle_ms))
+
+    def _reset_batch_sent(self) -> None:
+        self._batch_sent = False
+        self._batch_sent_cycle_ms = 0
+        self._telemetry.batch_sent = False
+        self.ledger.set_meta("batch_sent_cycle_ms", "0")
+
+    def _get_anchor_levels(self, filters: SymbolFilters) -> tuple[tuple[tuple[int, Decimal, float], ...], list[float]]:
+        cache_key = (
+            f"{self.config.zone_high:.8f}",
+            f"{self.config.zone_low:.8f}",
+            str(filters.tick_size),
+            self.config.spacing_spec,
+        )
+        if self._grid_cache_key != cache_key:
+            is_dyn = bool(getattr(self._spacing, "is_dynamic", True))
+            min_sp = float(getattr(self._spacing, "min_spacing_pct", 0.10))
+            anchor_f = max(0.05, min(0.10, min_sp)) if is_dyn else min_sp
+            anchor_d = Decimal(f"{anchor_f:.4f}")
+            raw_levels = build_grid_levels(
+                Decimal(str(self.config.zone_high)),
+                Decimal(str(self.config.zone_low)),
+                anchor_d,
+                filters.tick_size,
+            )
+            self._grid_levels = tuple((idx, p_d, float(p_d)) for idx, p_d in raw_levels)
+            self._neg_level_prices_f = [-p_f for _, _, p_f in self._grid_levels]
+            self._grid_cache_key = cache_key
+        return self._grid_levels, self._neg_level_prices_f
+
+    def _build_batch_plan(
         self,
         *,
         filters: SymbolFilters,
@@ -619,29 +719,88 @@ class Z1GridEngine:
         ask: float,
         spacing_pct: float,
         held_lots: list[dict[str, Any]],
-    ) -> Decimal:
-        """Compute highest Maker BUY price <= top-of-book that clears spacing of all held lots.
-
-        If top-of-book sits inside a held lot's spacing band, pre-stages the Bid at the next valid
-        lower grid level so Maker queue priority waits on the exchange order book before dips.
-        """
+        open_qty: Decimal,
+        lower_bound: Decimal,
+        upper_bound: Decimal,
+    ) -> tuple[list[tuple[Decimal, Decimal]], str, Decimal]:
+        """Build up to `orders_per_batch` descending BUY LIMIT grid orders matching backtest_lgb154."""
         raw_maker_bid = min(Decimal(str(bid)), Decimal(str(ask)) - filters.tick_size)
-        candidate = filters.round_price_down(raw_maker_bid)
-        if candidate <= 0:
-            return candidate
-        held_entries = sorted(
-            (float(lot["avg_entry_price"] or 0.0) for lot in held_lots if float(lot["avg_entry_price"] or 0.0) > 0.0),
-            reverse=True,
-        )
-        spacing_ratio = Decimal("1") + Decimal(str(spacing_pct)) / Decimal("100")
-        for entry_p in held_entries:
-            if within_spacing(float(candidate), entry_p, spacing_pct, float(filters.tick_size)):
-                step_down = filters.round_price_down(Decimal(str(entry_p)) / spacing_ratio)
-                while step_down > 0 and within_spacing(float(step_down), entry_p, spacing_pct, float(filters.tick_size)):
-                    step_down -= filters.tick_size
-                if step_down < candidate:
-                    candidate = step_down
-        return candidate
+        maker_ceiling_d = filters.round_price_down(raw_maker_bid)
+        if maker_ceiling_d <= 0 or not (self.config.zone_low <= float(maker_ceiling_d) <= self.config.zone_high):
+            return [], f"OUT_OF_ZONE ({float(maker_ceiling_d):.2f})", maker_ceiling_d
+
+        cap_qty = Decimal(str(self.config.max_open_qty))
+        base_qty_d = Decimal(str(self.config.base_order_qty))
+        min_notional_d = Decimal(str(self.config.min_notional_usdc))
+        tick_f = float(filters.tick_size)
+        zone_high_f = float(self.config.zone_high)
+        log_inv_ref020 = -math.log(1.0 - 0.002)
+
+        levels, neg_prices = self._get_anchor_levels(filters)
+        if not levels:
+            return [], f"OUT_OF_ZONE ({float(maker_ceiling_d):.2f})", maker_ceiling_d
+
+        busy_prices = [
+            float(h["avg_entry_price"])
+            for h in held_lots
+            if float(h["avg_entry_price"] or 0.0) > 0.0
+        ]
+        committed = open_qty
+        plan: list[tuple[Decimal, Decimal]] = []
+
+        saw_percent_block = False
+        saw_cap_block = False
+        saw_spacing_block = False
+
+        start_pos = bisect_right(neg_prices, -float(maker_ceiling_d))
+        for k in range(start_pos, len(levels)):
+            if len(plan) >= self.config.orders_per_batch:
+                break
+            if committed + base_qty_d > cap_qty + Decimal("1e-9"):
+                saw_cap_block = True
+                break
+            _, p_d, p_f = levels[k]
+            if p_d > maker_ceiling_d:
+                continue
+            if p_d < lower_bound or p_d > upper_bound:
+                saw_percent_block = True
+                continue
+            if any(within_spacing(p_f, bp, spacing_pct, tick_f) for bp in busy_prices):
+                saw_spacing_block = True
+                continue
+            q = compute_safe_order_qty(
+                price=p_d,
+                filters=filters,
+                base_qty=base_qty_d,
+                min_notional_usdc=min_notional_d,
+                auto_min_notional=self.config.auto_min_notional,
+            )
+            if committed + q > cap_qty + Decimal("1e-9"):
+                saw_cap_block = True
+                break
+            equiv_steps = (
+                1
+                if p_f >= zone_high_f
+                else max(1, int(math.log(zone_high_f / max(p_f, 1e-9)) / log_inv_ref020) + 1)
+            )
+            unit_q = max(base_qty_d, q)
+            target_cap = min(Decimal(equiv_steps) * unit_q, cap_qty)
+            if committed + q > target_cap + Decimal("1e-9"):
+                saw_cap_block = True
+                continue
+            plan.append((p_d, q))
+            busy_prices.append(p_f)
+            committed += q
+
+        if plan:
+            return plan, "", maker_ceiling_d
+        if saw_cap_block or committed >= cap_qty - Decimal("1e-9"):
+            return [], f"CAP_REACHED ({float(committed):.4f}/{float(cap_qty):.2f})", maker_ceiling_d
+        if saw_percent_block:
+            return [], f"PERCENT_PRICE_WAIT ({float(maker_ceiling_d):.2f})", maker_ceiling_d
+        if saw_spacing_block:
+            return [], f"SPACING_LOCK ({spacing_pct:.2f}%)", maker_ceiling_d
+        return [], f"OUT_OF_ZONE ({float(maker_ceiling_d):.2f})", maker_ceiling_d
 
     def _sync_buy_grid(
         self,
@@ -655,32 +814,27 @@ class Z1GridEngine:
     ) -> None:
         summary = self.ledger.summary(current_price=mark_price)
         open_qty = Decimal(str(summary["bot_open_qty"]))
-        committed_qty = Decimal(str(summary["bot_committed_qty"]))
         cap_qty = Decimal(str(self.config.max_open_qty))
         inv_ratio = min(1.0, float(open_qty / cap_qty)) if cap_qty > 0 else 1.0
         spacing_pct = float(self._spacing.current_spacing_pct(inventory_ratio=inv_ratio))
         self._telemetry.spacing_pct = spacing_pct
 
-        held_lots = self.ledger.list_lots(("HOLDING", "OPEN_TP"))
-        target_buy = self._resolve_target_buy_price(
-            filters=filters,
-            bid=bid,
-            ask=ask,
-            spacing_pct=spacing_pct,
-            held_lots=held_lots,
-        )
-        if target_buy > 0:
-            order_qty = compute_safe_order_qty(
-                price=target_buy,
+        raw_maker_bid = min(Decimal(str(bid)), Decimal(str(ask)) - filters.tick_size)
+        maker_ceiling_d = filters.round_price_down(raw_maker_bid)
+        if maker_ceiling_d > 0:
+            next_q = compute_safe_order_qty(
+                price=maker_ceiling_d,
                 filters=filters,
                 base_qty=Decimal(str(self.config.base_order_qty)),
                 min_notional_usdc=Decimal(str(self.config.min_notional_usdc)),
                 auto_min_notional=self.config.auto_min_notional,
             )
         else:
-            order_qty = Decimal(str(self.config.base_order_qty))
-        self._telemetry.next_order_qty = float(order_qty)
+            next_q = Decimal(str(self.config.base_order_qty))
+        self._telemetry.next_order_qty = float(next_q)
 
+        # Backtest parity: keep active batch orders parked during GREEN (+1); cancel ONLY on sig != +1,
+        # out-of-zone, or crossed Ask (never chase price upward or drop lower slots when #1 fills).
         open_buys = self.ledger.list_lots(("OPEN_BUY",))
         needs_cancel_reconcile = False
         for lot in list(open_buys):
@@ -689,21 +843,9 @@ class Z1GridEngine:
             lot_cid = str(lot["client_buy_id"])
             out_of_zone = not (self.config.zone_low <= lot_price <= self.config.zone_high)
             signal_paused = self._telemetry.signal_value != 1
-            spacing_conflict = any(
-                float(h["avg_entry_price"] or 0.0) > 0.0
-                and within_spacing(lot_price, float(h["avg_entry_price"]), spacing_pct, float(filters.tick_size))
-                for h in held_lots
-            )
-            moved_up_one_step = (
-                float(target_buy) > lot_price
-                and not within_spacing(float(target_buy), lot_price, spacing_pct, float(filters.tick_size))
-            )
-            if out_of_zone or signal_paused or spacing_conflict or moved_up_one_step:
-                reason = (
-                    "out_of_zone"
-                    if out_of_zone
-                    else ("signal_paused" if signal_paused else ("spacing_conflict" if spacing_conflict else "reprice_step"))
-                )
+            crossed_ask = ask > 0.0 and lot_price >= ask - 1e-9
+            if out_of_zone or signal_paused or crossed_ask:
+                reason = "out_of_zone" if out_of_zone else ("signal_paused" if signal_paused else "crossed_ask")
                 try:
                     cancel_resp = self._cancel_order_timed(lot_cid)
                 except BinanceApiError as exc:
@@ -718,89 +860,108 @@ class Z1GridEngine:
                     needs_cancel_reconcile = True
                     continue
                 self.ledger.mark_buy_canceled(lot_id)
-                self.ledger.log_event("BUY_REPLACED", f"Canceled resting BUY {lot_cid} @ {lot_price:.2f} ({reason})")
+                self.ledger.log_event("BUY_CANCELED", f"Canceled resting BUY {lot_cid} @ {lot_price:.2f} ({reason})")
 
         if needs_cancel_reconcile:
             self.reconcile_owned_orders()
             summary = self.ledger.summary(current_price=mark_price)
             open_qty = Decimal(str(summary["bot_open_qty"]))
-            committed_qty = Decimal(str(summary["bot_committed_qty"]))
             inv_ratio = min(1.0, float(open_qty / cap_qty)) if cap_qty > 0 else 1.0
             spacing_pct = float(self._spacing.current_spacing_pct(inventory_ratio=inv_ratio))
             self._telemetry.spacing_pct = spacing_pct
-            held_lots = self.ledger.list_lots(("HOLDING", "OPEN_TP"))
-            target_buy = self._resolve_target_buy_price(
-                filters=filters,
-                bid=bid,
-                ask=ask,
-                spacing_pct=spacing_pct,
-                held_lots=held_lots,
-            )
-            if target_buy > 0:
-                order_qty = compute_safe_order_qty(
-                    price=target_buy,
-                    filters=filters,
-                    base_qty=Decimal(str(self.config.base_order_qty)),
-                    min_notional_usdc=Decimal(str(self.config.min_notional_usdc)),
-                    auto_min_notional=self.config.auto_min_notional,
-                )
-                self._telemetry.next_order_qty = float(order_qty)
 
+        # WAIT_OLD_PENDING: never start a new batch while any BUY from the active batch rests on-book
         open_buys_after = self.ledger.list_lots(("OPEN_BUY",))
         if open_buys_after:
-            self._telemetry.entry_gate_reason = f"RESTING_BUY ({open_buys_after[0]['client_buy_id']} @ {float(open_buys_after[0]['target_buy_price']):.2f})"
+            if self._telemetry.signal_value != 1:
+                self._reset_batch_sent()
+            top_px = max(float(l["target_buy_price"]) for l in open_buys_after)
+            low_px = min(float(l["target_buy_price"]) for l in open_buys_after)
+            if len(open_buys_after) == 1:
+                self._telemetry.entry_gate_reason = (
+                    f"RESTING_BUY ({open_buys_after[0]['client_buy_id']} @ {top_px:.2f})"
+                )
+            else:
+                self._telemetry.entry_gate_reason = (
+                    f"RESTING_BATCH ({len(open_buys_after)}/{self.config.orders_per_batch} @ {low_px:.2f}..{top_px:.2f})"
+                )
             return
 
         if self._telemetry.signal_value != 1:
+            self._reset_batch_sent()
             self._telemetry.entry_gate_reason = f"SIGNAL_{self._telemetry.signal_label}"
             return
-        if not (self.config.zone_low <= float(target_buy) <= self.config.zone_high):
-            self._telemetry.entry_gate_reason = f"OUT_OF_ZONE ({float(target_buy):.2f})"
-            return
-        if target_buy < lower_bound or target_buy > upper_bound:
-            self._telemetry.entry_gate_reason = f"PERCENT_PRICE_WAIT ({float(target_buy):.2f})"
-            return
-        if committed_qty + order_qty > cap_qty + Decimal("1e-9"):
-            self._telemetry.entry_gate_reason = f"CAP_REACHED ({float(committed_qty):.4f}/{float(cap_qty):.2f})"
-            return
 
-        for lot in held_lots:
-            entry_p = float(lot["avg_entry_price"] or 0.0)
-            if entry_p > 0.0 and within_spacing(float(target_buy), entry_p, spacing_pct, float(filters.tick_size)):
-                self._telemetry.entry_gate_reason = f"SPACING_LOCK ({spacing_pct:.2f}% near {entry_p:.2f})"
-                return
-
-        cid = self.ledger.next_client_id("BUY")
-        # Persist BUY intent before exchange POST so timeout/crash cannot cause duplicate orders.
-        lot_id = self.ledger.create_buy_lot(
-            client_buy_id=cid,
-            buy_order_id="",
-            price=float(target_buy),
-            qty=float(order_qty),
-        )
-        try:
-            resp = self._place_order_timed(
-                side="BUY",
-                qty=order_qty,
-                price=target_buy,
-                client_order_id=cid,
-                time_in_force=self.config.time_in_force,
-                reduce_only=False,
+        if self._batch_sent:
+            self._telemetry.entry_gate_reason = (
+                f"BATCH_SENT_WAIT_NEXT_CYCLE ({len(self.ledger.list_lots(('HOLDING', 'OPEN_TP')))} held)"
             )
-        except BinanceApiError as exc:
-            if self._is_deterministic_order_reject(exc):
-                self.ledger.mark_buy_canceled(lot_id)
-            if exc.code == -5022:
-                self._telemetry.entry_gate_reason = f"GTX_POST_ONLY_RETRY ({float(target_buy):.2f})"
-                self.ledger.log_event("GTX_RETRY_BUY", f"BUY {target_buy} rejected GTX post-only; retry next tick", level="WARN")
-                return
-            raise
-        self.ledger.update_buy_order_id(lot_id, str(resp.get("orderId") or ""))
-        self._telemetry.entry_gate_reason = f"BUY_PLACED ({cid} @ {float(target_buy):.2f})"
-        self.ledger.log_event(
-            "BUY_PLACED",
-            f"Placed LIMIT {self.config.time_in_force} BUY {order_qty} ETH @ {target_buy} ({cid})",
+            return
+
+        held_lots = self.ledger.list_lots(("HOLDING", "OPEN_TP"))
+        plan, block_reason, _ = self._build_batch_plan(
+            filters=filters,
+            bid=bid,
+            ask=ask,
+            spacing_pct=spacing_pct,
+            held_lots=held_lots,
+            open_qty=open_qty,
+            lower_bound=lower_bound,
+            upper_bound=upper_bound,
         )
+        if not plan:
+            self._telemetry.entry_gate_reason = block_reason
+            return
+
+        placed_prices: list[float] = []
+        hit_gtx_reject = False
+        for px_d, qty_d in plan:
+            cid = self.ledger.next_client_id("BUY")
+            # Persist BUY intent before exchange POST so timeout/crash cannot cause duplicate orders.
+            lot_id = self.ledger.create_buy_lot(
+                client_buy_id=cid,
+                buy_order_id="",
+                price=float(px_d),
+                qty=float(qty_d),
+            )
+            try:
+                resp = self._place_order_timed(
+                    side="BUY",
+                    qty=qty_d,
+                    price=px_d,
+                    client_order_id=cid,
+                    time_in_force=self.config.time_in_force,
+                    reduce_only=False,
+                )
+            except BinanceApiError as exc:
+                if self._is_deterministic_order_reject(exc):
+                    self.ledger.mark_buy_canceled(lot_id)
+                if exc.code == -5022:
+                    hit_gtx_reject = True
+                    self.ledger.log_event(
+                        "GTX_RETRY_BUY",
+                        f"BUY {px_d} rejected GTX post-only; retry next tick",
+                        level="WARN",
+                    )
+                    continue
+                raise
+            self.ledger.update_buy_order_id(lot_id, str(resp.get("orderId") or ""))
+            placed_prices.append(float(px_d))
+            self.ledger.log_event(
+                "BUY_PLACED",
+                f"Placed LIMIT {self.config.time_in_force} BUY {qty_d} ETH @ {px_d} ({cid})",
+            )
+
+        if placed_prices:
+            self._mark_batch_sent()
+            if len(placed_prices) == 1:
+                self._telemetry.entry_gate_reason = f"BATCH_PLACED (1/{self.config.orders_per_batch} @ {placed_prices[0]:.2f})"
+            else:
+                self._telemetry.entry_gate_reason = (
+                    f"BATCH_PLACED ({len(placed_prices)}/{self.config.orders_per_batch} @ {min(placed_prices):.2f}..{max(placed_prices):.2f})"
+                )
+        elif hit_gtx_reject:
+            self._telemetry.entry_gate_reason = f"GTX_POST_ONLY_RETRY ({float(plan[0][0]):.2f})"
 
     def refresh_readonly(self, *, force_full: bool = False) -> dict[str, Any]:
         """Parallel fast-path market/order refresh with cadence gating for heavy klines/account calls."""
@@ -972,6 +1133,8 @@ class Z1GridEngine:
                     "spacing_pct": self._telemetry.spacing_pct,
                     "next_order_qty": self._telemetry.next_order_qty,
                     "entry_gate_reason": self._telemetry.entry_gate_reason,
+                    "batch_sent": self._telemetry.batch_sent,
+                    "active_cycle_ms": self._telemetry.active_cycle_ms,
                     "deferred_tp_count": self._telemetry.deferred_tp_count,
                     "fast_poll_ms": self._telemetry.fast_poll_ms,
                     "last_loop_ms": self._telemetry.last_loop_ms,

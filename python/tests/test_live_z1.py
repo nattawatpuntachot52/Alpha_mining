@@ -99,6 +99,7 @@ class MockBinanceExchange:
         self.next_trade_id = 5000
         self.calls: list[tuple[str, str]] = []
         self.fail_next_gtx = False
+        self.fail_gtx_count = 0
         self.fail_next_signed_1021 = False
         self.timeout_after_accept_next_post = False
         self.fill_on_next_cancel_cid: str | None = None
@@ -256,6 +257,9 @@ class MockBinanceExchange:
                 self.orders[cid]["status"] = "CANCELED"
                 return 200, json.dumps(self.orders[cid])
             if method == "POST":
+                if self.fail_gtx_count > 0:
+                    self.fail_gtx_count -= 1
+                    return 400, json.dumps({"code": -5022, "msg": "Post Only order will be rejected."})
                 if self.fail_next_gtx:
                     self.fail_next_gtx = False
                     return 400, json.dumps({"code": -5022, "msg": "Post Only order will be rejected."})
@@ -366,8 +370,8 @@ class LiveZ1Tests(unittest.TestCase):
         engine.start()
         snap1 = engine.tick_once()
         self.assertEqual(snap1["telemetry"]["signal_value"], 1)
-        # Foreign 1.50 ETH position did NOT block Z1 from placing its first BUY order!
-        self.assertEqual(snap1["bot_ledger"]["open_buy_orders"], 1)
+        # Foreign 1.50 ETH position did NOT block Z1 from placing its 3-slot backtest batch!
+        self.assertEqual(snap1["bot_ledger"]["open_buy_orders"], 3)
         buy_lot = snap1["lots"][0]
         buy_cid = buy_lot["client_buy_id"]
         self.assertTrue(buy_cid.startswith("Z1B218_"))
@@ -418,11 +422,12 @@ class LiveZ1Tests(unittest.TestCase):
         )
         engine.start()
 
-        # Simulate -5022 Post-Only GTX rejection on BUY -> gracefully deferred, no crash
-        ex.fail_next_gtx = True
+        # Simulate -5022 Post-Only GTX rejection across all 3 slots -> gracefully deferred without locking cycle
+        ex.fail_gtx_count = 3
         snap = engine.tick_once()
         self.assertIn("GTX_POST_ONLY_RETRY", snap["telemetry"]["entry_gate_reason"])
         self.assertEqual(snap["bot_ledger"]["open_buy_orders"], 0)
+        self.assertFalse(snap["telemetry"]["batch_sent"])
 
         # Seed a deep underwater HOLDING lot at 1950 while mark=1200 -> TP (>5% above mark) is deferred safely
         lot_id = ledger.create_buy_lot(client_buy_id="Z1B218_OLD", buy_order_id="888", price=1950.0, qty=0.011)
@@ -431,7 +436,9 @@ class LiveZ1Tests(unittest.TestCase):
         snap_deep = engine.tick_once()
         self.assertEqual(snap_deep["telemetry"]["deferred_tp_count"], 1)
 
-        # Out-of-zone price above 2000 stops BUY orders cleanly
+        # Out-of-zone price above 2000 blocks new BUY batches cleanly when no open buys rest
+        engine.cancel_all_owned_orders()
+        engine._reset_batch_sent()
         ex.bid, ex.ask, ex.mark = 2150.0, 2151.0, 2150.5
         snap_high = engine.tick_once()
         self.assertIn("OUT_OF_ZONE", snap_high["telemetry"]["entry_gate_reason"])
@@ -529,15 +536,15 @@ class LiveZ1Tests(unittest.TestCase):
             self.assertNotIn("test_api_key", serialized)
             self.assertNotIn("test_secret_key", serialized)
 
-            # Start -> places order -> Cancel owned -> Stop -> Logout
+            # Start -> places 3-slot batch -> Cancel owned -> Stop -> Logout
             st_start, state_run = _req("POST", "/api/start")
             self.assertEqual(st_start, 200)
             self.assertTrue(state_run["telemetry"]["running"])
-            self.assertEqual(state_run["bot_ledger"]["open_buy_orders"], 1)
+            self.assertEqual(state_run["bot_ledger"]["open_buy_orders"], 3)
 
             st_cancel, cancel_payload = _req("POST", "/api/cancel-owned")
             self.assertEqual(st_cancel, 200)
-            self.assertEqual(cancel_payload["cancel_result"]["canceled_count"], 1)
+            self.assertEqual(cancel_payload["cancel_result"]["canceled_count"], 3)
             self.assertEqual(ex.orders["MANUAL_ORDER_XYZ"]["status"], "NEW")
 
             st_spd, state_spd = _req("POST", "/api/speed", {"poll_interval_sec": 0.25})
@@ -680,8 +687,13 @@ class LiveZ1Tests(unittest.TestCase):
         snap1 = engine.tick_once()
         buy_cid = snap1["lots"][0]["client_buy_id"]
 
-        # Price moves above zone triggering cancel -> order fills right before cancel arrives (-2011)
-        ex.bid, ex.ask, ex.mark = 2050.0, 2051.0, 2050.5
+        # Signal pauses (-1) triggering cancel of resting buys -> order fills right before cancel arrives (-2011)
+        last_open_ms = int(ex.klines[-1][0])
+        for j in range(1, 46):
+            o_ms = last_open_ms + j * 60_000
+            ex.klines.append([o_ms, "1665.00", "1670.00", "1660.00", "1668.00", "150.0", o_ms + 59_999])
+        ex.bid, ex.ask, ex.mark = 1667.0, 1668.0, 1667.5
+        engine._last_klines_mono = 0.0
         ex.fill_on_next_cancel_cid = buy_cid
         snap2 = engine.tick_once()
         lot = [l for l in snap2["lots"] if l["client_buy_id"] == buy_cid][0]
@@ -690,7 +702,7 @@ class LiveZ1Tests(unittest.TestCase):
         self.assertGreater(float(lot["filled_buy_qty"]), 0.0)
         self.assertEqual(len(snap2["matched_trades"]), 1)
 
-        # Return inside zone -> next tick arms TP for the recovered HOLDING lot
+        # Next tick arms TP for the recovered HOLDING lot even while still in zone
         ex.bid, ex.ask, ex.mark = 1595.0, 1596.0, 1595.5
         snap3 = engine.tick_once()
         lot_armed = [l for l in snap3["lots"] if l["client_buy_id"] == buy_cid][0]
@@ -822,6 +834,8 @@ class LiveZ1Tests(unittest.TestCase):
             {"zone_low": float("nan")},
             {"poll_interval_sec": float("nan")},
             {"base_order_qty": float("inf")},
+            {"orders_per_batch": 0},
+            {"orders_per_batch": 11},
         ):
             with self.assertRaises(ValueError):
                 Z1BotConfig(**bad_kwargs)
@@ -909,26 +923,100 @@ class LiveZ1Tests(unittest.TestCase):
         )
         engine.start()
         snap = engine.tick_once()
-        # Instead of waiting in SPACING_LOCK, the next lower Limit GTX BUY must rest on the book!
-        self.assertEqual(snap["bot_ledger"]["open_buy_orders"], 1)
-        buy_lots = [l for l in snap["lots"] if l["status"] == "OPEN_BUY"]
-        self.assertEqual(len(buy_lots), 1)
+        # Instead of waiting in SPACING_LOCK, 3 lower staggered Limit GTX BUYs rest below the held lot!
+        self.assertEqual(snap["bot_ledger"]["open_buy_orders"], 3)
+        buy_lots = sorted([l for l in snap["lots"] if l["status"] == "OPEN_BUY"], key=lambda l: float(l["target_buy_price"]), reverse=True)
+        self.assertEqual(len(buy_lots), 3)
         from alpha_mining.strategy.lgb154 import within_spacing
 
-        resting_px = float(buy_lots[0]["target_buy_price"])
         sp_pct = float(snap["telemetry"]["spacing_pct"])
-        self.assertLess(resting_px, 1670.93)
-        self.assertFalse(within_spacing(resting_px, 1670.93, sp_pct, 0.01))
-        self.assertTrue(within_spacing(resting_px + 0.01, 1670.93, sp_pct, 0.01))
-        resting_cid = buy_lots[0]["client_buy_id"]
+        prev_px = 1670.93
+        for blot in buy_lots:
+            px = float(blot["target_buy_price"])
+            self.assertLess(px, prev_px)
+            self.assertFalse(within_spacing(px, prev_px, sp_pct, 0.01))
+            prev_px = px
+        resting_cids = [l["client_buy_id"] for l in buy_lots]
 
-        # Micro jitter in bid keeps the exact same resting order on-book (preserves Maker queue FIFO)
-        ex.bid, ex.ask, ex.mark = 1672.10, 1672.11, 1672.00
+        # Upward price drift inside GREEN keeps the exact same batch parked (no upward chase)
+        ex.bid, ex.ask, ex.mark = 1682.10, 1682.11, 1682.00
         snap2 = engine.tick_once()
-        buy_lots2 = [l for l in snap2["lots"] if l["status"] == "OPEN_BUY"]
-        self.assertEqual(buy_lots2[0]["client_buy_id"], resting_cid)
+        buy_lots2 = sorted([l for l in snap2["lots"] if l["status"] == "OPEN_BUY"], key=lambda l: float(l["target_buy_price"]), reverse=True)
+        self.assertEqual([l["client_buy_id"] for l in buy_lots2], resting_cids)
         engine.close()
         ledger.close()
+
+    def test_backtest_parity_three_slot_batch_and_one_batch_per_green_cycle(self) -> None:
+        self.assertEqual(Z1BotConfig().orders_per_batch, 3)
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN", bid=1590.0, ask=1591.0, mark=1590.5)
+        client = self._make_client(ex)
+        ledger = Z1Ledger(self.tmp_dir / "batch_parity.db")
+        engine = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        engine.start()
+        snap1 = engine.tick_once()
+        self.assertEqual(snap1["telemetry"]["signal_value"], 1)
+        self.assertTrue(snap1["telemetry"]["batch_sent"])
+        self.assertEqual(snap1["bot_ledger"]["open_buy_orders"], 3)
+
+        buy_cids = [l["client_buy_id"] for l in snap1["lots"] if l["status"] == "OPEN_BUY"]
+        # Fill 1 of 3 -> WAIT_OLD_PENDING keeps the remaining 2 without topping up
+        ex.fill_order(buy_cids[0], fee_usdc=0.004)
+        snap2 = engine.tick_once()
+        self.assertEqual(snap2["bot_ledger"]["open_buy_orders"], 2)
+        self.assertIn("RESTING_BATCH", snap2["telemetry"]["entry_gate_reason"])
+
+        # Fill remaining 2 inside the SAME GREEN cycle -> must wait for next GREEN cycle (no 2nd batch)
+        ex.fill_order(buy_cids[1], fee_usdc=0.004)
+        ex.fill_order(buy_cids[2], fee_usdc=0.004)
+        snap3 = engine.tick_once()
+        self.assertEqual(snap3["bot_ledger"]["open_buy_orders"], 0)
+        self.assertIn("BATCH_SENT_WAIT_NEXT_CYCLE", snap3["telemetry"]["entry_gate_reason"])
+
+        # Process restart during the same GREEN cycle remembers batch_sent and stays waiting
+        engine.close()
+        ledger.close()
+        ledger2 = Z1Ledger(self.tmp_dir / "batch_parity.db")
+        engine2 = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger2,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        engine2.start()
+        snap_restart = engine2.tick_once()
+        self.assertEqual(snap_restart["bot_ledger"]["open_buy_orders"], 0)
+        self.assertIn("BATCH_SENT_WAIT_NEXT_CYCLE", snap_restart["telemetry"]["entry_gate_reason"])
+
+        # Append closed 15m rally bars to flip Hooke Spring (-1 PAUSED), resetting batch_sent
+        last_open_ms = int(ex.klines[-1][0])
+        for j in range(1, 46):
+            o_ms = last_open_ms + j * 60_000
+            ex.klines.append([o_ms, "1665.00", "1670.00", "1660.00", "1668.00", "150.0", o_ms + 59_999])
+        ex.bid, ex.ask, ex.mark = 1667.0, 1668.0, 1667.5
+        engine2._last_klines_mono = 0.0
+        snap_paused = engine2.tick_once()
+        self.assertEqual(snap_paused["telemetry"]["signal_value"], -1)
+        self.assertFalse(snap_paused["telemetry"]["batch_sent"])
+
+        # Append closed 15m dip bars to flip Hooke Spring back (+1 ARMED) -> fires next 3-slot batch!
+        last_open_ms = int(ex.klines[-1][0])
+        for j in range(1, 61):
+            o_ms = last_open_ms + j * 60_000
+            ex.klines.append([o_ms, "1535.00", "1540.00", "1530.00", "1532.00", "150.0", o_ms + 59_999])
+        ex.bid, ex.ask, ex.mark = 1532.0, 1533.0, 1532.5
+        engine2._last_klines_mono = 0.0
+        snap_next = engine2.tick_once()
+        self.assertEqual(snap_next["telemetry"]["signal_value"], 1)
+        self.assertTrue(snap_next["telemetry"]["batch_sent"])
+        self.assertEqual(snap_next["bot_ledger"]["open_buy_orders"], 3)
+
+        engine2.close()
+        ledger2.close()
 
 
 if __name__ == "__main__":

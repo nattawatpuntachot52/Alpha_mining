@@ -134,6 +134,7 @@ class Z1WebController:
             base_order_qty=float(payload.get("base_order_qty") if payload.get("base_order_qty") is not None else 0.012),
             auto_min_notional=self._parse_bool(payload.get("auto_min_notional"), True),
             min_notional_usdc=float(payload.get("min_notional_usdc") if payload.get("min_notional_usdc") is not None else 20.5),
+            orders_per_batch=int(payload.get("orders_per_batch") if payload.get("orders_per_batch") is not None else 3),
             tp_net_pct=float(payload.get("tp_net_pct") if payload.get("tp_net_pct") is not None else 1.5),
             tp_fee_buffer_pct=float(payload.get("tp_fee_buffer_pct") if payload.get("tp_fee_buffer_pct") is not None else 0.04),
             time_in_force=str(payload.get("time_in_force") or "GTX").strip().upper(),
@@ -262,6 +263,8 @@ class Z1WebController:
                     "spacing_pct": 0.2,
                     "next_order_qty": 0.012,
                     "entry_gate_reason": "LOGIN_REQUIRED",
+                    "batch_sent": False,
+                    "active_cycle_ms": 0,
                     "deferred_tp_count": 0,
                     "fast_poll_ms": 0.0,
                     "last_loop_ms": 0.0,
@@ -456,6 +459,9 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         <div class="field"><label>Min Notional (USDC)</label><input id="minNotional" type="number" step="0.5" value="20.5"></div>
         <div class="field"><label>TP Net Target (%)</label><input id="tpNetPct" type="number" step="0.1" value="1.5"></div>
         <div class="field"><label>Maker Buffer (%)</label><input id="tpBufferPct" type="number" step="0.01" value="0.04"></div>
+      </div>
+      <div class="grid-4">
+        <div class="field"><label>Buy Batch Slots / GREEN (Backtest Parity)</label><input id="ordersPerBatch" type="number" min="1" max="10" step="1" value="3"></div>
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:8px;">
         <button id="loginBtn" type="submit" class="btn btn-primary">เชื่อมต่อ API และเข้าสู่ Dashboard</button>
@@ -795,6 +801,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
 
     $("marketLine").textContent =
       "Zone: " + fmt(cfg.zone_low, 0) + "-" + fmt(cfg.zone_high, 0) +
+      " | Batch: " + (cfg.orders_per_batch || 3) + " slots" +
       " | Mark: " + fmt(tel.mark_price, 2) +
       " | Bid/Ask: " + fmt(tel.best_bid, 2) + "/" + fmt(tel.best_ask, 2) +
       " | Next Qty: " + fmt(tel.next_order_qty, 3) + " ETH" +
@@ -969,6 +976,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         max_open_qty: Number($("maxOpenQty").value),
         base_order_qty: Number($("baseOrderQty").value),
         min_notional_usdc: Number($("minNotional").value),
+        orders_per_batch: Number($("ordersPerBatch").value),
         tp_net_pct: Number($("tpNetPct").value),
         tp_fee_buffer_pct: Number($("tpBufferPct").value)
       };

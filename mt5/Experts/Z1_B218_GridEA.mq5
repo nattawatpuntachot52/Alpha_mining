@@ -22,6 +22,7 @@ input double          InpZoneLow           = 1000.0;      // Zone Lower Bound
 input double          InpZoneHigh          = 2000.0;      // Zone Upper Bound
 input double          InpOrderLot          = 0.01;        // Lot Size per Buy Limit
 input double          InpMaxOpenLots       = 0.20;        // Max Bot Committed Lots (Open + Pending)
+input int             InpOrdersPerBatch    = 3;           // Buy Limit Slots Per GREEN Cycle (Backtest Parity)
 
 //--- 3. B-218 Spring Hooke Signal (Fixed TF Closed Bars)
 input group "=== 3. B-218 Spring Hooke Signal ==="
@@ -54,6 +55,8 @@ datetime g_lastVolBarTime     = 0;
 datetime g_lastHistoryRefresh = 0;
 
 int      g_signalState        = 1;     // +1 = ARMED, -1 = PAUSED
+int      g_prevSignalState    = 0;
+bool     g_batchSent          = false;
 double   g_lastHookeDisp      = 0.0;
 double   g_cachedVolCompPct   = 0.25;
 double   g_currentSpacingPct  = 0.20;
@@ -167,6 +170,18 @@ bool RefreshHookeSignal(const bool force)
       }
    }
 
+   if(barTime != g_lastSignalBarTime && g_lastSignalBarTime > 0)
+   {
+      if(state == 1 && g_signalState != 1)
+         g_batchSent = false;
+      else if(state != 1)
+         g_batchSent = false;
+   }
+   else if(state != 1)
+   {
+      g_batchSent = false;
+   }
+   g_prevSignalState   = g_signalState;
    g_signalState       = state;
    g_lastHookeDisp     = disp;
    g_lastSignalBarTime = barTime;
@@ -383,7 +398,7 @@ int OnInit()
       Print("Z1_B218_GridEA: Invalid zone bounds.");
       return INIT_PARAMETERS_INCORRECT;
    }
-   if(InpHookePeriod < 5 || InpVolWindow < 5 || InpMaxOpenLots <= 0.0 || InpOrderLot <= 0.0)
+   if(InpHookePeriod < 5 || InpVolWindow < 5 || InpMaxOpenLots <= 0.0 || InpOrderLot <= 0.0 || InpOrdersPerBatch < 1)
    {
       Print("Z1_B218_GridEA: Invalid strategy parameters.");
       return INIT_PARAMETERS_INCORRECT;
@@ -396,6 +411,12 @@ int OnInit()
    RefreshHookeSignal(true);
    RefreshVolComponent(true);
    RefreshManagedHistory(true);
+   double initOpen = 0.0, initPend = 0.0, initFloat = 0.0;
+   double initEntries[];
+   ulong  initTickets[];
+   double initPrices[];
+   CollectManagedState(initOpen, initPend, initFloat, initEntries, initTickets, initPrices);
+   g_batchSent = (ArraySize(initTickets) > 0 && g_signalState == 1);
    EventSetTimer(1);
    return INIT_SUCCEEDED;
 }
@@ -451,61 +472,19 @@ void OnTick()
    double stopDist = (double)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * point;
    double offset   = MathMax(stopDist + tick, (double)InpLimitOffsetPoints * point);
 
-   // Sort open entries descending and step Buy Limit down below held spacing so Bid rests on-book before dips
-   int nEntries = ArraySize(openEntries);
-   if(nEntries > 1)
-   {
-      for(int a = 0; a < nEntries - 1; a++)
-      {
-         for(int b = a + 1; b < nEntries; b++)
-         {
-            if(openEntries[b] > openEntries[a])
-            {
-               double tmp = openEntries[a];
-               openEntries[a] = openEntries[b];
-               openEntries[b] = tmp;
-            }
-         }
-      }
-   }
+   // Pending Buy Limit ceiling must sit strictly below Ask (and Bid - offset) to satisfy broker stops level
+   double makerCeiling = RoundPriceDown(MathMin(bid, ask - offset));
 
-   // Pending Buy Limit must sit strictly below Ask (and Bid - offset) to satisfy broker stops level
-   double rawBuyLimit = MathMin(bid, ask - offset);
-   double targetBuy   = RoundPriceDown(rawBuyLimit);
-   double spRatio     = 1.0 + g_currentSpacingPct / 100.0;
-   for(int k = 0; k < nEntries; k++)
-   {
-      double ep = openEntries[k];
-      if(ep > 0.0 && WithinSpacing(targetBuy, ep, g_currentSpacingPct, tick))
-      {
-         double stepDown = RoundPriceDown(ep / spRatio);
-         while(stepDown > 0.0 && WithinSpacing(stepDown, ep, g_currentSpacingPct, tick))
-            stepDown = RoundPriceDown(stepDown - tick);
-         if(stepDown < targetBuy)
-            targetBuy = stepDown;
-      }
-   }
-
-   // 3. Manage existing pending Buy Limits (cancel if signal paused, out-of-zone, spacing conflict, or repriced up)
+   // 3. Manage existing pending Buy Limits (Backtest parity: cancel ONLY if paused, out-of-zone, or crossed Ask)
    int activePending = ArraySize(pendingTickets);
    for(int i = 0; i < activePending; i++)
    {
-      double ordPrice = pendingPrices[i];
-      bool outOfZone  = (ordPrice < InpZoneLow || ordPrice > InpZoneHigh);
-      bool sigPaused  = (g_signalState != 1);
-      bool spConflict = false;
-      for(int c = 0; c < nEntries; c++)
-      {
-         if(openEntries[c] > 0.0 && WithinSpacing(ordPrice, openEntries[c], g_currentSpacingPct, tick))
-         {
-            spConflict = true;
-            break;
-         }
-      }
-      bool movedUp    = (targetBuy > ordPrice) && !WithinSpacing(targetBuy, ordPrice, g_currentSpacingPct, tick);
-      bool extraOrder = (i > 0); // enforce single active Buy Limit
+      double ordPrice   = pendingPrices[i];
+      bool outOfZone    = (ordPrice < InpZoneLow || ordPrice > InpZoneHigh);
+      bool sigPaused    = (g_signalState != 1);
+      bool crossedAsk   = (ask > 0.0 && ordPrice >= ask - tick);
 
-      if(outOfZone || sigPaused || spConflict || movedUp || extraOrder)
+      if(outOfZone || sigPaused || crossedAsk)
       {
          g_trade.OrderDelete(pendingTickets[i]);
       }
@@ -519,61 +498,145 @@ void OnTick()
       g_currentSpacingPct = ComputeInventoryHybridSpacingPct(openLots);
    }
 
-   if(ArraySize(pendingTickets) > 0)
+   // WAIT_OLD_PENDING: keep active batch orders resting without refilling or chasing upward
+   int remPending = ArraySize(pendingTickets);
+   if(remPending > 0)
    {
-      g_gateReason = StringFormat("RESTING_BUY_LIMIT @ %.2f", pendingPrices[0]);
+      if(g_signalState != 1)
+         g_batchSent = false;
+      double loP = pendingPrices[0], hiP = pendingPrices[0];
+      for(int j = 1; j < remPending; j++)
+      {
+         if(pendingPrices[j] < loP) loP = pendingPrices[j];
+         if(pendingPrices[j] > hiP) hiP = pendingPrices[j];
+      }
+      g_gateReason = (remPending == 1)
+         ? StringFormat("RESTING_BUY_LIMIT @ %.2f", hiP)
+         : StringFormat("RESTING_BATCH (%d/%d @ %.2f..%.2f)", remPending, InpOrdersPerBatch, loP, hiP);
       RenderHUD(openLots, pendingLots, floatingPnL);
       return;
    }
 
-   // 4. Evaluate B-218 entry conditions (NO extra margin/leverage/foreign position gates)
+   // 4. Evaluate B-218 cycle gates (Backtest 1 batch per GREEN cycle)
    if(g_signalState != 1)
    {
+      g_batchSent  = false;
       g_gateReason = "HOOKE_PAUSED (-1)";
       RenderHUD(openLots, pendingLots, floatingPnL);
       return;
    }
-   if(targetBuy < InpZoneLow || targetBuy > InpZoneHigh)
+   if(g_batchSent)
    {
-      g_gateReason = StringFormat("OUT_OF_ZONE (%.2f)", targetBuy);
+      g_gateReason = "BATCH_SENT_WAIT_NEXT_CYCLE";
+      RenderHUD(openLots, pendingLots, floatingPnL);
+      return;
+   }
+   if(makerCeiling < InpZoneLow || makerCeiling > InpZoneHigh)
+   {
+      g_gateReason = StringFormat("OUT_OF_ZONE (%.2f)", makerCeiling);
       RenderHUD(openLots, pendingLots, floatingPnL);
       return;
    }
 
    double orderLot = NormalizeVolume(InpOrderLot);
-   if(committedLots + orderLot > InpMaxOpenLots + 1e-9)
+   if(openLots + orderLot > InpMaxOpenLots + 1e-9)
    {
-      g_gateReason = StringFormat("CAP_REACHED (%.3f/%.2f)", committedLots, InpMaxOpenLots);
+      g_gateReason = StringFormat("CAP_REACHED (%.3f/%.2f)", openLots, InpMaxOpenLots);
       RenderHUD(openLots, pendingLots, floatingPnL);
       return;
    }
 
-   // Spacing check against all owned open BUY positions
-   nEntries = ArraySize(openEntries);
-   for(int k = 0; k < nEntries; k++)
+   // 5. Place staggered descending grid batch up to InpOrdersPerBatch (Backtest parity)
+   double busyPrices[];
+   int busyCount = ArraySize(openEntries);
+   ArrayResize(busyPrices, busyCount);
+   for(int k = 0; k < busyCount; k++)
+      busyPrices[k] = openEntries[k];
+
+   double anchorPct     = ClampDouble(InpMinSpacingPct, 0.05, 0.10);
+   double anchorRatio   = 1.0 - anchorPct / 100.0;
+   double logInvRef020  = -MathLog(1.0 - 0.002);
+   double committedPlan = openLots;
+   double markup        = 1.0 + (InpTpNetPct + InpTpBufferPct) / 100.0;
+
+   int placedCount = 0;
+   double firstPlaced = 0.0, lastPlaced = 0.0;
+   double rawLvl = InpZoneHigh;
+   bool sawSpacingLock = false;
+   bool sawCapBlock    = false;
+
+   for(int iter = 0; iter < 50000 && rawLvl >= InpZoneLow - 1e-9; iter++)
    {
-      if(WithinSpacing(targetBuy, openEntries[k], g_currentSpacingPct, tick))
+      if(placedCount >= InpOrdersPerBatch)
+         break;
+      if(committedPlan + orderLot > InpMaxOpenLots + 1e-9)
       {
-         g_gateReason = StringFormat("SPACING_LOCK (%.2f%% near %.2f)", g_currentSpacingPct, openEntries[k]);
-         RenderHUD(openLots, pendingLots, floatingPnL);
-         return;
+         sawCapBlock = true;
+         break;
+      }
+
+      double lvlPx = RoundPriceDown(rawLvl);
+      rawLvl *= anchorRatio;
+      if(lvlPx > makerCeiling || lvlPx < InpZoneLow)
+         continue;
+
+      bool conflict = false;
+      for(int b = 0; b < busyCount; b++)
+      {
+         if(busyPrices[b] > 0.0 && WithinSpacing(lvlPx, busyPrices[b], g_currentSpacingPct, tick))
+         {
+            conflict = true;
+            break;
+         }
+      }
+      if(conflict)
+      {
+         sawSpacingLock = true;
+         continue;
+      }
+
+      int equivSteps = (lvlPx >= InpZoneHigh)
+         ? 1
+         : MathMax(1, (int)(MathLog(InpZoneHigh / MathMax(lvlPx, 1e-9)) / logInvRef020) + 1);
+      double targetCap = MathMin((double)equivSteps * orderLot, InpMaxOpenLots);
+      if(committedPlan + orderLot > targetCap + 1e-9)
+      {
+         sawCapBlock = true;
+         continue;
+      }
+
+      double tpPrice = RoundPriceUp(lvlPx * markup);
+      if(tpPrice <= lvlPx + stopDist)
+         tpPrice = RoundPriceUp(lvlPx + stopDist + tick);
+
+      if(g_trade.BuyLimit(orderLot, lvlPx, _Symbol, 0.0, tpPrice, ORDER_TIME_GTC, 0, InpOrderComment))
+      {
+         placedCount++;
+         committedPlan += orderLot;
+         ArrayResize(busyPrices, busyCount + 1);
+         busyPrices[busyCount] = lvlPx;
+         busyCount++;
+         if(placedCount == 1) firstPlaced = lvlPx;
+         lastPlaced = lvlPx;
+      }
+      else
+      {
+         g_gateReason = StringFormat("ORDER_ERR (%u)", g_trade.ResultRetcode());
+         break;
       }
    }
 
-   // 5. Place Pending Buy Limit with Native Broker Take Profit (+1.50% + Buffer)
-   double markup   = 1.0 + (InpTpNetPct + InpTpBufferPct) / 100.0;
-   double tpPrice  = RoundPriceUp(targetBuy * markup);
-   if(tpPrice <= targetBuy + stopDist)
-      tpPrice = RoundPriceUp(targetBuy + stopDist + tick);
-
-   if(g_trade.BuyLimit(orderLot, targetBuy, _Symbol, 0.0, tpPrice, ORDER_TIME_GTC, 0, InpOrderComment))
+   if(placedCount > 0)
    {
-      g_gateReason = StringFormat("BUY_LIMIT_PLACED @ %.2f (TP %.2f)", targetBuy, tpPrice);
+      g_batchSent = true;
+      g_gateReason = (placedCount == 1)
+         ? StringFormat("BATCH_PLACED (1/%d @ %.2f)", InpOrdersPerBatch, firstPlaced)
+         : StringFormat("BATCH_PLACED (%d/%d @ %.2f..%.2f)", placedCount, InpOrdersPerBatch, lastPlaced, firstPlaced);
    }
-   else
-   {
-      g_gateReason = StringFormat("ORDER_ERR (%u)", g_trade.ResultRetcode());
-   }
+   else if(sawCapBlock)
+      g_gateReason = StringFormat("CAP_REACHED (%.3f/%.2f)", openLots, InpMaxOpenLots);
+   else if(sawSpacingLock)
+      g_gateReason = StringFormat("SPACING_LOCK (%.2f%%)", g_currentSpacingPct);
 
    RenderHUD(openLots, pendingLots, floatingPnL);
 }

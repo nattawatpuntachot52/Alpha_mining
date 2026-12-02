@@ -40,6 +40,7 @@ class TestMt5Z1B218Ea(unittest.TestCase):
             "InpZoneLow           = 1000.0",
             "InpZoneHigh          = 2000.0",
             "InpMaxOpenLots       = 0.20",
+            "InpOrdersPerBatch    = 3",
             "InpHookePeriod       = 45",
             "InpHookeZBuy         = -0.5",
             "InpHookeZSell        = 0.6",
@@ -52,9 +53,11 @@ class TestMt5Z1B218Ea(unittest.TestCase):
         ):
             self.assertIn(token, src)
 
-        # Buy Limit + native broker TP + MANAGED_ONLY magic number isolation
+        # Buy Limit + native broker TP + MANAGED_ONLY magic number isolation + Backtest batch parity
         self.assertIn("g_trade.BuyLimit(", src)
         self.assertIn("EnsureManagedPositionsHaveTP()", src)
+        self.assertIn("g_batchSent", src)
+        self.assertIn("BATCH_SENT_WAIT_NEXT_CYCLE", src)
         self.assertIn("POSITION_MAGIC) != InpMagicNumber", src)
         self.assertIn("ORDER_MAGIC) != InpMagicNumber", src)
         self.assertIn("DEAL_MAGIC) != InpMagicNumber", src)
