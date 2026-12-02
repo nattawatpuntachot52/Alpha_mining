@@ -105,7 +105,7 @@ class Z1WebController:
             zone_low=float(payload.get("zone_low") if payload.get("zone_low") is not None else 1000.0),
             zone_high=float(payload.get("zone_high") if payload.get("zone_high") is not None else 2000.0),
             max_open_qty=float(payload.get("max_open_qty") if payload.get("max_open_qty") is not None else 0.20),
-            base_order_qty=float(payload.get("base_order_qty") if payload.get("base_order_qty") is not None else 0.01),
+            base_order_qty=float(payload.get("base_order_qty") if payload.get("base_order_qty") is not None else 0.012),
             auto_min_notional=self._parse_bool(payload.get("auto_min_notional"), True),
             min_notional_usdc=float(payload.get("min_notional_usdc") if payload.get("min_notional_usdc") is not None else 20.5),
             tp_net_pct=float(payload.get("tp_net_pct") if payload.get("tp_net_pct") is not None else 1.5),
@@ -217,7 +217,7 @@ class Z1WebController:
                     "signal_value": 0,
                     "signal_label": "DISCONNECTED",
                     "spacing_pct": 0.2,
-                    "next_order_qty": 0.01,
+                    "next_order_qty": 0.012,
                     "entry_gate_reason": "LOGIN_REQUIRED",
                     "deferred_tp_count": 0,
                     "last_error": "",
@@ -358,7 +358,7 @@ def render_dashboard_html() -> str:
           <label>ขนาดไม้ต่อคำสั่ง (ETHUSDC Min Notional = 20 USDC)</label>
           <select id="autoMinNotional">
             <option value="true">Auto Min 20.5 USDC (แนะนำ — ยิงได้จริงทุกโซน)</option>
-            <option value="false">Fixed Base Qty (0.01 ETH)</option>
+            <option value="false">Fixed Base Qty (0.012 ETH)</option>
           </select>
         </div>
       </div>
@@ -377,7 +377,7 @@ def render_dashboard_html() -> str:
         <div class="field"><label>Max Bot Cap (ETH)</label><input id="maxOpenQty" type="number" step="0.01" value="0.20"></div>
       </div>
       <div class="grid-4">
-        <div class="field"><label>Base Lot (ETH)</label><input id="baseOrderQty" type="number" step="0.001" value="0.01"></div>
+        <div class="field"><label>Base Lot (ETH)</label><input id="baseOrderQty" type="number" step="0.001" value="0.012"></div>
         <div class="field"><label>Min Notional (USDC)</label><input id="minNotional" type="number" step="0.5" value="20.5"></div>
         <div class="field"><label>TP Net Target (%)</label><input id="tpNetPct" type="number" step="0.1" value="1.5"></div>
         <div class="field"><label>Maker Buffer (%)</label><input id="tpBufferPct" type="number" step="0.01" value="0.04"></div>

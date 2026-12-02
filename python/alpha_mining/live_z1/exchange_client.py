@@ -394,7 +394,7 @@ def compute_safe_order_qty(
     *,
     price: Decimal,
     filters: SymbolFilters,
-    base_qty: Decimal = Decimal("0.01"),
+    base_qty: Decimal = Decimal("0.012"),
     min_notional_usdc: Decimal = Decimal("20.5"),
     auto_min_notional: bool = True,
 ) -> Decimal:

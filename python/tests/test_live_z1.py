@@ -264,12 +264,13 @@ class LiveZ1Tests(unittest.TestCase):
             pct_up=Decimal("1.05"),
             pct_down=Decimal("0.95"),
         )
+        self.assertEqual(Z1BotConfig().base_order_qty, 0.012)
         for px in (Decimal("1000"), Decimal("1350"), Decimal("1600"), Decimal("1999")):
             qty = compute_safe_order_qty(price=px, filters=filters, auto_min_notional=True)
             self.assertGreaterEqual(qty * px, Decimal("20.5"))
-            self.assertGreaterEqual(qty, Decimal("0.010"))
+            self.assertGreaterEqual(qty, Decimal("0.012"))
         fixed = compute_safe_order_qty(price=Decimal("1200"), filters=filters, auto_min_notional=False)
-        self.assertEqual(fixed, Decimal("0.010"))
+        self.assertEqual(fixed, Decimal("0.012"))
 
     def test_account_mode_routing_and_hedge_vs_one_way_params(self) -> None:
         ex_std = MockBinanceExchange(account_type="STANDARD", dual_side=True)

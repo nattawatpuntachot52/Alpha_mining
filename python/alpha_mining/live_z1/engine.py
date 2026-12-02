@@ -28,7 +28,7 @@ class Z1BotConfig:
     zone_high: float = 2000.0
     zone_low: float = 1000.0
     max_open_qty: float = 0.20
-    base_order_qty: float = 0.01
+    base_order_qty: float = 0.012
     auto_min_notional: bool = True
     min_notional_usdc: float = 20.5
     signal_spec: str = "tf15m:spring_hooke_45_-0.5_0.6"
@@ -93,7 +93,7 @@ class Z1EngineTelemetry:
     signal_value: int = 0
     signal_label: str = "WARMUP"
     spacing_pct: float = 0.2
-    next_order_qty: float = 0.01
+    next_order_qty: float = 0.012
     entry_gate_reason: str = "INIT"
     deferred_tp_count: int = 0
     last_error: str = ""
