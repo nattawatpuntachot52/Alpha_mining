@@ -21,6 +21,9 @@ from alpha_mining.research.model_library import (  # noqa: E402
 )
 from alpha_mining.research.portal_hub import (  # noqa: E402
     collect_unified_portal_payload,
+    humanize_alpha_model,
+    humanize_beta_model,
+    humanize_beta_signal,
     render_unified_portal_html,
 )
 from alpha_mining.research.stability import compute_stability_metrics  # noqa: E402
@@ -140,6 +143,40 @@ class TestUnifiedPortalHub(unittest.TestCase):
             self.assertIn("ห้องสมุดโมเดล", lib_html)
             self.assertNotIn("https://", lib_html)
             self.assertNotIn("http://", lib_html)
+
+    def test_option1_model_naming_formatters_alpha_and_beta(self) -> None:
+        a_name = humanize_alpha_model(
+            {
+                "model_id": "alpha_290_nasdaq_4h_kalman_efficiency_trend_12_3_0_25_3_30_ls",
+                "trial_number": 290,
+                "family": "kalman_efficiency_trend",
+                "symbol": "NASDAQ",
+                "timeframe": "4h",
+                "direction": "long_short",
+            }
+        )
+        self.assertEqual(a_name, "A-290 · Kalman Trend · NASDAQ 4H (L/S)")
+
+        b_full = humanize_beta_model(
+            {
+                "model_id": "beta_212_tf5m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size",
+                "trial_number": 212,
+                "signal_spec": "tf5m:reynolds_lam_30_0.45@fixed_0.40@net_fixed_1.0@size_usd_35_0.01_0.05",
+                "signal_name": "tf5m:reynolds_lam_30_0.45",
+            }
+        )
+        self.assertEqual(b_full, "B-212 · Reynolds [5m] · กริด 0.4% | TP +1% | $35 (0.01–0.05)")
+        b_short = humanize_beta_model(
+            {
+                "model_id": "beta_212_tf5m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size",
+                "trial_number": 212,
+                "signal_spec": "tf5m:reynolds_lam_30_0.45@fixed_0.40@net_fixed_1.0@size_usd_35_0.01_0.05",
+                "signal_name": "tf5m:reynolds_lam_30_0.45",
+            },
+            short=True,
+        )
+        self.assertEqual(b_short, "B-212 Reynolds [5m] 0.4%")
+        self.assertEqual(humanize_beta_signal("tf15m:spring_hooke_45_-0.5_0.6"), "Hooke Spring [15m]")
 
 
 if __name__ == "__main__":

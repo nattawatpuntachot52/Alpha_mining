@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .portal_hub import humanize_alpha_model, humanize_beta_signal
+from .portal_hub import humanize_alpha_model, humanize_beta_model, humanize_beta_signal
 from .stability import stability_from_alpha_series, stability_from_beta_series
 
 _SAFE_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -352,16 +352,17 @@ def collect_model_library_payload(
             safe_bdate = bdate if _SAFE_DATE_RE.fullmatch(bdate) else beta_latest
             mid = str(metrics.get("model_id") or mdir.name)
             sig = str(metrics.get("signal_name") or spec.get("signal_spec") or "")
+            beta_row = {**spec, **metrics, "model_id": mid, "signal_name": sig}
             items.append(
                 {
                     "track": "beta",
                     "category": "BETA_ETH_GRID",
                     "model_id": mid,
-                    "title": humanize_beta_signal(sig, mid),
+                    "title": humanize_beta_model(beta_row),
                     "symbol": str(metrics.get("symbol") or "ETHUSDT").upper(),
-                    "timeframe": "1M",
+                    "timeframe": (sig.split(":", 1)[0][2:].upper() if sig.lower().startswith("tf") and ":" in sig else "1M"),
                     "direction": "Grid Cashflow",
-                    "family": sig,
+                    "family": humanize_beta_signal(sig, mid),
                     "batch_date": safe_bdate,
                     "trial_number": int(metrics.get("trial_number") or 0),
                     "hypothesis": str(spec.get("hypothesis") or metrics.get("hypothesis") or ""),
