@@ -5,6 +5,8 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from decimal import Decimal
+import math
+import re
 import threading
 import time
 from typing import Any, Callable
@@ -47,16 +49,37 @@ class Z1BotConfig:
         self.time_in_force = self.time_in_force.strip().upper()
         if not self.symbol:
             raise ValueError("symbol must be non-empty")
+        for field_name in (
+            "zone_low",
+            "zone_high",
+            "max_open_qty",
+            "base_order_qty",
+            "min_notional_usdc",
+            "tp_net_pct",
+            "tp_fee_buffer_pct",
+            "poll_interval_sec",
+            "account_refresh_sec",
+        ):
+            val = float(getattr(self, field_name))
+            if not math.isfinite(val):
+                raise ValueError(f"{field_name} must be finite")
+            setattr(self, field_name, val)
         if not (0.0 < self.zone_low < self.zone_high):
             raise ValueError(f"invalid zone [{self.zone_low}, {self.zone_high}]")
         if self.max_open_qty <= 0.0:
             raise ValueError("max_open_qty must be positive")
         if self.base_order_qty <= 0.0:
             raise ValueError("base_order_qty must be positive")
+        if self.min_notional_usdc < 0.0:
+            raise ValueError("min_notional_usdc must be non-negative")
         if self.tp_net_pct <= 0.0:
             raise ValueError("tp_net_pct must be positive")
         if self.tp_fee_buffer_pct < 0.0:
             raise ValueError("tp_fee_buffer_pct must be non-negative")
+        if self.poll_interval_sec <= 0.0:
+            raise ValueError("poll_interval_sec must be positive")
+        if self.account_refresh_sec <= 0.0:
+            raise ValueError("account_refresh_sec must be positive")
         if not self.client_prefix:
             raise ValueError("client_prefix must be non-empty")
         if self.time_in_force not in {"GTX", "GTC"}:
@@ -142,10 +165,22 @@ class Z1GridEngine:
 
     def set_poll_interval(self, sec: float) -> float:
         with self._lock:
-            val = max(0.15, min(10.0, float(sec)))
+            raw = float(sec)
+            if not math.isfinite(raw):
+                raise ValueError("poll_interval_sec must be finite")
+            val = max(0.15, min(10.0, raw))
             self.config.poll_interval_sec = val
             self.ledger.log_event("SPEED_SET", f"Fast loop interval set to {val:.2f}s")
             return val
+
+    def set_last_error(self, message: str) -> None:
+        with self._lock:
+            self._telemetry.last_error = str(message)
+
+    @staticmethod
+    def _is_deterministic_order_reject(exc: BinanceApiError) -> bool:
+        """Return True only when Binance explicitly rejected order placement before acceptance."""
+        return 400 <= exc.status < 500 and exc.code != -1007
 
     def _place_order_timed(self, **kwargs: Any) -> dict[str, Any]:
         t0 = time.perf_counter()
@@ -292,8 +327,8 @@ class Z1GridEngine:
     def reconcile_owned_orders(self, owned_open: list[dict[str, Any]] | None = None) -> tuple[list[dict[str, Any]], bool]:
         """Reconcile bot-owned open orders & fills exclusively by Z1B218 clientOrderId prefix.
 
-        Returns `(owned_open_orders, order_state_changed)` and skips `userTrades` queries on
-        steady-state fast ticks when every tracked order is still open.
+        Also adopts exchange-side orphan bot orders (e.g. after timeout/crash mid-order)
+        and skips `userTrades` queries on steady-state fast ticks when all orders match.
         """
         with self._lock:
             if owned_open is None:
@@ -301,12 +336,81 @@ class Z1GridEngine:
             open_by_cid = {str(o.get("clientOrderId") or ""): o for o in owned_open}
             open_buys = self.ledger.list_lots(("OPEN_BUY",))
             open_tps = self.ledger.list_lots(("OPEN_TP",))
+            changed = False
+
+            # Adopt exchange-side orphan bot orders absent from local SQLite so we never duplicate orders.
+            known_open_buy_cids = {str(l["client_buy_id"]) for l in open_buys}
+            known_open_tp_cids = {str(l["client_sell_id"]) for l in open_tps if str(l["client_sell_id"])}
+            adopted_any = False
+            for cid, order_row in open_by_cid.items():
+                if not cid.startswith(self.config.client_prefix):
+                    continue
+                side = str(order_row.get("side") or "").upper()
+                oid = str(order_row.get("orderId") or "")
+                px = float(order_row.get("price") or 0.0)
+                qty = float(order_row.get("origQty") or 0.0)
+                if side == "BUY" and cid not in known_open_buy_cids:
+                    if self.ledger.find_lot_by_client_buy_id(cid) is None:
+                        adopted_id = self.ledger.adopt_orphan_buy_lot(
+                            client_buy_id=cid,
+                            buy_order_id=oid,
+                            price=px,
+                            qty=qty,
+                        )
+                        if adopted_id is not None:
+                            self.ledger.log_event(
+                                "ORPHAN_BUY_ADOPTED",
+                                f"Adopted exchange BUY {cid} as lot #{adopted_id} ({qty:.4f} ETH @ {px:.2f})",
+                                level="WARN",
+                            )
+                            adopted_any = True
+                            changed = True
+                elif side == "SELL" and cid not in known_open_tp_cids:
+                    match = re.search(r"_TP(\d+)$", cid)
+                    if match:
+                        target_lot = self.ledger.get_lot(int(match.group(1)))
+                        if target_lot is not None and target_lot["status"] == "HOLDING":
+                            self.ledger.attach_tp_order(
+                                int(target_lot["lot_id"]),
+                                client_sell_id=cid,
+                                sell_order_id=oid,
+                                tp_price=px,
+                            )
+                            self.ledger.log_event(
+                                "ORPHAN_TP_ADOPTED",
+                                f"Re-attached exchange TP {cid} to lot #{target_lot['lot_id']} @ {px:.2f}",
+                                level="WARN",
+                            )
+                            adopted_any = True
+                            changed = True
+            if adopted_any:
+                open_buys = self.ledger.list_lots(("OPEN_BUY",))
+                open_tps = self.ledger.list_lots(("OPEN_TP",))
+
+            # Backfill exchange orderId on open intents persisted before a crash/timeout.
+            for lot in open_buys:
+                cid = str(lot["client_buy_id"])
+                if not str(lot["buy_order_id"] or "") and cid in open_by_cid:
+                    oid = str(open_by_cid[cid].get("orderId") or "")
+                    if oid:
+                        self.ledger.update_buy_order_id(int(lot["lot_id"]), oid)
+            for lot in open_tps:
+                cid = str(lot["client_sell_id"] or "")
+                if cid and not str(lot["sell_order_id"] or "") and cid in open_by_cid:
+                    oid = str(open_by_cid[cid].get("orderId") or "")
+                    if oid:
+                        self.ledger.attach_tp_order(
+                            int(lot["lot_id"]),
+                            client_sell_id=cid,
+                            sell_order_id=oid,
+                            tp_price=float(lot["tp_price"] or open_by_cid[cid].get("price") or 0.0),
+                        )
 
             missing_buys = [l for l in open_buys if str(l["client_buy_id"]) not in open_by_cid]
             missing_tps = [l for l in open_tps if str(l["client_sell_id"]) not in open_by_cid]
             if not missing_buys and not missing_tps:
                 self._telemetry.owned_open_orders = owned_open
-                return owned_open, False
+                return owned_open, changed
 
             f_trades = self._executor.submit(self.client.fetch_user_trades, 200)
             buy_queries = {int(l["lot_id"]): self._executor.submit(self._query_order_safe, str(l["client_buy_id"])) for l in missing_buys}
@@ -317,7 +421,6 @@ class Z1GridEngine:
             }
             trades = f_trades.result()
             trade_stats = self._aggregate_trades(trades)
-            changed = False
 
             for lot in missing_buys:
                 lot_id = int(lot["lot_id"])
@@ -397,7 +500,8 @@ class Z1GridEngine:
                         avg_exit = float(lot["tp_price"] or 0.0)
                 sell_fee = float(t_info.get("fee", 0.0))
                 held_qty = float(lot["filled_buy_qty"] or 0.0)
-                if status == "FILLED" or (filled_sell > 1e-9 and filled_sell >= held_qty - 1e-9):
+                prev_sold = float(lot["filled_sell_qty"] or 0.0)
+                if status == "FILLED" or (filled_sell > 1e-9 and (prev_sold + filled_sell) >= held_qty - 1e-9):
                     self.ledger.mark_tp_filled(
                         lot_id,
                         filled_sell_qty=filled_sell,
@@ -410,8 +514,22 @@ class Z1GridEngine:
                     )
                     changed = True
                 elif status in {"CANCELED", "EXPIRED", "REJECTED"}:
-                    self.ledger.clear_tp_order(lot_id)
-                    self.ledger.log_event("TP_CLEARED", f"TP {cid} ended ({status}); will re-arm lot #{lot_id}")
+                    if filled_sell > 1e-9:
+                        self.ledger.record_tp_partial_and_clear(
+                            lot_id,
+                            filled_sell_qty=filled_sell,
+                            avg_exit_price=avg_exit,
+                            sell_fee_usd=sell_fee,
+                        )
+                        rem_after = max(0.0, held_qty - (prev_sold + filled_sell))
+                        self.ledger.log_event(
+                            "TP_PARTIAL_CLEARED",
+                            f"TP {cid} partially filled {filled_sell:.4f} ETH @ {avg_exit:.2f} ({status}); remaining {rem_after:.4f} ETH returned to HOLDING",
+                            level="WARN",
+                        )
+                    else:
+                        self.ledger.clear_tp_order(lot_id)
+                        self.ledger.log_event("TP_CLEARED", f"TP {cid} ended ({status}); will re-arm lot #{lot_id}")
                     changed = True
 
             self._telemetry.owned_open_orders = owned_open
@@ -439,8 +557,18 @@ class Z1GridEngine:
         for lot in self.ledger.list_lots(("HOLDING",)):
             lot_id = int(lot["lot_id"])
             avg_entry = Decimal(str(lot["avg_entry_price"] or 0.0))
-            qty = filters.round_qty_down(Decimal(str(lot["filled_buy_qty"] or 0.0)))
-            if avg_entry <= 0 or qty < filters.min_qty:
+            prior_sold = Decimal(str(lot["filled_sell_qty"] or 0.0))
+            rem_raw = Decimal(str(lot["filled_buy_qty"] or 0.0)) - prior_sold
+            qty = filters.round_qty_down(max(Decimal("0"), rem_raw))
+            if avg_entry <= 0:
+                continue
+            if qty < filters.min_qty:
+                if prior_sold > Decimal("1e-9"):
+                    self.ledger.mark_tp_filled(lot_id, filled_sell_qty=0.0, avg_exit_price=0.0, sell_fee_usd=0.0)
+                    self.ledger.log_event(
+                        "TP_DUST_CLOSED",
+                        f"Lot #{lot_id} remaining {rem_raw} ETH below min_qty after partial TP; marked CLOSED",
+                    )
                 continue
             target_tp = filters.round_price_up(avg_entry * markup)
             tp_price = max(target_tp, min_maker_sell)
@@ -448,6 +576,13 @@ class Z1GridEngine:
                 deferred += 1
                 continue
             cid = self.ledger.next_client_id(f"TP{lot_id}")
+            # Persist TP intent before exchange POST so timeout/crash cannot trigger duplicate sells.
+            self.ledger.attach_tp_order(
+                lot_id,
+                client_sell_id=cid,
+                sell_order_id="",
+                tp_price=float(tp_price),
+            )
             try:
                 resp = self._place_order_timed(
                     side="SELL",
@@ -458,6 +593,8 @@ class Z1GridEngine:
                     reduce_only=True,
                 )
             except BinanceApiError as exc:
+                if self._is_deterministic_order_reject(exc):
+                    self.ledger.clear_tp_order(lot_id)
                 if exc.code == -5022:
                     self.ledger.log_event("GTX_RETRY_TP", f"Lot #{lot_id} TP {tp_price} rejected GTX post-only; retry next tick", level="WARN")
                     continue
@@ -506,6 +643,7 @@ class Z1GridEngine:
         self._telemetry.next_order_qty = float(order_qty)
 
         open_buys = self.ledger.list_lots(("OPEN_BUY",))
+        needs_cancel_reconcile = False
         for lot in list(open_buys):
             lot_id = int(lot["lot_id"])
             lot_price = float(lot["target_buy_price"])
@@ -517,14 +655,30 @@ class Z1GridEngine:
                 and not within_spacing(float(target_buy), lot_price, spacing_pct, float(filters.tick_size))
             )
             if out_of_zone or signal_paused or moved_up_one_step:
-                try:
-                    self._cancel_order_timed(lot_cid)
-                except BinanceApiError as exc:
-                    if exc.code not in (-2011, -2013):
-                        raise
-                self.ledger.mark_buy_canceled(lot_id)
                 reason = "out_of_zone" if out_of_zone else ("signal_paused" if signal_paused else "reprice_step")
+                try:
+                    cancel_resp = self._cancel_order_timed(lot_cid)
+                except BinanceApiError as exc:
+                    if exc.code in (-2011, -2013):
+                        # Order may have just filled before cancel arrived; reconcile instead of dropping the lot.
+                        needs_cancel_reconcile = True
+                        continue
+                    raise
+                exec_qty = float(cancel_resp.get("executedQty") or 0.0) if isinstance(cancel_resp, dict) else 0.0
+                cancel_status = str(cancel_resp.get("status") or "").upper() if isinstance(cancel_resp, dict) else ""
+                if exec_qty > 1e-9 or (cancel_status and cancel_status != "CANCELED"):
+                    needs_cancel_reconcile = True
+                    continue
+                self.ledger.mark_buy_canceled(lot_id)
                 self.ledger.log_event("BUY_REPLACED", f"Canceled resting BUY {lot_cid} @ {lot_price:.2f} ({reason})")
+
+        if needs_cancel_reconcile:
+            self.reconcile_owned_orders()
+            summary = self.ledger.summary(current_price=mark_price)
+            committed_qty = Decimal(str(summary["bot_committed_qty"]))
+            inv_ratio = min(1.0, float(committed_qty / cap_qty)) if cap_qty > 0 else 1.0
+            spacing_pct = float(self._spacing.current_spacing_pct(inventory_ratio=inv_ratio))
+            self._telemetry.spacing_pct = spacing_pct
 
         open_buys_after = self.ledger.list_lots(("OPEN_BUY",))
         if open_buys_after:
@@ -552,6 +706,13 @@ class Z1GridEngine:
                 return
 
         cid = self.ledger.next_client_id("BUY")
+        # Persist BUY intent before exchange POST so timeout/crash cannot cause duplicate orders.
+        lot_id = self.ledger.create_buy_lot(
+            client_buy_id=cid,
+            buy_order_id="",
+            price=float(target_buy),
+            qty=float(order_qty),
+        )
         try:
             resp = self._place_order_timed(
                 side="BUY",
@@ -562,17 +723,14 @@ class Z1GridEngine:
                 reduce_only=False,
             )
         except BinanceApiError as exc:
+            if self._is_deterministic_order_reject(exc):
+                self.ledger.mark_buy_canceled(lot_id)
             if exc.code == -5022:
                 self._telemetry.entry_gate_reason = f"GTX_POST_ONLY_RETRY ({float(target_buy):.2f})"
                 self.ledger.log_event("GTX_RETRY_BUY", f"BUY {target_buy} rejected GTX post-only; retry next tick", level="WARN")
                 return
             raise
-        self.ledger.create_buy_lot(
-            client_buy_id=cid,
-            buy_order_id=str(resp.get("orderId") or ""),
-            price=float(target_buy),
-            qty=float(order_qty),
-        )
+        self.ledger.update_buy_order_id(lot_id, str(resp.get("orderId") or ""))
         self._telemetry.entry_gate_reason = f"BUY_PLACED ({cid} @ {float(target_buy):.2f})"
         self.ledger.log_event(
             "BUY_PLACED",
@@ -712,11 +870,9 @@ class Z1GridEngine:
                     if res:
                         canceled_ids.append(res)
 
-            for lot in self.ledger.list_lots(("OPEN_BUY",)):
-                self.ledger.mark_buy_canceled(int(lot["lot_id"]))
-            for lot in self.ledger.list_lots(("OPEN_TP",)):
-                self.ledger.clear_tp_order(int(lot["lot_id"]))
-            self._telemetry.owned_open_orders = []
+            # Reconcile against exchange state rather than blindly canceling lots so fills racing with cancel are preserved.
+            remaining_open, _ = self.reconcile_owned_orders()
+            self._telemetry.owned_open_orders = remaining_open
             elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 2)
             self.ledger.log_event(
                 "CANCELED_OWNED_ORDERS",

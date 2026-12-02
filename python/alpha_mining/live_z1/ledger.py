@@ -158,6 +158,50 @@ class Z1Ledger:
             self._conn.commit()
             return int(cur.lastrowid)
 
+    def update_buy_order_id(self, lot_id: int, buy_order_id: str) -> None:
+        now = _utc_now()
+        with self._lock:
+            self._conn.execute(
+                "UPDATE lots SET buy_order_id=?, updated_utc=? WHERE lot_id=?",
+                (str(buy_order_id), now, int(lot_id)),
+            )
+            self._conn.commit()
+
+    def adopt_orphan_buy_lot(
+        self,
+        *,
+        client_buy_id: str,
+        buy_order_id: str,
+        price: float,
+        qty: float,
+    ) -> int | None:
+        """Idempotently adopt an exchange-side bot BUY order absent from local SQLite."""
+        now = _utc_now()
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                INSERT OR IGNORE INTO lots(
+                    client_buy_id, buy_order_id, target_buy_price, target_qty,
+                    status, created_utc, updated_utc
+                ) VALUES(?,?,?,?, 'OPEN_BUY', ?, ?)
+                """,
+                (str(client_buy_id), str(buy_order_id), float(price), float(qty), now, now),
+            )
+            self._conn.commit()
+            return int(cur.lastrowid) if cur.rowcount > 0 else None
+
+    def get_lot(self, lot_id: int) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute("SELECT * FROM lots WHERE lot_id=?", (int(lot_id),)).fetchone()
+            return dict(row) if row is not None else None
+
+    def find_lot_by_client_buy_id(self, client_buy_id: str) -> dict[str, Any] | None:
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT * FROM lots WHERE client_buy_id=?", (str(client_buy_id),)
+            ).fetchone()
+            return dict(row) if row is not None else None
+
     def mark_buy_filled(
         self,
         lot_id: int,
@@ -219,6 +263,47 @@ class Z1Ledger:
             )
             self._conn.commit()
 
+    def record_tp_partial_and_clear(
+        self,
+        lot_id: int,
+        *,
+        filled_sell_qty: float,
+        avg_exit_price: float,
+        sell_fee_usd: float = 0.0,
+    ) -> None:
+        """Accumulate a partial TP fill while returning the remaining unsold qty to HOLDING."""
+        now = _utc_now()
+        add_qty = max(0.0, float(filled_sell_qty))
+        add_px = max(0.0, float(avg_exit_price))
+        add_fee = float(sell_fee_usd)
+        with self._lock:
+            row = self._conn.execute(
+                "SELECT filled_sell_qty, avg_exit_price, sell_fee_usd FROM lots WHERE lot_id=?",
+                (int(lot_id),),
+            ).fetchone()
+            if not row:
+                return
+            prev_qty = max(0.0, float(row["filled_sell_qty"] or 0.0))
+            prev_px = max(0.0, float(row["avg_exit_price"] or 0.0))
+            prev_fee = float(row["sell_fee_usd"] or 0.0)
+            total_qty = prev_qty + add_qty
+            weighted_px = (
+                ((prev_qty * prev_px) + (add_qty * add_px)) / total_qty
+                if total_qty > 1e-12
+                else prev_px
+            )
+            total_fee = prev_fee + add_fee
+            self._conn.execute(
+                """
+                UPDATE lots
+                SET filled_sell_qty=?, avg_exit_price=?, sell_fee_usd=?,
+                    client_sell_id='', sell_order_id='', status='HOLDING', updated_utc=?
+                WHERE lot_id=?
+                """,
+                (total_qty, weighted_px, total_fee, now, int(lot_id)),
+            )
+            self._conn.commit()
+
     def mark_tp_filled(
         self,
         lot_id: int,
@@ -228,17 +313,34 @@ class Z1Ledger:
         sell_fee_usd: float = 0.0,
     ) -> None:
         now = _utc_now()
+        add_qty = max(0.0, float(filled_sell_qty))
+        add_px = max(0.0, float(avg_exit_price))
+        add_fee = float(sell_fee_usd)
         with self._lock:
             row = self._conn.execute(
-                "SELECT filled_buy_qty, avg_entry_price, buy_fee_usd FROM lots WHERE lot_id=?",
+                """
+                SELECT filled_buy_qty, avg_entry_price, buy_fee_usd,
+                       filled_sell_qty, avg_exit_price, sell_fee_usd
+                FROM lots WHERE lot_id=?
+                """,
                 (int(lot_id),),
             ).fetchone()
             if not row:
                 return
             entry_p = float(row["avg_entry_price"] or 0.0)
             buy_fee = float(row["buy_fee_usd"] or 0.0)
-            gross = (float(avg_exit_price) - entry_p) * float(filled_sell_qty)
-            net = gross - buy_fee - float(sell_fee_usd)
+            prev_sell_qty = max(0.0, float(row["filled_sell_qty"] or 0.0))
+            prev_exit_px = max(0.0, float(row["avg_exit_price"] or 0.0))
+            prev_sell_fee = float(row["sell_fee_usd"] or 0.0)
+            total_sell_qty = prev_sell_qty + add_qty
+            weighted_exit = (
+                ((prev_sell_qty * prev_exit_px) + (add_qty * add_px)) / total_sell_qty
+                if total_sell_qty > 1e-12
+                else add_px
+            )
+            total_sell_fee = prev_sell_fee + add_fee
+            gross = (weighted_exit - entry_p) * total_sell_qty
+            net = gross - buy_fee - total_sell_fee
             self._conn.execute(
                 """
                 UPDATE lots
@@ -246,7 +348,7 @@ class Z1Ledger:
                     status='CLOSED', updated_utc=?
                 WHERE lot_id=?
                 """,
-                (float(filled_sell_qty), float(avg_exit_price), float(sell_fee_usd), net, now, int(lot_id)),
+                (total_sell_qty, weighted_exit, total_sell_fee, net, now, int(lot_id)),
             )
             self._conn.commit()
 
@@ -440,6 +542,9 @@ class Z1Ledger:
                     cap_usd,
                 ),
             )
+            self._conn.execute(
+                "DELETE FROM equity_snapshots WHERE snap_id NOT IN (SELECT snap_id FROM equity_snapshots ORDER BY ts_ms DESC, snap_id DESC LIMIT 5000)"
+            )
             self._conn.commit()
             return True
 
@@ -455,7 +560,13 @@ class Z1Ledger:
         with self._lock:
             lots = self._conn.execute("SELECT * FROM lots ORDER BY lot_id ASC").fetchall()
             trades = self._conn.execute("SELECT * FROM seen_trades ORDER BY rowid ASC").fetchall()
-            snaps = self._conn.execute("SELECT * FROM equity_snapshots ORDER BY ts_ms ASC, snap_id ASC LIMIT 720").fetchall()
+            snaps = self._conn.execute(
+                """
+                SELECT * FROM (
+                    SELECT * FROM equity_snapshots ORDER BY ts_ms DESC, snap_id DESC LIMIT 720
+                ) ORDER BY ts_ms ASC, snap_id ASC
+                """
+            ).fetchall()
 
             cap_base_usd = max(1.0, float(max_open_qty) * ((float(zone_low) + float(zone_high)) / 2.0))
 
