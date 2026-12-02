@@ -442,7 +442,7 @@ void OnTick()
    CollectManagedState(openLots, pendingLots, floatingPnL, openEntries, pendingTickets, pendingPrices);
 
    double committedLots = openLots + pendingLots;
-   g_currentSpacingPct  = ComputeInventoryHybridSpacingPct(committedLots);
+   g_currentSpacingPct  = ComputeInventoryHybridSpacingPct(openLots);
 
    double bid      = SymbolInfoDouble(_Symbol, SYMBOL_BID);
    double ask      = SymbolInfoDouble(_Symbol, SYMBOL_ASK);
@@ -451,21 +451,61 @@ void OnTick()
    double stopDist = (double)SymbolInfoInteger(_Symbol, SYMBOL_TRADE_STOPS_LEVEL) * point;
    double offset   = MathMax(stopDist + tick, (double)InpLimitOffsetPoints * point);
 
+   // Sort open entries descending and step Buy Limit down below held spacing so Bid rests on-book before dips
+   int nEntries = ArraySize(openEntries);
+   if(nEntries > 1)
+   {
+      for(int a = 0; a < nEntries - 1; a++)
+      {
+         for(int b = a + 1; b < nEntries; b++)
+         {
+            if(openEntries[b] > openEntries[a])
+            {
+               double tmp = openEntries[a];
+               openEntries[a] = openEntries[b];
+               openEntries[b] = tmp;
+            }
+         }
+      }
+   }
+
    // Pending Buy Limit must sit strictly below Ask (and Bid - offset) to satisfy broker stops level
    double rawBuyLimit = MathMin(bid, ask - offset);
    double targetBuy   = RoundPriceDown(rawBuyLimit);
+   double spRatio     = 1.0 + g_currentSpacingPct / 100.0;
+   for(int k = 0; k < nEntries; k++)
+   {
+      double ep = openEntries[k];
+      if(ep > 0.0 && WithinSpacing(targetBuy, ep, g_currentSpacingPct, tick))
+      {
+         double stepDown = RoundPriceDown(ep / spRatio);
+         while(stepDown > 0.0 && WithinSpacing(stepDown, ep, g_currentSpacingPct, tick))
+            stepDown = RoundPriceDown(stepDown - tick);
+         if(stepDown < targetBuy)
+            targetBuy = stepDown;
+      }
+   }
 
-   // 3. Manage existing pending Buy Limits (cancel if signal paused, out-of-zone, or price ran >1 spacing up)
+   // 3. Manage existing pending Buy Limits (cancel if signal paused, out-of-zone, spacing conflict, or repriced up)
    int activePending = ArraySize(pendingTickets);
    for(int i = 0; i < activePending; i++)
    {
       double ordPrice = pendingPrices[i];
       bool outOfZone  = (ordPrice < InpZoneLow || ordPrice > InpZoneHigh);
       bool sigPaused  = (g_signalState != 1);
+      bool spConflict = false;
+      for(int c = 0; c < nEntries; c++)
+      {
+         if(openEntries[c] > 0.0 && WithinSpacing(ordPrice, openEntries[c], g_currentSpacingPct, tick))
+         {
+            spConflict = true;
+            break;
+         }
+      }
       bool movedUp    = (targetBuy > ordPrice) && !WithinSpacing(targetBuy, ordPrice, g_currentSpacingPct, tick);
       bool extraOrder = (i > 0); // enforce single active Buy Limit
 
-      if(outOfZone || sigPaused || movedUp || extraOrder)
+      if(outOfZone || sigPaused || spConflict || movedUp || extraOrder)
       {
          g_trade.OrderDelete(pendingTickets[i]);
       }
@@ -476,7 +516,7 @@ void OnTick()
    {
       CollectManagedState(openLots, pendingLots, floatingPnL, openEntries, pendingTickets, pendingPrices);
       committedLots = openLots + pendingLots;
-      g_currentSpacingPct = ComputeInventoryHybridSpacingPct(committedLots);
+      g_currentSpacingPct = ComputeInventoryHybridSpacingPct(openLots);
    }
 
    if(ArraySize(pendingTickets) > 0)
@@ -509,7 +549,7 @@ void OnTick()
    }
 
    // Spacing check against all owned open BUY positions
-   int nEntries = ArraySize(openEntries);
+   nEntries = ArraySize(openEntries);
    for(int k = 0; k < nEntries; k++)
    {
       if(WithinSpacing(targetBuy, openEntries[k], g_currentSpacingPct, tick))

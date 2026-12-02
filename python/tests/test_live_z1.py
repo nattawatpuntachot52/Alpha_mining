@@ -875,6 +875,61 @@ class LiveZ1Tests(unittest.TestCase):
         self.assertEqual(b3, 4.0)
         self.assertEqual(b9, 30.0)
 
+    def test_pre_stages_resting_lower_bid_when_top_of_book_in_spacing_band(self) -> None:
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN", bid=1671.44, ask=1671.45, mark=1671.07)
+        client = self._make_client(ex)
+        ledger = Z1Ledger(self.tmp_dir / "resting_bid.db")
+        cid1 = ledger.next_client_id("BUY")
+        lot1 = ledger.create_buy_lot(client_buy_id=cid1, buy_order_id="101", price=1670.93, qty=0.013)
+        ledger.mark_buy_filled(lot1, filled_qty=0.013, avg_price=1670.93)
+        tp1_cid = ledger.next_client_id(f"TP{lot1}")
+        ledger.attach_tp_order(lot1, client_sell_id=tp1_cid, sell_order_id="102", tp_price=1696.67)
+        ex.orders[tp1_cid] = {
+            "symbol": "ETHUSDC",
+            "orderId": 102,
+            "clientOrderId": tp1_cid,
+            "side": "SELL",
+            "positionSide": "BOTH",
+            "reduceOnly": "true",
+            "type": "LIMIT",
+            "timeInForce": "GTX",
+            "price": "1696.67",
+            "origQty": "0.013",
+            "executedQty": "0",
+            "avgPrice": "0",
+            "cumQuote": "0",
+            "status": "NEW",
+        }
+
+        engine = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        engine.start()
+        snap = engine.tick_once()
+        # Instead of waiting in SPACING_LOCK, the next lower Limit GTX BUY must rest on the book!
+        self.assertEqual(snap["bot_ledger"]["open_buy_orders"], 1)
+        buy_lots = [l for l in snap["lots"] if l["status"] == "OPEN_BUY"]
+        self.assertEqual(len(buy_lots), 1)
+        from alpha_mining.strategy.lgb154 import within_spacing
+
+        resting_px = float(buy_lots[0]["target_buy_price"])
+        sp_pct = float(snap["telemetry"]["spacing_pct"])
+        self.assertLess(resting_px, 1670.93)
+        self.assertFalse(within_spacing(resting_px, 1670.93, sp_pct, 0.01))
+        self.assertTrue(within_spacing(resting_px + 0.01, 1670.93, sp_pct, 0.01))
+        resting_cid = buy_lots[0]["client_buy_id"]
+
+        # Micro jitter in bid keeps the exact same resting order on-book (preserves Maker queue FIFO)
+        ex.bid, ex.ask, ex.mark = 1672.10, 1672.11, 1672.00
+        snap2 = engine.tick_once()
+        buy_lots2 = [l for l in snap2["lots"] if l["status"] == "OPEN_BUY"]
+        self.assertEqual(buy_lots2[0]["client_buy_id"], resting_cid)
+        engine.close()
+        ledger.close()
+
 
 if __name__ == "__main__":
     unittest.main()
