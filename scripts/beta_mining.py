@@ -392,9 +392,10 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
 
     batch_metrics: list[dict[str, Any]] = []
     attempted_count = 0
+    passed_count = 0
     rejected_count = 0
     for item in batch_specs:
-        if require_gate_pass and len(batch_metrics) >= target_count:
+        if require_gate_pass and passed_count >= target_count:
             break
         if require_gate_pass and attempted_count >= max_attempts:
             break
@@ -444,9 +445,9 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             )
             if gate_reasons:
                 rejected_count += 1
-                store.increment_trials(1)
-                continue
-            # Assign clean sequential model_id using current honest total_trials
+            else:
+                passed_count += 1
+            # Record EVERY tried model (pass or fail) for full visibility & dedup; quota counts only gate passes.
             cur_trials = int(store.load_catalog().get("total_trials", 0)) + 1
             mid = f"beta_{cur_trials:03d}_{_slugify_signal(sig_spec)}"[:64].rstrip("_")
 
@@ -496,8 +497,8 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
     batch_metrics = merge_batch_models(existing_day_models, round_metrics)
     if require_gate_pass:
         print(
-            f"Round {round_no} pass-quota mined {len(round_metrics)}/{target_count} gate-passing model(s) "
-            f"(attempted={attempted_count}, rejected={rejected_count}, min_active>={min_active_pct:g}%); "
+            f"Round {round_no} pass-quota mined {passed_count}/{target_count} gate-passing model(s) "
+            f"(recorded={len(round_metrics)}, failed_gate={rejected_count}, min_active>={min_active_pct:g}%); "
             f"{batch_date} batch now holds {len(batch_metrics)} model(s)."
         )
     else:
