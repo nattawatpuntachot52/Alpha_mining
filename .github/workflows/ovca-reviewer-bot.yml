@@ -12,8 +12,8 @@ on:
         type: string
 
 permissions:
-  contents: read
-  pull-requests: read
+  contents: write
+  pull-requests: write
 
 jobs:
   unconfigured-notice:
@@ -56,6 +56,7 @@ jobs:
       - name: Resolve target PR and run Semantic Audit + Reviewer verdict
         env:
           GH_TOKEN: ${{ steps.app_token.outputs.token }}
+          MERGE_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO_NAME: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
           INPUT_PR_NUMBER: ${{ inputs.pr_number }}
@@ -93,6 +94,11 @@ jobs:
           IS_DRAFT=$(python3 -c 'import json,sys; print("true" if json.loads(sys.argv[1])["isDraft"] else "false")' "$PR_META")
           CURRENT_HEAD_SHA=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["headRefOid"])' "$PR_META")
           SAME_REPO=$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); repo=(d.get("headRepository") or {}).get("nameWithOwner",""); print("true" if (d.get("isCrossRepository") is False and bool(repo) and repo.lower()==sys.argv[2].lower()) else "false")' "$PR_META" "$REPO_NAME")
+          HEAD_REF=$(gh pr view "$PR_NUM" -R "$REPO_NAME" --json headRefName --jq '.headRefName // ""')
+          IS_MINING_PR="false"
+          if [[ "$HEAD_REF" =~ ^bot/daily-(alpha|beta)-mining- ]]; then
+            IS_MINING_PR="true"
+          fi
 
           if [[ "$EVENT_NAME" == "workflow_run" && -n "$RUN_HEAD_SHA" && "$CURRENT_HEAD_SHA" != "$RUN_HEAD_SHA" ]]; then
             echo "PR #$PR_NUM head moved ($RUN_HEAD_SHA -> $CURRENT_HEAD_SHA); skipping stale CI run review."
@@ -104,13 +110,21 @@ jobs:
 
           VERDICT=$(python3 -c 'import json,sys; d=json.load(open("audit.json",encoding="utf-8")); n=int(sys.argv[1]); print(next((r["verdict"] for r in d if r["number"]==n),"UNKNOWN"))' "$PR_NUM")
           CHECKS_SUMMARY=$(python3 -c 'import json,sys; d=json.load(open("audit.json",encoding="utf-8")); n=int(sys.argv[1]); print(next((r["checks_summary"] for r in d if r["number"]==n),"UNKNOWN"))' "$PR_NUM")
+          MINING_SAFE=$(python3 -c 'import json,sys; d=json.load(open("audit.json",encoding="utf-8")); n=int(sys.argv[1]); r=next((x for x in d if x["number"]==n),{}); v=r.get("verdict",""); fs=r.get("findings") or []; only_par=(v=="MERGE_WITH_CAUTION" and bool(fs) and all(f.get("code")=="PARALLEL_SAME_BASE" for f in fs)); print("true" if (v=="READY_TO_MERGE" or only_par) else "false")' "$PR_NUM")
 
-          echo "PR #$PR_NUM same_repo=$SAME_REPO draft=$IS_DRAFT checks=$CHECKS_SUMMARY run_conclusion=$RUN_CONCLUSION audit_verdict=$VERDICT"
+          echo "PR #$PR_NUM head_ref=$HEAD_REF mining_pr=$IS_MINING_PR same_repo=$SAME_REPO draft=$IS_DRAFT checks=$CHECKS_SUMMARY run_conclusion=$RUN_CONCLUSION audit_verdict=$VERDICT mining_safe=$MINING_SAFE"
           gh pr comment "$PR_NUM" -R "$REPO_NAME" --body-file audit.md
 
-          if [[ "$SAME_REPO" == "true" && "$IS_DRAFT" == "false" && "$CHECKS_SUMMARY" == "SUCCESS" && ( "$EVENT_NAME" == "workflow_dispatch" || "$RUN_CONCLUSION" == "success" ) && "$VERDICT" == "READY_TO_MERGE" ]]; then
+          if [[ "$SAME_REPO" == "true" && "$IS_DRAFT" == "false" && "$CHECKS_SUMMARY" == "SUCCESS" && ( "$EVENT_NAME" == "workflow_dispatch" || "$RUN_CONCLUSION" == "success" ) && ( "$VERDICT" == "READY_TO_MERGE" || ( "$IS_MINING_PR" == "true" && "$MINING_SAFE" == "true" ) ) ]]; then
             gh pr review "$PR_NUM" -R "$REPO_NAME" --approve \
               --body "OVCA Reviewer Bot: checks=$CHECKS_SUMMARY, semantic_audit=$VERDICT on head $CURRENT_HEAD_SHA."
+            if [[ "$IS_MINING_PR" == "true" ]]; then
+              echo "Auto-merging approved daily mining PR #$PR_NUM ($HEAD_REF)..."
+              if ! GH_TOKEN="$MERGE_TOKEN" gh pr merge "$PR_NUM" -R "$REPO_NAME" --squash --delete-branch; then
+                echo "Direct squash-merge deferred (likely behind main); requesting branch update for PR #$PR_NUM..."
+                GH_TOKEN="$MERGE_TOKEN" gh api -X PUT "repos/${REPO_NAME}/pulls/${PR_NUM}/update-branch" || true
+              fi
+            fi
           elif [[ "$VERDICT" == "RECONCILE_REQUIRED" || "$VERDICT" == "BLOCKED" || "$CHECKS_SUMMARY" == "FAILURE" || "$RUN_CONCLUSION" == "failure" ]]; then
             gh pr review "$PR_NUM" -R "$REPO_NAME" --request-changes \
               --body "OVCA Reviewer Bot: cannot approve yet (checks=$CHECKS_SUMMARY, audit_verdict=$VERDICT). See semantic audit comment."

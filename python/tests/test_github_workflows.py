@@ -473,6 +473,8 @@ class TestGitHubWorkflows(unittest.TestCase):
         self.assertIn("--json state,isDraft,headRefOid,isCrossRepository,headRepository", text)
         self.assertIn('d.get("isCrossRepository") is False', text)
         self.assertIn('"nameWithOwner"', text)
+        self.assertIn("^bot/daily-(alpha|beta)-mining-", text)
+        self.assertIn("gh pr merge", text)
 
     def test_admission_observe_uploads_hidden_observe_out_with_flag(self) -> None:
         text = (WORKFLOWS_DIR / "admission-observe.yml").read_text(encoding="utf-8")
