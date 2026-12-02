@@ -299,7 +299,8 @@ def render_dashboard_html() -> str:
   .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
   .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-  @media (max-width: 1080px) { .grid-3, .grid-4, .grid-2 { grid-template-columns: 1fr; } }
+  .grid-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1180px) { .grid-5, .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; } }
   .badge {
     display: inline-flex; align-items: center; gap: 6px;
     padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
@@ -474,7 +475,7 @@ def render_dashboard_html() -> str:
 
     <div id="dashErr" class="alert hidden"></div>
 
-    <div class="grid-4" style="margin-bottom:14px;">
+    <div class="grid-5" style="margin-bottom:14px;">
       <div class="card"><div class="metric-label">Exchange Equity / Wallet</div><div id="accEquity" class="metric-val">-</div><div id="accWalletLine" class="metric-sub">-</div></div>
       <div class="card"><div class="metric-label">Available / Exchange ETH Pos</div><div id="accAvail" class="metric-val">-</div><div id="accPosLine" class="metric-sub">-</div></div>
       <div class="card">
@@ -483,6 +484,7 @@ def render_dashboard_html() -> str:
         <div class="progress-track"><div id="capFill" class="progress-fill"></div></div>
         <div id="botUtilLine" class="metric-sub">-</div>
       </div>
+      <div class="card"><div class="metric-label">Bot Unrealized PnL (MTM)</div><div id="botUpnl" class="metric-val">+0.00 USDC</div><div id="botMtmLine" class="metric-sub">Total MTM: +0.00 USDC</div></div>
       <div class="card"><div class="metric-label">Bot Realized CF &amp; Beta vs ETH</div><div id="botRealized" class="metric-val">+0.00 USDC</div><div id="botBetaLine" class="metric-sub">Beta: - | Signal: -</div></div>
     </div>
 
@@ -550,7 +552,7 @@ def render_dashboard_html() -> str:
       <div id="paneLots" class="hidden" style="overflow-x:auto;">
         <table>
           <thead>
-            <tr><th>Lot</th><th>Status</th><th>Entry Price</th><th>Qty (ETH)</th><th>TP (GTX)</th><th>Realized PnL</th><th>Buy / Sell Client IDs</th></tr>
+            <tr><th>Lot</th><th>Status</th><th>Entry Price</th><th>Qty (ETH)</th><th>TP (GTX)</th><th>Unrealized / Realized PnL</th><th>Buy / Sell Client IDs</th></tr>
           </thead>
           <tbody id="lotsBody"></tbody>
         </table>
@@ -779,6 +781,14 @@ def render_dashboard_html() -> str:
     $("botUtilLine").textContent = "Inv Cost: $" + fmt(capU.inventory_cost_usd, 2) + " + Pending: $" + fmt(capU.pending_buy_usd, 2);
 
     var rcf = Number(bot.bot_realized_cashflow || 0);
+    var upnl = Number(bot.bot_unrealized_pnl || 0);
+    var totalMtm = rcf + upnl;
+    $("botUpnl").textContent = (upnl >= 0 ? "+" : "") + fmt(upnl, 2) + " USDC";
+    $("botUpnl").className = "metric-val " + (upnl >= 0 ? "pos" : "neg");
+    $("botMtmLine").textContent =
+      "Total MTM: " + (totalMtm >= 0 ? "+" : "") + fmt(totalMtm, 2) + " | Hold: " +
+      (bot.holding_lots || 0) + " · TP: " + (bot.open_tp_orders || 0);
+
     var betaInfo = ana.beta || {};
     $("botRealized").textContent = (rcf >= 0 ? "+" : "") + fmt(rcf, 2) + " USDC (" + (bot.closed_trades || 0) + " fills)";
     $("botRealized").className = "metric-val " + (rcf >= 0 ? "pos" : "neg");
@@ -865,20 +875,31 @@ def render_dashboard_html() -> str:
     $("matchedBody").innerHTML = mHtml || '<tr><td colspan="10" style="color:var(--muted);">ยังไม่มีรายการจับคู่ซื้อขายจริง (Match) บน Exchange</td></tr>';
 
     var lots = s.lots || [];
+    var markPx = Number(tel.mark_price || tel.last_price || 0);
     var rowsHtml = "";
     for (var i = 0; i < lots.length; i++) {
       var l = lots[i];
-      var entry = Number(l.avg_entry_price || 0) > 0 ? fmt(l.avg_entry_price, 2) : fmt(l.target_buy_price, 2);
-      var qty = Number(l.filled_buy_qty || 0) > 0 ? fmt(l.filled_buy_qty, 3) : fmt(l.target_qty, 3);
+      var avgE = Number(l.avg_entry_price || 0);
+      var fillQ = Number(l.filled_buy_qty || 0);
+      var entry = avgE > 0 ? fmt(avgE, 2) : fmt(l.target_buy_price, 2);
+      var qty = fillQ > 0 ? fmt(fillQ, 3) : fmt(l.target_qty, 3);
       var tp = l.tp_price ? fmt(l.tp_price, 2) : "-";
-      var pnl = l.status === "CLOSED" ? fmt(l.realized_pnl_usd, 4) : "-";
+      var pnlCell = "<td>-</td>";
+      if (l.status === "CLOSED") {
+        var rp = Number(l.realized_pnl_usd || 0);
+        pnlCell = '<td class="' + (rp >= 0 ? "pos" : "neg") + '">rPnL ' + (rp >= 0 ? "+" : "") + fmt(rp, 4) + "</td>";
+      } else if ((l.status === "HOLDING" || l.status === "OPEN_TP") && markPx > 0 && avgE > 0) {
+        var remQ = Math.max(0, fillQ - Number(l.filled_sell_qty || 0));
+        var up = (markPx - avgE) * remQ;
+        pnlCell = '<td class="' + (up >= 0 ? "pos" : "neg") + '">uPnL ' + (up >= 0 ? "+" : "") + fmt(up, 4) + "</td>";
+      }
       rowsHtml += "<tr>" +
         "<td>#" + esc(l.lot_id) + "</td>" +
         "<td>" + esc(l.status) + "</td>" +
         "<td>" + esc(entry) + "</td>" +
         "<td>" + esc(qty) + "</td>" +
         "<td>" + esc(tp) + "</td>" +
-        "<td>" + esc(pnl) + "</td>" +
+        pnlCell +
         "<td>" + esc(l.client_buy_id) + (l.client_sell_id ? (" / " + esc(l.client_sell_id)) : "") + "</td>" +
         "</tr>";
     }
