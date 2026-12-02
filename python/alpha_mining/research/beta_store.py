@@ -28,6 +28,7 @@ from .backtest_lgb154 import BacktestResult, compute_beta_and_corr
 
 SCHEMA_VERSION = "1.0"
 DEFAULT_MAX_DD_GATE_PCT = 40.0
+DEFAULT_MIN_ACTIVE_TRADING_PCT = 70.0
 DEFAULT_TOP_N = 9
 _MODEL_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,63}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -127,6 +128,15 @@ class BetaModelStore:
                 "models": {},
             }
         return json.loads(self.catalog_path.read_text(encoding="utf-8"))
+
+    def increment_trials(self, delta: int = 1) -> int:
+        """Increment honest multiple-testing total_trials counter (e.g. failed pass-quota attempt)."""
+        self.ensure_initialized()
+        cat = self.load_catalog()
+        cat["total_trials"] = int(cat.get("total_trials", 0)) + int(delta)
+        cat["updated_at_utc"] = _now_utc_iso()
+        _atomic_write_json(self.catalog_path, cat)
+        return int(cat["total_trials"])
 
     def record_model_run(
         self,
@@ -249,6 +259,9 @@ class BetaModelStore:
             "avg_weekly_cf_usd": round(float(result.avg_weekly_cf_usd), 4),
             "weekly_count": int(result.weekly_count),
             "weekly_positive_cf_pct": round(float(getattr(result, "weekly_positive_cf_pct", 0.0)), 2),
+            "active_trading_pct": round(
+                float(getattr(result, "active_trading_pct", getattr(result, "weekly_positive_cf_pct", 0.0))), 2
+            ),
             "profit_factor": round(float(getattr(result, "profit_factor", 0.0)), 3),
             "ann_vol_pct": round(float(getattr(result, "ann_vol_pct", 0.0)), 2),
             "ulcer_index_pct": round(float(getattr(result, "ulcer_index_pct", 0.0)), 2),
@@ -414,11 +427,39 @@ class BetaModelStore:
         ids = list(model_ids) if model_ids is not None else self.list_model_ids()
         return [self.load_model(mid).latest_metrics for mid in ids]
 
+    @staticmethod
+    def evaluate_hard_gates(
+        m: dict[str, Any],
+        *,
+        max_dd_pct: float = DEFAULT_MAX_DD_GATE_PCT,
+        min_active_trading_pct: float = DEFAULT_MIN_ACTIVE_TRADING_PCT,
+        require_positive_mtm: bool = False,
+        require_positive_cf: bool = False,
+    ) -> list[str]:
+        reasons: list[str] = []
+        if bool(m.get("would_liquidate")):
+            reasons.append("LIQUIDATED")
+        dd_val = float(m.get("max_drawdown_pct", 0.0))
+        if dd_val > max_dd_pct:
+            reasons.append(f"MAX_DD_EXCEEDS_{max_dd_pct:g}PCT")
+        if require_positive_mtm and float(m.get("mtm_pnl_usd", 0.0)) <= 0.0:
+            reasons.append("NEGATIVE_OR_ZERO_MTM_PNL")
+        if require_positive_cf and float(m.get("cashflow_net_usd", 0.0)) <= 0.0:
+            reasons.append("NON_POSITIVE_CASHFLOW")
+        if min_active_trading_pct > 0.0:
+            act_val = float(m.get("active_trading_pct", m.get("weekly_positive_cf_pct", 0.0)))
+            wk_cnt = int(m.get("weekly_count", 0))
+            closed_cnt = int(m.get("closed_trades_count", 0))
+            if (wk_cnt > 0 or closed_cnt == 0) and act_val < min_active_trading_pct:
+                reasons.append(f"ACTIVE_TRADING_BELOW_{min_active_trading_pct:g}PCT")
+        return reasons
+
     def compute_ranking(
         self,
         *,
         top_n: int = DEFAULT_TOP_N,
         max_dd_pct: float = DEFAULT_MAX_DD_GATE_PCT,
+        min_active_trading_pct: float = DEFAULT_MIN_ACTIVE_TRADING_PCT,
         rank_by: str = "cashflow_dd",
         require_positive_mtm: bool = False,
         write_file: bool = True,
@@ -426,6 +467,7 @@ class BetaModelStore:
         """Compute Top-N Ranking Board across cashflow, efficiency, MTM, or consistent_profit modes.
 
         Hard Safety Gate: `not would_liquidate` AND `max_drawdown_pct <= max_dd_pct`
+        AND `active_trading_pct >= min_active_trading_pct` (default 70%)
         (plus `mtm_pnl_usd > 0` when `require_positive_mtm=True` or `rank_by=='consistent_profit'`).
         Disqualified models are preserved transparently in `disqualified` (never silently dropped).
         """
@@ -442,16 +484,17 @@ class BetaModelStore:
         disqualified: list[dict[str, Any]] = []
 
         for m in all_metrics:
-            reasons: list[str] = []
-            if bool(m.get("would_liquidate")):
-                reasons.append("LIQUIDATED")
-            dd_val = float(m.get("max_drawdown_pct", 0.0))
-            if dd_val > max_dd_pct:
-                reasons.append(f"MAX_DD_EXCEEDS_{max_dd_pct:g}PCT")
-            if enforce_pos_mtm and float(m.get("mtm_pnl_usd", 0.0)) <= 0.0:
-                reasons.append("NEGATIVE_OR_ZERO_MTM_PNL")
+            reasons = self.evaluate_hard_gates(
+                m,
+                max_dd_pct=max_dd_pct,
+                min_active_trading_pct=min_active_trading_pct,
+                require_positive_mtm=enforce_pos_mtm,
+            )
 
             entry = dict(m)
+            entry["active_trading_pct"] = round(
+                float(m.get("active_trading_pct", m.get("weekly_positive_cf_pct", 0.0))), 2
+            )
             entry["gate_passed"] = len(reasons) == 0
             entry["disqualify_reasons"] = reasons
             if entry["gate_passed"]:
@@ -466,6 +509,7 @@ class BetaModelStore:
             mtm = float(item.get("mtm_return_pct", 0.0))
             mtm_usd = float(item.get("mtm_pnl_usd", 0.0))
             wk_pos = float(item.get("weekly_positive_cf_pct", 0.0))
+            act_pct = float(item.get("active_trading_pct", wk_pos))
             win_r = float(item.get("win_rate_pct", 0.0))
             mid = str(item.get("model_id", ""))
             if rank_by == "cashflow_dd":
@@ -474,8 +518,14 @@ class BetaModelStore:
             if rank_by == "efficiency":
                 return (-round(eff, 6), -round(cf, 6), round(dd, 6), mid)
             if rank_by == "consistent_profit":
-                # Composite score balancing Realized Cashflow, Net MTM Profit, Weekly Consistency & Cycle Win% vs DD
-                score = (0.45 * cf + 0.55 * mtm_usd) * (0.5 + 0.5 * (wk_pos / 100.0)) * (win_r / 100.0) / max(5.0, dd)
+                # Composite score balancing Realized Cashflow, Net MTM Profit, Weekly Activity & Consistency vs DD
+                score = (
+                    (0.45 * cf + 0.55 * mtm_usd)
+                    * (0.5 + 0.5 * (wk_pos / 100.0))
+                    * (0.5 + 0.5 * (act_pct / 100.0))
+                    * (win_r / 100.0)
+                    / max(5.0, dd)
+                )
                 return (-round(score, 6), -round(mtm_usd, 6), round(dd, 6), mid)
             return (-round(mtm, 6), round(dd, 6), mid)
 
@@ -500,6 +550,7 @@ class BetaModelStore:
                 "hard_gates": {
                     "forbid_liquidation": True,
                     "max_drawdown_pct_limit": max_dd_pct,
+                    "min_active_trading_pct": min_active_trading_pct,
                 },
             },
             "total_trials": int(catalog.get("total_trials", len(all_metrics))),

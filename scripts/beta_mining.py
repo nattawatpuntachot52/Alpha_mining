@@ -32,6 +32,7 @@ from alpha_mining.research.beta_innovator import generate_novel_beta_batch  # no
 from alpha_mining.research.beta_store import (  # noqa: E402
     BetaModelStore,
     DEFAULT_MAX_DD_GATE_PCT,
+    DEFAULT_MIN_ACTIVE_TRADING_PCT,
     DEFAULT_TOP_N,
     compute_return_correlation_matrix,
     merge_batch_models,
@@ -379,9 +380,25 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             ),
         )
 
-    batch_specs = _load_batch_specs(args, store)
+    require_gate_pass = bool(getattr(args, "require_gate_pass", False))
+    min_active_pct = float(getattr(args, "min_active_trading_pct", DEFAULT_MIN_ACTIVE_TRADING_PCT))
+    target_count = int(args.batch_size or 5)
+    max_attempts = max(target_count, int(getattr(args, "max_attempts", 60)))
+
+    if require_gate_pass and args.queue_file is not None and not args.signals and args.batch_file is None:
+        batch_specs, _mode = select_next_queue_batch(args.queue_file, store, batch_size=max_attempts)
+    else:
+        batch_specs = _load_batch_specs(args, store)
+
     batch_metrics: list[dict[str, Any]] = []
+    attempted_count = 0
+    rejected_count = 0
     for item in batch_specs:
+        if require_gate_pass and len(batch_metrics) >= target_count:
+            break
+        if require_gate_pass and attempted_count >= max_attempts:
+            break
+        attempted_count += 1
         mid = str(item["model_id"])
         sig_spec = str(item["signal_spec"])
         sig_only, sp_part, tp_part, sz_part = parse_beta_model_spec_full(
@@ -407,6 +424,31 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             options=opt,
             funding_rates_8h=funding_rates,
         )
+
+        if require_gate_pass:
+            gate_reasons = BetaModelStore.evaluate_hard_gates(
+                {
+                    "would_liquidate": res.would_liquidate,
+                    "max_drawdown_pct": res.max_drawdown_pct,
+                    "mtm_pnl_usd": res.total_mtm_pnl,
+                    "cashflow_net_usd": res.realized_net_pnl,
+                    "active_trading_pct": res.active_trading_pct,
+                    "weekly_positive_cf_pct": res.weekly_positive_cf_pct,
+                    "weekly_count": res.weekly_count,
+                    "closed_trades_count": res.closed_trades_count,
+                },
+                max_dd_pct=args.max_dd_gate,
+                min_active_trading_pct=min_active_pct,
+                require_positive_mtm=True,
+                require_positive_cf=True,
+            )
+            if gate_reasons:
+                rejected_count += 1
+                store.increment_trials(1)
+                continue
+            # Assign clean sequential model_id using current honest total_trials
+            cur_trials = int(store.load_catalog().get("total_trials", 0)) + 1
+            mid = f"beta_{cur_trials:03d}_{_slugify_signal(sig_spec)}"[:64].rstrip("_")
 
         crash_res = None
         if crash_bars is not None and stress_cfg is not None:
@@ -452,14 +494,22 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
 
     round_metrics = list(batch_metrics)
     batch_metrics = merge_batch_models(existing_day_models, round_metrics)
-    print(
-        f"Round {round_no} mined {len(round_metrics)} model(s); "
-        f"{batch_date} batch now holds {len(batch_metrics)} model(s)."
-    )
+    if require_gate_pass:
+        print(
+            f"Round {round_no} pass-quota mined {len(round_metrics)}/{target_count} gate-passing model(s) "
+            f"(attempted={attempted_count}, rejected={rejected_count}, min_active>={min_active_pct:g}%); "
+            f"{batch_date} batch now holds {len(batch_metrics)} model(s)."
+        )
+    else:
+        print(
+            f"Round {round_no} mined {len(round_metrics)} model(s); "
+            f"{batch_date} batch now holds {len(batch_metrics)} model(s)."
+        )
 
     board = store.compute_ranking(
         top_n=args.top_n,
         max_dd_pct=args.max_dd_gate,
+        min_active_trading_pct=min_active_pct,
         rank_by="cashflow_dd",
         write_file=True,
     )
@@ -743,6 +793,13 @@ def _build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--stress-crash-days", type=int, default=30)
     rd.add_argument("--top-n", type=int, default=DEFAULT_TOP_N)
     rd.add_argument("--max-dd-gate", type=float, default=DEFAULT_MAX_DD_GATE_PCT)
+    rd.add_argument("--min-active-trading-pct", type=float, default=DEFAULT_MIN_ACTIVE_TRADING_PCT)
+    rd.add_argument(
+        "--require-gate-pass",
+        action="store_true",
+        help="Count only Hard-Gate-passing models toward --batch-size (incrementing honest total_trials on rejects).",
+    )
+    rd.add_argument("--max-attempts", type=int, default=60, help="Safety cap on candidate trials per round in --require-gate-pass mode.")
 
     nb = sub.add_parser("next-batch", help="Preview the next N unmined models from a daily mining queue JSON.")
     nb.add_argument("--queue-file", type=Path, default=REPO_ROOT / "config" / "beta_mining" / "daily_queue.json")

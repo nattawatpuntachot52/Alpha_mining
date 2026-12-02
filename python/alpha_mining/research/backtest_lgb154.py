@@ -193,6 +193,7 @@ class BacktestResult:
     effective_size_avg_qty: float = 0.01
     effective_size_max_qty: float = 0.01
     weekly_positive_cf_pct: float = 0.0
+    active_trading_pct: float = 0.0
     profit_factor: float = 0.0
     ann_vol_pct: float = 0.0
     ulcer_index_pct: float = 0.0
@@ -420,6 +421,7 @@ def run_lgb154_backtest(
     max_util_usd_seen = 0.0
     closed_trades: list[ClosedTrade] = []
     day_realized_cf: dict[int, float] = defaultdict(float)
+    active_trade_days: set[int] = set()
     wins = 0
     total_hold_min = 0.0
     funding_events = 0
@@ -532,6 +534,7 @@ def run_lgb154_backtest(
             realized_gross += gross
             realized_net += net
             day_realized_cf[ts_ms // ONE_DAY_MS] += float(net)
+            active_trade_days.add(ts_ms // ONE_DAY_MS)
             total_fees += exit_fee
             open_entry_fees_total -= rel_entry_fee
             open_funding_total -= rel_fund
@@ -1017,6 +1020,7 @@ def run_lgb154_backtest(
                         open_entry_fees_total += fee
                         total_fees += fee
                         buy_fills += 1
+                        active_trade_days.add(ts_ms // ONE_DAY_MS)
                         buy_vol_f += float(q)
                         turnover_usd_f += float(q) * contract_size_f if is_coinm else float(q * p)
                     open_qty_f = float(open_qty_total)
@@ -1071,6 +1075,7 @@ def run_lgb154_backtest(
                         realized_gross += gross
                         realized_net += net
                         day_realized_cf[ts_ms // ONE_DAY_MS] += float(net)
+                        active_trade_days.add(ts_ms // ONE_DAY_MS)
                         total_fees += exit_fee
                         open_entry_fees_total -= rel_entry_fee
                         open_funding_total -= rel_fund
@@ -1274,6 +1279,8 @@ def run_lgb154_backtest(
     avg_weekly_cf = (sum(weekly_cf_vals) / len(all_weeks)) if all_weeks else 0.0
     pos_weeks = sum(1 for v in weekly_cf_vals if v > 0.0)
     weekly_pos_pct = (pos_weeks / len(weekly_cf_vals) * 100.0) if weekly_cf_vals else 0.0
+    active_weeks = {_iso_week_key(_ms_to_date_str(d * ONE_DAY_MS)) for d in active_trade_days} & set(all_weeks)
+    active_trading_pct = (len(active_weeks) / len(all_weeks) * 100.0) if all_weeks else 0.0
     stab_metrics = compute_stability_metrics(daily_rets)
     if gross_loss_abs > 1e-12:
         pf_val = min(999.0, gross_win_net / gross_loss_abs)
@@ -1406,6 +1413,7 @@ def run_lgb154_backtest(
         effective_size_avg_qty=round(sz_avg, 6),
         effective_size_max_qty=round(sz_max, 6),
         weekly_positive_cf_pct=round(weekly_pos_pct, 2),
+        active_trading_pct=round(active_trading_pct, 2),
         profit_factor=round(pf_val, 3),
         ann_vol_pct=float(stab_metrics["ann_vol_pct"]),
         ulcer_index_pct=float(stab_metrics["ulcer_index_pct"]),

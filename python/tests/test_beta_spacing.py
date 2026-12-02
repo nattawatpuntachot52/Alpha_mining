@@ -444,6 +444,43 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
             pb = create_signal_provider(innov_sig)
             self.assertEqual([pa.on_closed_bar(b) for b in bars_a[:185]], [pb.on_closed_bar(b) for b in bars_b[:185]])
 
+    def test_beta_70pct_active_trading_gate_and_honest_trial_counter(self) -> None:
+        from dataclasses import replace as dc_replace
+        import tempfile
+        from alpha_mining.research.beta_store import BetaModelStore
+
+        cfg = _cfg_2eth()
+        opt = BacktestOptions(initial_capital=Decimal("10000"), fill_mode="strict_cross", record_trades=False)
+        base_res = run_lgb154_backtest(
+            _synth_crash_rebound_bars(320),
+            cfg,
+            signal_provider=create_signal_provider("pure_grid"),
+            spacing_provider=create_spacing_provider("fixed_0.5"),
+            tp_policy=create_tp_policy("net_fixed_1.5"),
+            options=opt,
+        )
+        self.assertGreaterEqual(base_res.active_trading_pct, 0.0)
+
+        with tempfile.TemporaryDirectory() as td:
+            store = BetaModelStore(Path(td))
+            store.ensure_initialized()
+            high_act = dc_replace(base_res, weekly_count=100, active_trading_pct=82.5, weekly_positive_cf_pct=80.0, max_drawdown_pct=15.0, realized_net_pnl=500.0, total_mtm_pnl=400.0, would_liquidate=False)
+            low_act = dc_replace(base_res, weekly_count=100, active_trading_pct=45.0, weekly_positive_cf_pct=45.0, max_drawdown_pct=10.0, realized_net_pnl=900.0, total_mtm_pnl=800.0, would_liquidate=False)
+            store.record_model_run(model_id="beta_001_active", batch_date="2026-12-02", signal_spec="pure_grid@fixed_0.5@net_fixed_1.5", result=high_act)
+            store.record_model_run(model_id="beta_002_idle", batch_date="2026-12-02", signal_spec="pure_grid@fixed_1.0@net_fixed_1.5", result=low_act)
+
+            board = store.compute_ranking(rank_by="cashflow_dd", write_file=False)
+            top_ids = [r["model_id"] for r in board["top_ranked"]]
+            disq = {r["model_id"]: r["disqualify_reasons"] for r in board["disqualified"]}
+            self.assertEqual(top_ids, ["beta_001_active"])
+            self.assertIn("beta_002_idle", disq)
+            self.assertIn("ACTIVE_TRADING_BELOW_70PCT", disq["beta_002_idle"])
+            self.assertEqual(board["ranking_rule"]["hard_gates"]["min_active_trading_pct"], 70.0)
+
+            before_trials = int(store.load_catalog()["total_trials"])
+            after_trials = store.increment_trials(3)
+            self.assertEqual(after_trials, before_trials + 3)
+
 
 if __name__ == "__main__":
     unittest.main()

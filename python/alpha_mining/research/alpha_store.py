@@ -110,6 +110,15 @@ class AlphaModelStore:
             return {"schema_version": SCHEMA_VERSION, "updated_at_utc": _now_utc_iso(), "total_trials": 0, "models": {}}
         return json.loads(self.catalog_path.read_text(encoding="utf-8"))
 
+    def increment_trials(self, delta: int = 1) -> int:
+        """Increment honest multiple-testing total_trials counter (e.g. failed pass-quota attempt)."""
+        self.ensure_initialized()
+        cat = self.load_catalog()
+        cat["total_trials"] = int(cat.get("total_trials", 0)) + int(delta)
+        cat["updated_at_utc"] = _now_utc_iso()
+        _atomic_write_json(self.catalog_path, cat)
+        return int(cat["total_trials"])
+
     # ------------------------------------------------------------------ models
     def record_model_run(
         self,
