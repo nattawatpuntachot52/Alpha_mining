@@ -127,7 +127,14 @@ def _compact_series_for_html(
     if not ordered_with_series:
         return {"dates": [], "eth_return": [], "weeks": [], "by_model": {}}
 
-    ref = batch_series[ordered_with_series[0]]
+    ref_id = max(
+        ordered_with_series,
+        key=lambda mid: (
+            str((batch_series[mid].get("dates") or [""])[-1]),
+            len(batch_series[mid].get("dates") or []),
+        ),
+    )
+    ref = batch_series[ref_id]
     shared_dates = list(ref.get("dates") or [])
     shared_eth = list(ref.get("eth_return") or [])
     shared_weeks = list(ref.get("weeks") or [])
@@ -570,7 +577,7 @@ def render_dashboard_html(
     <section id="view-daily" class="{daily_cls}">
       <div class="range-bar" id="lookback-bar">
         <div class="range-group">
-          <span class="muted" style="font-weight:700;">ช่วงวันย้อนหลัง (Lookback):</span>
+          <span class="muted" style="font-weight:700;" title="ช่วงข้อมูลตลาดที่ใช้ทดสอบ Backtest (แยกจากวันที่ขุด Batch Date ด้านบน)">ช่วงข้อมูลทดสอบ (Fixed Benchmark):</span>
           <div id="lookback-presets" class="preset-group">
             <button type="button" class="pill-mini range-preset" data-days="30">30D</button>
             <button type="button" class="pill-mini range-preset" data-days="90">90D</button>
@@ -1276,8 +1283,8 @@ def render_dashboard_html(
 
       if (badge) {{
         badge.textContent = win.isFull
-          ? `${{win.startDate}} → ${{win.endDate}} (${{win.daysCount}}d · Full)`
-          : `${{win.startDate}} → ${{win.endDate}} (${{win.daysCount}}d · Window)`;
+          ? `${{win.startDate}} → ${{win.endDate}} (${{win.daysCount}}d · Fixed Benchmark)`
+          : `${{win.startDate}} → ${{win.endDate}} (${{win.daysCount}}d · Sub-Window)`;
       }}
 
       const setSub = (id, txt) => {{

@@ -28,9 +28,19 @@ on:
         default: "0"
         type: string
       days:
-        description: "Backtest window in days (default: 1000)"
+        description: "Fallback backtest window in days when start_date is blank (default: 1000)"
         required: false
         default: "1000"
+        type: string
+      start_date:
+        description: "Fixed benchmark start date YYYY-MM-DD (default: 2024-10-01)"
+        required: false
+        default: "2024-10-01"
+        type: string
+      end_date:
+        description: "Fixed benchmark end date YYYY-MM-DD (default: 2026-10-31)"
+        required: false
+        default: "2026-10-31"
         type: string
       batch_date:
         description: "Optional batch date YYYY-MM-DD (default: today UTC)"
@@ -69,6 +79,8 @@ jobs:
         env:
           INPUT_DATE: ${{ inputs.batch_date }}
           INPUT_DAYS: ${{ inputs.days }}
+          INPUT_START_DATE: ${{ inputs.start_date }}
+          INPUT_END_DATE: ${{ inputs.end_date }}
           INPUT_BATCH_SIZE: ${{ inputs.batch_size }}
           INPUT_ROUND: ${{ inputs.round }}
           INPUT_SIGNALS: ${{ inputs.signals }}
@@ -87,6 +99,16 @@ jobs:
           DAYS="${INPUT_DAYS:-1000}"
           if [[ ! "$DAYS" =~ ^[0-9]+$ ]] || [[ "$DAYS" -lt 2 ]] || [[ "$DAYS" -gt 3650 ]]; then
             echo "Invalid days: $DAYS" >&2
+            exit 1
+          fi
+          START_DATE="${INPUT_START_DATE:-2024-10-01}"
+          END_DATE="${INPUT_END_DATE:-2026-10-31}"
+          if [[ ! "$START_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "Invalid start_date: $START_DATE" >&2
+            exit 1
+          fi
+          if [[ ! "$END_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
+            echo "Invalid end_date: $END_DATE" >&2
             exit 1
           fi
           BATCH_SIZE="${INPUT_BATCH_SIZE:-10}"
@@ -111,6 +133,8 @@ jobs:
           {
             echo "batch_date=$BATCH_DATE"
             echo "days=$DAYS"
+            echo "start_date=$START_DATE"
+            echo "end_date=$END_DATE"
             echo "batch_size=$BATCH_SIZE"
             echo "round=$ROUND_NO"
             echo "signals=$SIGNALS"
@@ -144,6 +168,8 @@ jobs:
         env:
           BATCH_DATE: ${{ steps.params.outputs.batch_date }}
           DAYS: ${{ steps.params.outputs.days }}
+          START_DATE: ${{ steps.params.outputs.start_date }}
+          END_DATE: ${{ steps.params.outputs.end_date }}
           BATCH_SIZE: ${{ steps.params.outputs.batch_size }}
           ROUND_NO: ${{ steps.params.outputs.round }}
           SIGNALS: ${{ steps.params.outputs.signals }}
@@ -157,6 +183,8 @@ jobs:
             --round "$ROUND_NO"
             --max-rounds 4
             --days "$DAYS"
+            --start-date "$START_DATE"
+            --end-date "$END_DATE"
             --high 5000
             --low 500
             --spacing-pct 0.20

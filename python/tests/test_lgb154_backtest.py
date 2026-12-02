@@ -417,6 +417,51 @@ class TestLgb154StrategyAndBacktest(unittest.TestCase):
         self.assertEqual(len(ds["daily_returns"]), len(ds["dates"]) - 1)
         self.assertEqual(len(ds["eth_daily_returns"]), len(ds["dates"]) - 1)
 
+    def test_fetch_binance_vision_klines_falls_back_to_daily_when_monthly_404(self) -> None:
+        from datetime import date
+        from alpha_mining.research.kline_loader import fetch_binance_vision_klines
+
+        def _make_zip(ts_ms: int, price: float) -> bytes:
+            buf = io.BytesIO()
+            with zipfile.ZipFile(buf, "w") as zf:
+                zf.writestr("k.csv", f"{ts_ms},{price},{price+1},{price-1},{price},10,{ts_ms+59999},0,0,0,0,0\n")
+            return buf.getvalue()
+
+        # Simulate a past month (2024-01) whose monthly rollup ZIP returns 404,
+        # while daily ZIPs (2024-01-30 and 2024-01-31) return 200.
+        daily_payloads = {
+            "2024-01-30": _make_zip(1_706_572_800_000, 2300.0),
+            "2024-01-31": _make_zip(1_706_659_200_000, 2310.0),
+        }
+        requested: list[str] = []
+
+        def fake_transport(url: str, _timeout: float) -> tuple[int, bytes]:
+            requested.append(url)
+            if "/monthly/" in url:
+                return 404, b""
+            for day_str, payload in daily_payloads.items():
+                if day_str in url:
+                    return 200, payload
+            return 404, b""
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bars, stats = fetch_binance_vision_klines(
+                symbol="ETHUSDT",
+                interval="1m",
+                market="um",
+                start_date=date(2024, 1, 30),
+                end_date=date(2024, 1, 31),
+                cache_dir=Path(tmp),
+                transport=fake_transport,
+            )
+            self.assertEqual(len(bars), 2)
+            self.assertEqual(bars[0].close, 2300.0)
+            self.assertEqual(bars[1].close, 2310.0)
+            self.assertEqual(stats["fallback_daily_files"], 2)
+            self.assertEqual(stats["missing_files"], 0)
+            self.assertTrue(any("/monthly/" in u for u in requested))
+            self.assertTrue(any("/daily/" in u and "2024-01-31" in u for u in requested))
+
 
 if __name__ == "__main__":
     unittest.main()

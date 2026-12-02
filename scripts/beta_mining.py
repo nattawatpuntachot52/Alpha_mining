@@ -55,6 +55,8 @@ from alpha_mining.strategy.lgb154 import (  # noqa: E402
 
 DEFAULT_STORE_DIR = REPO_ROOT / "beta_mining"
 DEFAULT_CACHE_DIR = REPO_ROOT / "data" / "cache" / "binance_vision"
+DEFAULT_BENCHMARK_START_DATE = "2024-10-01"
+DEFAULT_BENCHMARK_END_DATE = "2026-10-31"
 
 
 def _slugify_signal(sig_spec: str) -> str:
@@ -249,11 +251,19 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
         order_qty=args.order_qty,
     )
     market = args.market or ("cm" if cfg.is_coinm else "um")
-    end_d = date.fromisoformat(args.end_date) if args.end_date else (datetime.now(timezone.utc).date() - timedelta(days=1))
-    start_d = date.fromisoformat(args.start_date) if args.start_date else (end_d - timedelta(days=max(1, args.days) - 1))
+    raw_end = (args.end_date or "").strip()
+    raw_start = (args.start_date or "").strip()
+    end_d = date.fromisoformat(raw_end) if raw_end else (datetime.now(timezone.utc).date() - timedelta(days=1))
+    start_d = date.fromisoformat(raw_start) if raw_start else (end_d - timedelta(days=max(1, args.days) - 1))
 
     funding_rates: dict[int, float] = {}
-    loader_meta: dict[str, Any] = {"source": args.source, "market": market, "round_no": round_no}
+    loader_meta: dict[str, Any] = {
+        "source": args.source,
+        "market": market,
+        "round_no": round_no,
+        "benchmark_start_date": start_d.isoformat(),
+        "benchmark_end_date": end_d.isoformat(),
+    }
     if args.source == "local":
         if args.local_path is None:
             raise SystemExit("--local-path is required when --source=local")
@@ -692,8 +702,16 @@ def _build_parser() -> argparse.ArgumentParser:
     rd.add_argument("--local-path", type=Path, default=None)
     rd.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
     rd.add_argument("--days", type=int, default=1000)
-    rd.add_argument("--start-date", default=None)
-    rd.add_argument("--end-date", default=None)
+    rd.add_argument(
+        "--start-date",
+        default=DEFAULT_BENCHMARK_START_DATE,
+        help=f"Fixed benchmark start date YYYY-MM-DD (default: {DEFAULT_BENCHMARK_START_DATE}; pass '' to derive from --days).",
+    )
+    rd.add_argument(
+        "--end-date",
+        default=DEFAULT_BENCHMARK_END_DATE,
+        help=f"Fixed benchmark end date YYYY-MM-DD (default: {DEFAULT_BENCHMARK_END_DATE}; pass '' for yesterday UTC).",
+    )
     rd.add_argument("--high", type=float, default=5000.0)
     rd.add_argument("--low", type=float, default=500.0)
     rd.add_argument("--spacing-pct", type=float, default=0.20)
