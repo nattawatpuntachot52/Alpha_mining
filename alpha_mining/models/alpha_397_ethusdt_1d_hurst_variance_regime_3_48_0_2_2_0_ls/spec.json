@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_397_ethusdt_1d_hurst_variance_regime_3_48_0_2_2_0_ls",
+  "trial_number": 397,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"hurst_variance_regime\",\"params\":{\"lag_q\":3,\"vr_band\":0.2,\"window\":48,\"z_entry\":2.0},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "1d",
+  "family": "hurst_variance_regime",
+  "params": {
+    "lag_q": 3,
+    "window": 48,
+    "vr_band": 0.2,
+    "z_entry": 2.0
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_hurst_variance_regime",
+  "hypothesis": "Signal-only Variance-Ratio VR(3,48) on ETHUSDT 1d: follows momentum when VR>1.20, fades |z|>=2.0 when VR<0.80, flat in random walk.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-02",
+  "updated_at_utc": "2026-12-02T00:15:19Z",
+  "spec_sha256": "sha256:140f4607614a9bba60a5a848f6defa05cb4cb0c7d2b5cb5b646bfc89bae2865b"
+}
