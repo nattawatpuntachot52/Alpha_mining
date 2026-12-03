@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
 from decimal import Decimal
+import json
 import math
 import re
 import threading
@@ -160,6 +162,9 @@ class Z1GridEngine:
         self._last_klines_mono = 0.0
         self._send_samples = 0
         self._cancel_samples = 0
+        self._deferred_missing_buys_log: set[int] = set()
+        self._deferred_missing_tps_log: set[int] = set()
+        self._last_reconcile_missing_mono: float = 0.0
         self._executor = ThreadPoolExecutor(max_workers=6, thread_name_prefix="z1-io")
         self._telemetry = Z1EngineTelemetry()
 
@@ -248,6 +253,7 @@ class Z1GridEngine:
             self._telemetry.account = self.client.fetch_account_summary()
             self._last_account_mono = time.monotonic()
             self.reconcile_owned_orders()
+            self.recover_missed_buy_fills()
             self.ledger.log_event(
                 "WARMUP_OK",
                 f"Warmed B-218 on {self.config.symbol} ({mode}, bars_last={self._last_bar_open_ms}, signal={self._telemetry.signal_label})",
@@ -316,13 +322,104 @@ class Z1GridEngine:
                 trade_time_ms=int(row.get("time") or 0),
             )
 
-    def _query_order_safe(self, client_order_id: str) -> dict[str, Any] | None:
+    def _query_order_safe(self, client_order_id: str, *, order_id: str = "") -> dict[str, Any] | None:
         try:
-            return self.client.fetch_order_by_client_id(client_order_id)
+            return self.client.fetch_order_by_client_id(client_order_id, order_id=order_id)
         except BinanceApiError as exc:
             if exc.code in (-2013, -2011):
                 return None
             raise
+
+    @staticmethod
+    def _utc_age_sec(ts_utc: str) -> float:
+        raw = str(ts_utc or "").strip()
+        if not raw:
+            return math.inf
+        try:
+            if raw.endswith("Z"):
+                raw = raw[:-1] + "+00:00"
+            dt = datetime.fromisoformat(raw)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return max(0.0, (datetime.now(timezone.utc) - dt).total_seconds())
+        except ValueError:
+            return math.inf
+
+    def recover_missed_buy_fills(self) -> int:
+        """Startup audit recovering CANCELED BUY lots that have a real orderId and filled on Binance."""
+        with self._lock:
+            canceled = [
+                l
+                for l in reversed(self.ledger.list_lots(("CANCELED",)))
+                if str(l["buy_order_id"] or "").strip() and float(l["filled_buy_qty"] or 0.0) <= 1e-9
+            ]
+            if not canceled:
+                return 0
+            try:
+                verified_list = json.loads(self.ledger.get_meta("verified_canceled_oids", "[]") or "[]")
+                verified = {str(x) for x in verified_list if str(x)}
+            except Exception:
+                verified = set()
+
+            candidates = [l for l in canceled if str(l["buy_order_id"]) not in verified]
+            if not candidates:
+                return 0
+
+            trades = self.client.fetch_user_trades(limit=500)
+            trade_stats = self._aggregate_trades(trades)
+            exchange_pos = float(self._telemetry.account.get("exchange_pos_qty") or 0.0)
+            bot_open = float(self.ledger.summary().get("bot_open_qty") or 0.0)
+            recovered = 0
+
+            for lot in candidates:
+                lot_id = int(lot["lot_id"])
+                cid = str(lot["client_buy_id"])
+                buy_oid = str(lot["buy_order_id"])
+                t_info = trade_stats.get(buy_oid, {})
+                filled_qty = float(t_info.get("qty") or 0.0)
+                avg_price = (t_info["quote"] / filled_qty) if filled_qty > 1e-9 and t_info.get("quote", 0.0) > 0.0 else 0.0
+                fee = float(t_info.get("fee") or 0.0)
+                order = None
+                if filled_qty <= 1e-9:
+                    order = self._query_order_safe(cid, order_id=buy_oid)
+                    if order is not None:
+                        filled_qty = float(order.get("executedQty") or 0.0)
+                        avg_price = float(order.get("avgPrice") or 0.0)
+                        if avg_price <= 0.0 and filled_qty > 1e-9:
+                            cum_q = float(order.get("cumQuote") or 0.0)
+                            avg_price = (cum_q / filled_qty) if cum_q > 0.0 else float(lot["target_buy_price"])
+
+                if filled_qty > 1e-9:
+                    if avg_price <= 0.0:
+                        avg_price = float(lot["target_buy_price"])
+                    if (bot_open + filled_qty) > (exchange_pos + 1e-6):
+                        self.ledger.log_event(
+                            "BUY_RECOVERY_SKIPPED",
+                            f"Skipped restoring {cid} ({filled_qty:.4f} ETH): exchange_pos {exchange_pos:.4f} < {bot_open + filled_qty:.4f}",
+                            level="WARN",
+                        )
+                        verified.add(buy_oid)
+                        continue
+                    self._record_trades_for_order(buy_oid, trades, client_order_id=cid, lot_id=lot_id)
+                    self.ledger.mark_buy_filled(
+                        lot_id,
+                        filled_qty=filled_qty,
+                        avg_price=avg_price,
+                        buy_fee_usd=fee,
+                        status="HOLDING",
+                    )
+                    bot_open += filled_qty
+                    recovered += 1
+                    self.ledger.log_event(
+                        "BUY_FILL_RECOVERED",
+                        f"Recovered missed BUY fill for lot #{lot_id} ({cid}, orderId={buy_oid}): {filled_qty:.4f} ETH @ {avg_price:.2f}",
+                        level="WARN",
+                    )
+                elif order is not None and str(order.get("status") or "").upper() in {"CANCELED", "EXPIRED", "REJECTED"}:
+                    verified.add(buy_oid)
+
+            self.ledger.set_meta("verified_canceled_oids", json.dumps(sorted(verified)[-200:]))
+            return recovered
 
     def reconcile_owned_orders(self, owned_open: list[dict[str, Any]] | None = None) -> tuple[list[dict[str, Any]], bool]:
         """Reconcile bot-owned open orders & fills exclusively by Z1B218 clientOrderId prefix.
@@ -412,10 +509,27 @@ class Z1GridEngine:
                 self._telemetry.owned_open_orders = owned_open
                 return owned_open, changed
 
+            # Avoid hammering userTrades/order endpoints on 0.5s ticks when waiting on previously deferred orders.
+            all_deferred_before = all(int(l["lot_id"]) in self._deferred_missing_buys_log for l in missing_buys) and all(
+                int(l["lot_id"]) in self._deferred_missing_tps_log for l in missing_tps
+            )
+            now_mono = time.monotonic()
+            if all_deferred_before and (now_mono - self._last_reconcile_missing_mono) < 5.0:
+                self._telemetry.owned_open_orders = owned_open
+                return owned_open, changed
+            self._last_reconcile_missing_mono = now_mono
+
             f_trades = self._executor.submit(self.client.fetch_user_trades, 200)
-            buy_queries = {int(l["lot_id"]): self._executor.submit(self._query_order_safe, str(l["client_buy_id"])) for l in missing_buys}
+            buy_queries = {
+                int(l["lot_id"]): self._executor.submit(
+                    self._query_order_safe, str(l["client_buy_id"]), order_id=str(l["buy_order_id"] or "")
+                )
+                for l in missing_buys
+            }
             tp_queries = {
-                int(l["lot_id"]): self._executor.submit(self._query_order_safe, str(l["client_sell_id"]))
+                int(l["lot_id"]): self._executor.submit(
+                    self._query_order_safe, str(l["client_sell_id"]), order_id=str(l["sell_order_id"] or "")
+                )
                 for l in missing_tps
                 if str(l["client_sell_id"])
             }
@@ -425,10 +539,43 @@ class Z1GridEngine:
             for lot in missing_buys:
                 lot_id = int(lot["lot_id"])
                 cid = str(lot["client_buy_id"])
-                buy_oid = str(lot["buy_order_id"])
+                buy_oid = str(lot["buy_order_id"] or "")
                 order = buy_queries[lot_id].result()
                 if order is None:
                     self._record_trades_for_order(buy_oid, trades, client_order_id=cid, lot_id=lot_id)
+                    t_info = trade_stats.get(buy_oid, {}) if buy_oid else {}
+                    t_qty = float(t_info.get("qty") or 0.0)
+                    if t_qty > 1e-9:
+                        avg_price = (
+                            t_info["quote"] / t_qty if t_info.get("quote", 0.0) > 0.0 else float(lot["target_buy_price"])
+                        )
+                        fee = float(t_info.get("fee") or 0.0)
+                        self.ledger.mark_buy_filled(
+                            lot_id,
+                            filled_qty=t_qty,
+                            avg_price=avg_price,
+                            buy_fee_usd=fee,
+                            status="HOLDING",
+                        )
+                        self.ledger.log_event(
+                            "BUY_FILLED",
+                            f"Lot #{lot_id} filled via trades {t_qty:.4f} ETH @ {avg_price:.2f} (fee={fee:.4f})",
+                        )
+                        self._deferred_missing_buys_log.discard(lot_id)
+                        changed = True
+                        continue
+                    grace_sec = 120.0 if buy_oid else 5.0
+                    age_sec = self._utc_age_sec(str(lot["created_utc"] or ""))
+                    if age_sec < grace_sec:
+                        if lot_id not in self._deferred_missing_buys_log:
+                            self._deferred_missing_buys_log.add(lot_id)
+                            self.ledger.log_event(
+                                "BUY_RECONCILE_WAIT",
+                                f"Buy {cid} (orderId={buy_oid or '-'}) pending exchange index ({age_sec:.1f}s/{grace_sec:.0f}s); keeping OPEN_BUY",
+                                level="WARN",
+                            )
+                        continue
+                    self._deferred_missing_buys_log.discard(lot_id)
                     self.ledger.mark_buy_canceled(lot_id)
                     self.ledger.log_event("BUY_MISSING", f"Buy {cid} not found on exchange; marked closed", level="WARN")
                     changed = True
@@ -452,6 +599,7 @@ class Z1GridEngine:
                 fee = float(t_info.get("fee", 0.0))
                 if filled_qty > 1e-9 and status in {"FILLED", "CANCELED", "EXPIRED", "PARTIALLY_FILLED"}:
                     if status == "FILLED" or status in {"CANCELED", "EXPIRED"}:
+                        self._deferred_missing_buys_log.discard(lot_id)
                         self.ledger.mark_buy_filled(
                             lot_id,
                             filled_qty=filled_qty,
@@ -465,6 +613,7 @@ class Z1GridEngine:
                         )
                         changed = True
                 elif status in {"CANCELED", "EXPIRED", "REJECTED"}:
+                    self._deferred_missing_buys_log.discard(lot_id)
                     self.ledger.mark_buy_canceled(lot_id)
                     self.ledger.log_event("BUY_CANCELED", f"Buy {cid} ended with status {status}")
                     changed = True
@@ -472,12 +621,52 @@ class Z1GridEngine:
             for lot in missing_tps:
                 lot_id = int(lot["lot_id"])
                 cid = str(lot["client_sell_id"])
-                sell_oid = str(lot["sell_order_id"])
+                sell_oid = str(lot["sell_order_id"] or "")
                 if not cid:
                     continue
+                held_qty = float(lot["filled_buy_qty"] or 0.0)
+                prev_sold = float(lot["filled_sell_qty"] or 0.0)
                 order = tp_queries[lot_id].result()
                 if order is None:
                     self._record_trades_for_order(sell_oid, trades, client_order_id=cid, lot_id=lot_id)
+                    t_info = trade_stats.get(sell_oid, {}) if sell_oid else {}
+                    t_sell = float(t_info.get("qty") or 0.0)
+                    if t_sell > 1e-9:
+                        avg_exit = t_info["quote"] / t_sell if t_info.get("quote", 0.0) > 0.0 else float(lot["tp_price"] or 0.0)
+                        sell_fee = float(t_info.get("fee") or 0.0)
+                        if (prev_sold + t_sell) >= held_qty - 1e-9:
+                            self.ledger.mark_tp_filled(
+                                lot_id,
+                                filled_sell_qty=t_sell,
+                                avg_exit_price=avg_exit,
+                                sell_fee_usd=sell_fee,
+                            )
+                            self.ledger.log_event("TP_FILLED", f"Lot #{lot_id} TP closed via trades {t_sell:.4f} ETH @ {avg_exit:.2f}")
+                        else:
+                            self.ledger.record_tp_partial_and_clear(
+                                lot_id,
+                                filled_sell_qty=t_sell,
+                                avg_exit_price=avg_exit,
+                                sell_fee_usd=sell_fee,
+                            )
+                            self.ledger.log_event(
+                                "TP_PARTIAL_CLEARED",
+                                f"TP {cid} partially filled via trades {t_sell:.4f} ETH @ {avg_exit:.2f}",
+                                level="WARN",
+                            )
+                        self._deferred_missing_tps_log.discard(lot_id)
+                        changed = True
+                        continue
+                    if sell_oid and self._utc_age_sec(str(lot["updated_utc"] or "")) < 60.0:
+                        if lot_id not in self._deferred_missing_tps_log:
+                            self._deferred_missing_tps_log.add(lot_id)
+                            self.ledger.log_event(
+                                "TP_RECONCILE_WAIT",
+                                f"TP {cid} (orderId={sell_oid}) pending exchange index; deferring clear",
+                                level="WARN",
+                            )
+                        continue
+                    self._deferred_missing_tps_log.discard(lot_id)
                     self.ledger.clear_tp_order(lot_id)
                     self.ledger.log_event("TP_MISSING", f"TP {cid} absent; returned lot #{lot_id} to HOLDING", level="WARN")
                     changed = True

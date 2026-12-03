@@ -74,32 +74,58 @@ _TLS_POOL = threading.local()
 _SSL_CONTEXT = ssl.create_default_context()
 
 
-def _get_pooled_conn(scheme: str, netloc: str, timeout: float) -> http.client.HTTPConnection:
-    conns: dict[tuple[str, str], http.client.HTTPConnection] | None = getattr(_TLS_POOL, "conns", None)
+def _get_pooled_conn(
+    scheme: str,
+    netloc: str,
+    timeout: float,
+    *,
+    max_idle_sec: float = 20.0,
+) -> http.client.HTTPConnection:
+    conns: dict[tuple[str, str], tuple[http.client.HTTPConnection, float]] | None = getattr(_TLS_POOL, "conns", None)
     if conns is None:
         conns = {}
         _TLS_POOL.conns = conns
     key = (scheme, netloc)
-    conn = conns.get(key)
+    now = time.monotonic()
+    entry = conns.get(key)
+    conn: http.client.HTTPConnection | None = None
+    if entry is not None:
+        cached_conn, last_used = entry
+        if (now - last_used) <= max_idle_sec:
+            conn = cached_conn
+            conn.timeout = timeout
+        else:
+            try:
+                cached_conn.close()
+            except Exception:
+                pass
+            conns.pop(key, None)
     if conn is None:
         if scheme == "https":
             conn = http.client.HTTPSConnection(netloc, timeout=timeout, context=_SSL_CONTEXT)
         else:
             conn = http.client.HTTPConnection(netloc, timeout=timeout)
-        conns[key] = conn
-    else:
-        conn.timeout = timeout
+        conns[key] = (conn, now)
     return conn
 
 
-def _drop_pooled_conn(scheme: str, netloc: str) -> None:
-    conns: dict[tuple[str, str], http.client.HTTPConnection] | None = getattr(_TLS_POOL, "conns", None)
+def _touch_pooled_conn(scheme: str, netloc: str) -> None:
+    conns: dict[tuple[str, str], tuple[http.client.HTTPConnection, float]] | None = getattr(_TLS_POOL, "conns", None)
     if not conns:
         return
-    conn = conns.pop((scheme, netloc), None)
-    if conn is not None:
+    entry = conns.get((scheme, netloc))
+    if entry is not None:
+        conns[(scheme, netloc)] = (entry[0], time.monotonic())
+
+
+def _drop_pooled_conn(scheme: str, netloc: str) -> None:
+    conns: dict[tuple[str, str], tuple[http.client.HTTPConnection, float]] | None = getattr(_TLS_POOL, "conns", None)
+    if not conns:
+        return
+    entry = conns.pop((scheme, netloc), None)
+    if entry is not None:
         try:
-            conn.close()
+            entry[0].close()
         except Exception:
             pass
 
@@ -110,17 +136,21 @@ def _default_transport(method: str, url: str, headers: dict[str, str], timeout: 
     target = parsed.path + (f"?{parsed.query}" if parsed.query else "")
     req_headers = {"Connection": "keep-alive", **headers}
     method_u = method.upper()
+    # Retire idle pooled sockets aggressively before non-idempotent POST so Binance idle drops don't fail POSTs.
+    max_idle_sec = 5.0 if method_u == "POST" else 20.0
     # Safe to retry stale keep-alive socket drop once for GET or idempotent clientOrderId DELETE.
     max_attempts = 2 if method_u in {"GET", "DELETE"} else 1
     last_exc: Exception | None = None
     for attempt in range(max_attempts):
-        conn = _get_pooled_conn(parsed.scheme, parsed.netloc, timeout)
+        conn = _get_pooled_conn(parsed.scheme, parsed.netloc, timeout, max_idle_sec=max_idle_sec)
         try:
             conn.request(method_u, target, headers=req_headers)
             resp = conn.getresponse()
             raw = resp.read().decode("utf-8", errors="replace")
             if resp.getheader("Connection", "").lower() == "close":
                 _drop_pooled_conn(parsed.scheme, parsed.netloc)
+            else:
+                _touch_pooled_conn(parsed.scheme, parsed.netloc)
             return int(resp.status), raw
         except (http.client.HTTPException, OSError) as exc:
             _drop_pooled_conn(parsed.scheme, parsed.netloc)
@@ -403,16 +433,28 @@ class BinanceUmClient:
             return []
         return [o for o in rows if str(o.get("clientOrderId", "")).startswith(self.client_prefix)]
 
-    def fetch_order_by_client_id(self, client_order_id: str) -> dict[str, Any]:
+    def fetch_order_by_client_id(self, client_order_id: str, *, order_id: str = "") -> dict[str, Any]:
         if not client_order_id.startswith(self.client_prefix):
             raise ValueError(f"refusing to inspect non-bot order {client_order_id!r}")
-        return self._call(
-            "GET",
-            self.trade_base_url,
-            self._private_path("order"),
-            {"symbol": self.symbol, "origClientOrderId": client_order_id},
-            signed=True,
-        )
+        try:
+            return self._call(
+                "GET",
+                self.trade_base_url,
+                self._private_path("order"),
+                {"symbol": self.symbol, "origClientOrderId": client_order_id},
+                signed=True,
+            )
+        except BinanceApiError as exc:
+            oid = str(order_id or "").strip()
+            if oid and exc.code in (-2013, -2011):
+                return self._call(
+                    "GET",
+                    self.trade_base_url,
+                    self._private_path("order"),
+                    {"symbol": self.symbol, "orderId": oid},
+                    signed=True,
+                )
+            raise
 
     def fetch_user_trades(self, limit: int = 200) -> list[dict[str, Any]]:
         rows = self._call(
