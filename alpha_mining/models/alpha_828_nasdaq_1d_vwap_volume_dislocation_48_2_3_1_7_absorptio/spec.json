@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_828_nasdaq_1d_vwap_volume_dislocation_48_2_3_1_7_absorptio",
+  "trial_number": 828,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"vwap_volume_dislocation\",\"params\":{\"max_hold\":12,\"mode\":\"absorption_reversion\",\"vol_mult\":1.7,\"window\":48,\"z_vwap\":2.3},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "vwap_volume_dislocation",
+  "params": {
+    "window": 48,
+    "z_vwap": 2.3,
+    "vol_mult": 1.7,
+    "mode": "absorption_reversion",
+    "max_hold": 12
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_vwap_absorp",
+  "hypothesis": "Signal-only VWAP(48) absorption_reversion on NASDAQ 1d: requires |z|>=2.3 with relative volume >=1.7x.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-03",
+  "updated_at_utc": "2026-12-03T15:02:49Z",
+  "spec_sha256": "sha256:f7a53b71c099d5f3f10650641115f886a17d0b00fbbf3939116bc34fee806ac6"
+}

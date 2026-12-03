@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_662_xauusd_4h_comp_kalman_eff_vwap_volum_dip_in_lo",
+  "trial_number": 662,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"vwap_volume_dislocation\",\"entry_params\":{\"max_hold\":8,\"mode\":\"absorption_reversion\",\"vol_mult\":1.25,\"window\":24,\"z_vwap\":1.6},\"gate_family\":\"kalman_efficiency_trend\",\"gate_params\":{\"er_period\":16,\"slope_atr_thresh\":0.25,\"slope_bars\":4}},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "4h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "kalman_efficiency_trend",
+    "gate_params": {
+      "er_period": 16,
+      "slope_bars": 4,
+      "slope_atr_thresh": 0.25
+    },
+    "entry_family": "vwap_volume_dislocation",
+    "entry_params": {
+      "window": 24,
+      "z_vwap": 1.6,
+      "vol_mult": 1.25,
+      "mode": "absorption_reversion",
+      "max_hold": 8
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (kalman_efficiency_trend [dip_in_regime] vwap_volume_dislocation) on XAUUSD 4h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-03",
+  "updated_at_utc": "2026-12-03T15:02:41Z",
+  "spec_sha256": "sha256:d3a9de2249d256b23e0a8017ff9e84404a536c5b24ca07333c2a93afa6555b33"
+}

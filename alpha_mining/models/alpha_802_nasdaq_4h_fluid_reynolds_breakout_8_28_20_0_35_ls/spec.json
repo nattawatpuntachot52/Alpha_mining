@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_802_nasdaq_4h_fluid_reynolds_breakout_8_28_20_0_35_ls",
+  "trial_number": 802,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"fluid_reynolds_breakout\",\"params\":{\"fast\":8,\"re_crit\":0.35,\"slow\":28,\"visc_period\":20},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "4h",
+  "family": "fluid_reynolds_breakout",
+  "params": {
+    "fast": 8,
+    "slow": 28,
+    "visc_period": 20,
+    "re_crit": 0.35
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_reynolds",
+  "hypothesis": "Physics Fluid Reynolds Breakout (fast=8, slow=28, Re>=0.35) on NASDAQ 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-03",
+  "updated_at_utc": "2026-12-03T15:02:48Z",
+  "spec_sha256": "sha256:dda17f1c2eb674d2df1d5eab91a6fb9343dcfa115a558a58ec47f76b6b3e5dde"
+}

@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_819_nasdaq_1d_comp_asymmetric_ibs_revers_dip_in_lo",
+  "trial_number": 819,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"ibs_reversion\",\"entry_params\":{\"exit_long\":0.65,\"exit_short\":0.35,\"high_threshold\":0.8,\"low_threshold\":0.2,\"max_hold\":6},\"gate_family\":\"asymmetric_semivariance\",\"gate_params\":{\"mode\":\"momentum\",\"skew_thresh\":0.24,\"window\":36}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "asymmetric_semivariance",
+    "gate_params": {
+      "window": 36,
+      "skew_thresh": 0.24,
+      "mode": "momentum"
+    },
+    "entry_family": "ibs_reversion",
+    "entry_params": {
+      "low_threshold": 0.2,
+      "high_threshold": 0.8,
+      "exit_long": 0.65,
+      "exit_short": 0.35,
+      "max_hold": 6
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (asymmetric_semivariance [dip_in_regime] ibs_reversion) on NASDAQ 1d — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-03",
+  "updated_at_utc": "2026-12-03T15:02:49Z",
+  "spec_sha256": "sha256:272e84e819dc13d10724427c59026ebac4ec056760b394c9d2bca8e313997fcf"
+}
