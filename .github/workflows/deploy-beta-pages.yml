@@ -13,6 +13,10 @@ on:
       - "scripts/build_portal.py"
       - ".github/workflows/deploy-beta-pages.yml"
   workflow_dispatch:
+  # Mining merges use GITHUB_TOKEN, whose pushes do not start another workflow.
+  workflow_run:
+    workflows: ["OVCA Reviewer Bot"]
+    types: [completed]
 
 permissions:
   contents: read
@@ -25,11 +29,18 @@ concurrency:
 
 jobs:
   build:
+    if: >-
+      ${{ github.event_name != 'workflow_run' ||
+          (github.event.workflow_run.conclusion == 'success' &&
+           github.event.workflow_run.head_repository.full_name == github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - name: Checkout main repository
         uses: actions/checkout@v4
+        with:
+          # Never execute the triggering PR head or consume its artifacts.
+          ref: main
 
       - name: Setup Python
         uses: actions/setup-python@v5

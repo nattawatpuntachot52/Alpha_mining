@@ -1,0 +1,69 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-pages-latest-day-20261203",
+  "title": "Publish latest mining dates after automated merges",
+  "public_summary": "Restore the latest Beta date on Pages and trigger trusted-main publication after the reviewer workflow completes successfully.",
+  "domain": "infrastructure",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Owner reports missing latest date on published Beta 2026-12-02 dashboard",
+    "Live index latest_date=2026-12-02 and 2026-12-03 dashboard HTTP404; main index latest_date=2026-12-03",
+    "PR116 merged by github-actions[bot]; reviewer uses GITHUB_TOKEN for merge; Pages currently listens to push/manual only",
+    "Prior owner explicitly authorized push/merge for this repair session"
+  ],
+  "outputs": [
+    "Latest merged data published now",
+    "Minimal Pages trigger correction and verification evidence"
+  ],
+  "variables": [
+    "trigger event",
+    "reviewer conclusion",
+    "source repository",
+    "checkout ref"
+  ],
+  "constraints": [
+    "Preserve existing push/manual deployment and Pages permissions",
+    "Build trusted current main, never workflow-run head code or artifacts",
+    "Do not change models, trading logic, secrets, or repository protection",
+    "Use PR and successful required CI/review before merge"
+  ],
+  "assumptions": [
+    "The reviewer workflow completes after its synchronous mining merge command"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "Live Beta index and old dashboard date switcher expose 2026-12-03",
+    "Existing push and manual deployment remain supported",
+    "Successful reviewer completion can deploy latest trusted main; failed or foreign-source runs cannot deploy",
+    "Required CI, independent review and live Pages verification pass"
+  ],
+  "governance": {
+    "solver_actor": "/root/fix_pages_trigger",
+    "verifier_actor": "/root",
+    "reviewer_actor": "/root/publication_review",
+    "auditor_actor": "/root"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-pages-latest-day-20261203",
+    "granted_by": "owner",
+    "objective": "Repair stale latest-date publication and prevent recurrence within the approved push/merge workflow",
+    "scope": [
+      ".github/workflows/deploy-beta-pages.yml",
+      "workflows/runs/wf-pages-latest-day-20261203/"
+    ],
+    "constraints": [
+      "Preserve existing push/manual deployment and Pages permissions",
+      "Build trusted current main, never workflow-run head code or artifacts",
+      "Do not change models, trading logic, secrets, or repository protection",
+      "Use PR and successful required CI/review before merge"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 2,
+    "max_events": 20
+  },
+  "created_at": "2026-12-03T11:11:14Z"
+}

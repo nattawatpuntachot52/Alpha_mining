@@ -1,0 +1,18 @@
+test_admission_observe_uploads_hidden_observe_out_with_flag (test_github_workflows.TestGitHubWorkflows.test_admission_observe_uploads_hidden_observe_out_with_flag) ... ok
+test_all_repo_workflows_pass_static_safety_and_artifact_invariants (test_github_workflows.TestGitHubWorkflows.test_all_repo_workflows_pass_static_safety_and_artifact_invariants) ... ok
+test_all_workflow_jobs_declare_explicit_timeout_minutes (test_github_workflows.TestGitHubWorkflows.test_all_workflow_jobs_declare_explicit_timeout_minutes) ... ok
+test_brain_memory_cron_schedule_rclone_and_secret_hygiene (test_github_workflows.TestGitHubWorkflows.test_brain_memory_cron_schedule_rclone_and_secret_hygiene) ... ok
+test_daily_alpha_mining_workflow_schedule_pr_only_and_safety (test_github_workflows.TestGitHubWorkflows.test_daily_alpha_mining_workflow_schedule_pr_only_and_safety) ... ok
+test_daily_beta_mining_workflow_schedule_pr_only_and_safety (test_github_workflows.TestGitHubWorkflows.test_daily_beta_mining_workflow_schedule_pr_only_and_safety) ... ok
+test_deploy_beta_pages_workflow_safety_and_scope (test_github_workflows.TestGitHubWorkflows.test_deploy_beta_pages_workflow_safety_and_scope) ... ok
+test_ovca_reviewer_bot_checks_private_key_via_env_not_if (test_github_workflows.TestGitHubWorkflows.test_ovca_reviewer_bot_checks_private_key_via_env_not_if) ... ok
+test_ovca_reviewer_bot_uses_valid_same_repo_pr_meta_fields (test_github_workflows.TestGitHubWorkflows.test_ovca_reviewer_bot_uses_valid_same_repo_pr_meta_fields) ... ok
+test_validator_rejects_rclone_backend_without_prior_install (test_github_workflows.TestGitHubWorkflows.test_validator_rejects_rclone_backend_without_prior_install) ... ok
+test_validator_rejects_secrets_in_if_and_missing_hidden_flag_only_for_hidden_paths (test_github_workflows.TestGitHubWorkflows.test_validator_rejects_secrets_in_if_and_missing_hidden_flag_only_for_hidden_paths) ... ok
+test_validator_rejects_unknown_gh_pr_json_fields (test_github_workflows.TestGitHubWorkflows.test_validator_rejects_unknown_gh_pr_json_fields) ... ok
+test_vault_sync_ensures_rclone_installed_before_pull_drive (test_github_workflows.TestGitHubWorkflows.test_vault_sync_ensures_rclone_installed_before_pull_drive) ... ok
+
+----------------------------------------------------------------------
+Ran 13 tests in 0.045s
+
+OK

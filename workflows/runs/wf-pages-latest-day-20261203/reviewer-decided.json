@@ -1,0 +1,26 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-pages-latest-day-20261203",
+  "event_id": "pages-review",
+  "sequence": 4,
+  "previous_event_id": "pages-verification",
+  "occurred_at": "2026-12-03T11:15:28Z",
+  "type": "reviewer_decided",
+  "data": {
+    "packet": {
+      "contract_version": "1.0",
+      "review_id": "rev-pages-1",
+      "engineer_result_ref": "res-pages-1",
+      "verification_ref": "ver-pages-1",
+      "decision": "pass",
+      "findings": [],
+      "evidence_refs": [
+        "evd-pages-local-tests",
+        "evd-pages-live-restoration",
+        "evd-pages-independent-review",
+        "evd-pages-pending-hosted-proof"
+      ],
+      "completed_at": "2026-12-03T11:15:28Z"
+    }
+  }
+}
