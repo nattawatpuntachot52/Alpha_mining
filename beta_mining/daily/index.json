@@ -1,9 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-02T05:58:27Z",
-  "latest_date": "2026-12-02",
-  "total_days": 10,
+  "generated_at_utc": "2026-12-03T00:16:54Z",
+  "latest_date": "2026-12-03",
+  "total_days": 11,
   "dates": [
+    "2026-12-03",
     "2026-12-02",
     "2026-12-01",
     "2026-11-30",
@@ -16,6 +17,39 @@
     "2026-11-23"
   ],
   "days": [
+    {
+      "batch_date": "2026-12-03",
+      "generated_at_utc": "2026-12-03T00:16:54Z",
+      "model_count": 14,
+      "qualified_count": 12,
+      "model_ids": [
+        "beta_233_tf30m_thermo_grid_36_6_0_82_fixed_0_3_net_dyn_size_prog",
+        "beta_234_tf15m_asym_skew_32_0_25_logret_60_3_8_0_1_1_2_net_fixed",
+        "beta_235_tf5m_squeeze_pulse_20_2_0_1_5_inv_step_0_1_3_0_1_6_0_1",
+        "beta_236_tf15m_hawkes_flow_24_0_85_1_4_parkinson_45_3_5_0_1_1_4",
+        "beta_237_tf30m_spring_hooke_45_0_5_0_6_ewma_logret_60_4_8_1_8_0",
+        "beta_238_tf5m_kinematic_brake_30_0_20_atr_60_4_5_0_1_1_5_net_dyn",
+        "beta_239_tf15m_reynolds_lam_30_0_45_fixed_0_4_net_fixed_1_5_size",
+        "beta_240_tf30m_rsi_trend_28_50_50_inv_step_0_2_3_5_2_0_0_1_2_0_n",
+        "beta_241_tf15m_ha_parkinson_60_4_2_0_1_1_8_net_fixed_1_2_size_fi",
+        "beta_242_tf5m_rsi_reversion_14_40_60_ewma_logret_30_3_5_1_6_0_1",
+        "beta_243_tf30m_kalman_er_30_0_55_logret_90_4_8_0_1_1_6_net_fixed",
+        "beta_244_tf15m_vwap_z_90_0_8_0_5_atr_45_3_2_0_1_1_2_net_fixed_0",
+        "beta_245_tf5m_ema_20_50_fixed_0_2_net_fixed_0_5_size_fixed_0_02",
+        "beta_246_tf30m_supertrend_10_3_fixed_1_0_net_fixed_4_0_size_usd"
+      ],
+      "best_cashflow_model_id": "beta_235_tf5m_squeeze_pulse_20_2_0_1_5_inv_step_0_1_3_0_1_6_0_1",
+      "best_cashflow_usd": 3318.68,
+      "lowest_dd_model_id": "beta_244_tf15m_vwap_z_90_0_8_0_5_atr_45_3_2_0_1_1_2_net_fixed_0",
+      "lowest_dd_pct": 8.57,
+      "window_start_utc": "2024-10-01T00:00:00Z",
+      "window_end_utc": "2026-10-31T23:59:00Z",
+      "days_covered": 761.0,
+      "has_dashboard": true,
+      "has_summary": true,
+      "dashboard_rel_path": "daily/2026-12-03/dashboard.html",
+      "summary_rel_path": "daily/2026-12-03/daily_summary.md"
+    },
     {
       "batch_date": "2026-12-02",
       "generated_at_utc": "2026-12-02T05:58:27Z",
