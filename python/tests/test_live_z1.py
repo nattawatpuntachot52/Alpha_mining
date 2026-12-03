@@ -980,8 +980,11 @@ class LiveZ1Tests(unittest.TestCase):
         assert lot2_mid is not None
         self.assertEqual(lot2_mid["status"], "OPEN_BUY")
 
-        # Once orderId / userTrades catches up, lot #2 recovers to HOLDING -> OPEN_TP
+        # Immediate tick within 5s throttle skips hammering REST; once 5s elapses, orderId/userTrades catches up cleanly
         ex.hide_order_id_lookup.discard(oid2)
+        engine.reconcile_owned_orders()
+        self.assertEqual(ledger.get_lot(lot2_id)["status"], "OPEN_BUY")
+        engine._last_reconcile_missing_mono = 0.0
         snap3 = engine.tick_once()
         lot2_after = ledger.get_lot(lot2_id)
         assert lot2_after is not None

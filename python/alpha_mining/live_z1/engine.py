@@ -164,6 +164,7 @@ class Z1GridEngine:
         self._cancel_samples = 0
         self._deferred_missing_buys_log: set[int] = set()
         self._deferred_missing_tps_log: set[int] = set()
+        self._last_reconcile_missing_mono: float = 0.0
         self._executor = ThreadPoolExecutor(max_workers=6, thread_name_prefix="z1-io")
         self._telemetry = Z1EngineTelemetry()
 
@@ -391,7 +392,7 @@ class Z1GridEngine:
                 if filled_qty > 1e-9:
                     if avg_price <= 0.0:
                         avg_price = float(lot["target_buy_price"])
-                    if exchange_pos > 0.0 and (bot_open + filled_qty) > (exchange_pos + 1e-6):
+                    if (bot_open + filled_qty) > (exchange_pos + 1e-6):
                         self.ledger.log_event(
                             "BUY_RECOVERY_SKIPPED",
                             f"Skipped restoring {cid} ({filled_qty:.4f} ETH): exchange_pos {exchange_pos:.4f} < {bot_open + filled_qty:.4f}",
@@ -508,6 +509,16 @@ class Z1GridEngine:
                 self._telemetry.owned_open_orders = owned_open
                 return owned_open, changed
 
+            # Avoid hammering userTrades/order endpoints on 0.5s ticks when waiting on previously deferred orders.
+            all_deferred_before = all(int(l["lot_id"]) in self._deferred_missing_buys_log for l in missing_buys) and all(
+                int(l["lot_id"]) in self._deferred_missing_tps_log for l in missing_tps
+            )
+            now_mono = time.monotonic()
+            if all_deferred_before and (now_mono - self._last_reconcile_missing_mono) < 5.0:
+                self._telemetry.owned_open_orders = owned_open
+                return owned_open, changed
+            self._last_reconcile_missing_mono = now_mono
+
             f_trades = self._executor.submit(self.client.fetch_user_trades, 200)
             buy_queries = {
                 int(l["lot_id"]): self._executor.submit(
@@ -553,7 +564,7 @@ class Z1GridEngine:
                         self._deferred_missing_buys_log.discard(lot_id)
                         changed = True
                         continue
-                    grace_sec = 120.0 if buy_oid else 15.0
+                    grace_sec = 120.0 if buy_oid else 5.0
                     age_sec = self._utc_age_sec(str(lot["created_utc"] or ""))
                     if age_sec < grace_sec:
                         if lot_id not in self._deferred_missing_buys_log:
