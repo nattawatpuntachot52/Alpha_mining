@@ -1,0 +1,247 @@
+[
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-beta-activity-ui-20261203",
+    "event_id": "activity-intake",
+    "sequence": 0,
+    "occurred_at": "2026-12-03T11:37:50Z",
+    "type": "intake_accepted",
+    "data": {
+      "request_ref": "brief-beta-activity-ui-20261203",
+      "public_summary": "Make the existing Beta activity gate visible and adjustable on dashboards, show measured activity and truthful failures, and republish dated pages with the existing default threshold.",
+      "authority": {
+        "contract_version": "1.0",
+        "authority_id": "auth-beta-activity-ui-20261203",
+        "granted_by": "owner",
+        "objective": "Make the existing Beta activity gate visible and adjustable on dashboards, show measured activity and truthful failures, and republish dated pages with the existing default threshold.",
+        "scope": [
+          "python/alpha_mining/research/beta_dashboard.py",
+          "python/tests/test_beta_mining.py",
+          "python/tests/test_beta_activity_gate.py",
+          "beta_mining/daily/*/dashboard.html",
+          "workflows/runs/wf-beta-activity-ui-20261203/"
+        ],
+        "constraints": [
+          "Keep mining/backtest policy,70%default,and source metrics unchanged",
+          "Align frontend activity exception behavior to existing backend, mark legacy Wk+ proxy honestly",
+          "Preserve unrelated gates/date navigation/charts; no Alpha or Model Library expansion",
+          "Use PR, required CI and separate review before merge"
+        ]
+      },
+      "budget": {
+        "contract_version": "1.0",
+        "max_repair_attempts": 2,
+        "max_events": 20
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-beta-activity-ui-20261203",
+    "event_id": "activity-dispatch",
+    "sequence": 1,
+    "previous_event_id": "activity-intake",
+    "occurred_at": "2026-12-03T11:37:50Z",
+    "type": "coordinator_dispatched",
+    "data": {
+      "invocation": {
+        "contract_version": "1.0",
+        "invocation_id": "inv-activity-1",
+        "requested_by": "coordinator",
+        "role": "engineer",
+        "objective": "Make the existing Beta activity gate visible and adjustable on dashboards, show measured activity and truthful failures, and republish dated pages with the existing default threshold.",
+        "authority_ref": "auth-beta-activity-ui-20261203",
+        "input_refs": [
+          "brief-beta-activity-ui-20261203"
+        ],
+        "attempt": 1,
+        "requested_at": "2026-12-03T11:37:50Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-beta-activity-ui-20261203",
+    "event_id": "activity-engineer",
+    "sequence": 2,
+    "previous_event_id": "activity-dispatch",
+    "occurred_at": "2026-12-03T11:50:18Z",
+    "type": "engineer_returned",
+    "data": {
+      "result": {
+        "contract_version": "1.0",
+        "result_id": "res-activity-1",
+        "invocation_ref": "inv-activity-1",
+        "role": "engineer",
+        "status": "succeeded",
+        "summary": "Prepared synchronized Activity controls and reset, measured/proxy/missing labels, truthful shared gate reasons, exact legacy exception, and invalid-value rejection. Default policy stays 70; new regression file covers emitted JavaScript. Root refreshed 11 HTML templates while preserving original research payloads.",
+        "evidence": [
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-activity-source",
+            "kind": "implementation",
+            "summary": "Solver changed only python/alpha_mining/research/beta_dashboard.py and new python/tests/test_beta_activity_gate.py; test_beta_mining.py unchanged. Initial NaN comparator regression was corrected after independent review.",
+            "source": "/root/inspect_beta_navigation",
+            "collected_at": "2026-12-03T11:50:18Z"
+          }
+        ],
+        "completed_at": "2026-12-03T11:50:18Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-beta-activity-ui-20261203",
+    "event_id": "activity-verification",
+    "sequence": 3,
+    "previous_event_id": "activity-engineer",
+    "occurred_at": "2026-12-03T11:50:18Z",
+    "type": "verification_recorded",
+    "data": {
+      "outcome": {
+        "contract_version": "1.0",
+        "verification_id": "ver-activity-1",
+        "subject_result_ref": "res-activity-1",
+        "status": "passed",
+        "checks": [
+          {
+            "name": "beta-targeted-regressions",
+            "status": "passed",
+            "summary": "Root independently ran python -m unittest discover -s python/tests -p test_beta*.py -v: 21 tests passed in 8.226 seconds, exit 0; beta-tests.log. Includes actual emitted-JavaScript threshold boundaries, reasons, synchronization/reset, and legacy parity."
+          },
+          {
+            "name": "archived-research-preservation",
+            "status": "passed",
+            "summary": "Root refreshed all 11 dated HTML pages, confirmed 1060 non-HTML files unchanged and compared original HEAD research PAYLOAD keys by deep equality. Only default_min_active_pct:70.0 was added; final invalid-value guards present on all pages."
+          },
+          {
+            "name": "local-browser-interactions",
+            "status": "passed",
+            "summary": "Root verified rank/Top9 threshold synchronization at 90 and 60, reset to 70, exact Activity < 70% badges when isolated, old Dec2 legacy proxy/date navigation and latest Dec3 selection. Inspected browser error logs were empty. Local checks only."
+          }
+        ],
+        "evidence": [
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-activity-tests",
+            "kind": "verification",
+            "summary": "Root independent targeted suite passed 21 tests; beta-tests.log. Solver separately reported six activity tests and six existing mining tests passed. Mining/backtest policy and default threshold unchanged.",
+            "source": "/root",
+            "collected_at": "2026-12-03T11:50:18Z"
+          },
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-activity-preservation",
+            "kind": "verification",
+            "summary": "regeneration-check.json records 11 refreshed dates 2026-11-23 through 2026-12-03, original research payload values preserved, 1060 non-HTML files unchanged, sole allowed payload addition default_min_active_pct:70.0. Root independently compared all original HEAD PAYLOAD keys and final invalid-value guards across all pages.",
+            "source": "/root",
+            "collected_at": "2026-12-03T11:50:18Z"
+          },
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-activity-browser",
+            "kind": "verification",
+            "summary": "Root local CUA: Dec3 default70 =>110/255; ranking90 => Top9 synchronized90 and80 qualified; Top9 60 => ranking60 and121 qualified; Reset both70 =>110. Today-only23 with other numeric filters relaxed =>12/23 and Activity <70% badges. Dec2 navigation works, default70 and Wk+ proxy visible; latestDec3 available. Inspected browser error log []. Preview activity-gate-preview.jpg.",
+            "source": "/root",
+            "collected_at": "2026-12-03T11:50:18Z"
+          },
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-activity-review",
+            "kind": "verification",
+            "summary": "Final independent source review PASS by /root/fix_pages_trigger, no blocking finding. Verified 70/custom/zero defaults, shared controls/reset, fail-closed invalid metrics, shared reasons/pass helper, and legacy backend behavior for valid counts; inspected tests without repeating execution. Initial reviewer /root/publication_review approved preservation helper and found the now-corrected NaN comparison issue.",
+            "source": "/root/fix_pages_trigger",
+            "collected_at": "2026-12-03T11:50:18Z"
+          },
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-activity-hosted-pending",
+            "kind": "verification",
+            "summary": "Local-preparation cycle only. Required hosted CI, PR publication/merge, Pages deployment, and published UI verification remain pending. No source metrics or mining/backtest policy changed.",
+            "source": "/root",
+            "collected_at": "2026-12-03T11:50:18Z"
+          }
+        ],
+        "completed_at": "2026-12-03T11:50:18Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-beta-activity-ui-20261203",
+    "event_id": "activity-review",
+    "sequence": 4,
+    "previous_event_id": "activity-verification",
+    "occurred_at": "2026-12-03T11:50:18Z",
+    "type": "reviewer_decided",
+    "data": {
+      "packet": {
+        "contract_version": "1.0",
+        "review_id": "rev-activity-1",
+        "engineer_result_ref": "res-activity-1",
+        "verification_ref": "ver-activity-1",
+        "decision": "pass",
+        "findings": [],
+        "evidence_refs": [
+          "evd-activity-tests",
+          "evd-activity-preservation",
+          "evd-activity-browser",
+          "evd-activity-review",
+          "evd-activity-hosted-pending"
+        ],
+        "completed_at": "2026-12-03T11:50:18Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-beta-activity-ui-20261203",
+    "event_id": "activity-audit",
+    "sequence": 5,
+    "previous_event_id": "activity-review",
+    "occurred_at": "2026-12-03T11:50:18Z",
+    "type": "auditor_counterchecked",
+    "data": {
+      "packet": {
+        "contract_version": "1.0",
+        "audit_id": "aud-activity-1",
+        "review_ref": "rev-activity-1",
+        "decision": "concur",
+        "findings": [],
+        "evidence_refs": [
+          "evd-activity-tests",
+          "evd-activity-preservation",
+          "evd-activity-browser",
+          "evd-activity-review",
+          "evd-activity-hosted-pending"
+        ],
+        "completed_at": "2026-12-03T11:50:18Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-beta-activity-ui-20261203",
+    "event_id": "activity-final",
+    "sequence": 6,
+    "previous_event_id": "activity-audit",
+    "occurred_at": "2026-12-03T11:50:18Z",
+    "type": "coordinator_finalized",
+    "data": {
+      "response": {
+        "contract_version": "1.0",
+        "response_id": "resp-activity-1",
+        "outcome": "passed",
+        "public_summary": "Bounded Beta Activity UI local preparation complete: 21 tests, archive preservation, local browser checks, and independent review passed. Mining policy and source metrics unchanged. Required hosted CI, PR merge, Pages deployment, and live UI verification remain pending.",
+        "evidence_refs": [
+          "evd-activity-tests",
+          "evd-activity-preservation",
+          "evd-activity-browser",
+          "evd-activity-review",
+          "evd-activity-hosted-pending"
+        ],
+        "completed_at": "2026-12-03T11:50:18Z"
+      }
+    }
+  }
+]

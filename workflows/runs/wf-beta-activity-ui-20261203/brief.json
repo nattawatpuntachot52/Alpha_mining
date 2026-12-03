@@ -1,0 +1,72 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-beta-activity-ui-20261203",
+  "title": "Expose and repair the Beta activity gate controls",
+  "public_summary": "Make the existing Beta activity gate visible and adjustable on dashboards, show measured activity and truthful failures, and republish dated pages with the existing default threshold.",
+  "domain": "infrastructure",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Owner requests make the missing Activity gate usable; prior push/merge authorization persists",
+    "Current Beta backend and workflow enforce >=70%; UI hides activity and can mislabel failure as CF",
+    "December2 archived HTML predates the activity gate; December3 has hidden70% logic"
+  ],
+  "outputs": [
+    "Usable synchronized Activity controls and measured values/reasons",
+    "Regression evidence, regenerated dated dashboards and verified live publication"
+  ],
+  "variables": [
+    "activity threshold",
+    "true activity versus legacy proxy",
+    "weekly count and closed trades",
+    "dashboard tab",
+    "historical batch date"
+  ],
+  "constraints": [
+    "Keep mining/backtest policy,70%default,and source metrics unchanged",
+    "Align frontend activity exception behavior to existing backend, mark legacy Wk+ proxy honestly",
+    "Preserve unrelated gates/date navigation/charts; no Alpha or Model Library expansion",
+    "Use PR, required CI and separate review before merge"
+  ],
+  "assumptions": [
+    "User wants existing Beta gate made usable; no mining threshold change requested"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "Activity controls visible in ranking and Top9, synchronized and reset to existing70%default",
+    "Each model activity is visible with honest legacy labeling; failed activity displays Activity reason",
+    "Browser checks cover below/equal/above threshold, control changes/reset and old/latest date pages",
+    "Existing targeted tests, required hosted CI, separate review and deployed verification pass"
+  ],
+  "governance": {
+    "solver_actor": "/root/inspect_beta_navigation",
+    "verifier_actor": "/root",
+    "reviewer_actor": "/root/fix_pages_trigger",
+    "auditor_actor": "/root"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-beta-activity-ui-20261203",
+    "granted_by": "owner",
+    "objective": "Make the existing Beta activity gate visible and adjustable on dashboards, show measured activity and truthful failures, and republish dated pages with the existing default threshold.",
+    "scope": [
+      "python/alpha_mining/research/beta_dashboard.py",
+      "python/tests/test_beta_mining.py",
+      "python/tests/test_beta_activity_gate.py",
+      "beta_mining/daily/*/dashboard.html",
+      "workflows/runs/wf-beta-activity-ui-20261203/"
+    ],
+    "constraints": [
+      "Keep mining/backtest policy,70%default,and source metrics unchanged",
+      "Align frontend activity exception behavior to existing backend, mark legacy Wk+ proxy honestly",
+      "Preserve unrelated gates/date navigation/charts; no Alpha or Model Library expansion",
+      "Use PR, required CI and separate review before merge"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 2,
+    "max_events": 20
+  },
+  "created_at": "2026-12-03T11:37:40Z"
+}

@@ -1,0 +1,30 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-beta-activity-ui-20261203",
+  "event_id": "activity-engineer",
+  "sequence": 2,
+  "previous_event_id": "activity-dispatch",
+  "occurred_at": "2026-12-03T11:50:18Z",
+  "type": "engineer_returned",
+  "data": {
+    "result": {
+      "contract_version": "1.0",
+      "result_id": "res-activity-1",
+      "invocation_ref": "inv-activity-1",
+      "role": "engineer",
+      "status": "succeeded",
+      "summary": "Prepared synchronized Activity controls and reset, measured/proxy/missing labels, truthful shared gate reasons, exact legacy exception, and invalid-value rejection. Default policy stays 70; new regression file covers emitted JavaScript. Root refreshed 11 HTML templates while preserving original research payloads.",
+      "evidence": [
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-activity-source",
+          "kind": "implementation",
+          "summary": "Solver changed only python/alpha_mining/research/beta_dashboard.py and new python/tests/test_beta_activity_gate.py; test_beta_mining.py unchanged. Initial NaN comparator regression was corrected after independent review.",
+          "source": "/root/inspect_beta_navigation",
+          "collected_at": "2026-12-03T11:50:18Z"
+        }
+      ],
+      "completed_at": "2026-12-03T11:50:18Z"
+    }
+  }
+}
