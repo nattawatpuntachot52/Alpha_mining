@@ -1,0 +1,41 @@
+test_account_mode_routing_and_hedge_vs_one_way_params (test_live_z1.LiveZ1Tests.test_account_mode_routing_and_hedge_vs_one_way_params) ... ok
+test_compute_safe_order_qty_respects_ethusdc_min_notional (test_live_z1.LiveZ1Tests.test_compute_safe_order_qty_respects_ethusdc_min_notional) ... ok
+test_config_non_finite_rejection_remote_guard_latest_snapshots_and_1021_resync (test_live_z1.LiveZ1Tests.test_config_non_finite_rejection_remote_guard_latest_snapshots_and_1021_resync) ... ok
+test_early_exit_limit_gtx_above_cost_and_accounting (test_live_z1.LiveZ1Tests.test_early_exit_limit_gtx_above_cost_and_accounting) ... ok
+test_fast_loop_keepalive_matched_trades_and_beta_analytics (test_live_z1.LiveZ1Tests.test_fast_loop_keepalive_matched_trades_and_beta_analytics) ... ok
+test_fill_during_cancel_race_preserves_filled_lot_and_arms_tp (test_live_z1.LiveZ1Tests.test_fill_during_cancel_race_preserves_filled_lot_and_arms_tp) ... ok
+test_gtx_rejection_zone_gate_and_percent_price_tp_deferral (test_live_z1.LiveZ1Tests.test_gtx_rejection_zone_gate_and_percent_price_tp_deferral) ... ok
+test_managed_only_isolation_and_full_cycle_with_restart (test_live_z1.LiveZ1Tests.test_managed_only_isolation_and_full_cycle_with_restart) ... ok
+test_papi_2013_orderid_fallback_lag_grace_and_missed_fill_recovery (test_live_z1.LiveZ1Tests.test_papi_2013_orderid_fallback_lag_grace_and_missed_fill_recovery) ... ok
+test_partial_tp_fill_rearms_only_remaining_qty_and_computes_weighted_pnl (test_live_z1.LiveZ1Tests.test_partial_tp_fill_rearms_only_remaining_qty_and_computes_weighted_pnl) ... ok
+test_pre_stages_resting_lower_bid_when_top_of_book_in_spacing_band (test_live_z1.LiveZ1Tests.test_pre_stages_resting_lower_bid_when_top_of_book_in_spacing_band) ... ok
+test_timeout_intent_persistence_and_orphan_adoption_prevent_duplicates (test_live_z1.LiveZ1Tests.test_timeout_intent_persistence_and_orphan_adoption_prevent_duplicates) ... ok
+test_web_app_http_lifecycle_ram_only_keys_and_js_syntax (test_live_z1.LiveZ1Tests.test_web_app_http_lifecycle_ram_only_keys_and_js_syntax) ... ok
+test_default_matches_catalog_signal_and_preserves_other_settings (test_live_z1_b206_signal.LiveZ1B206SignalTests.test_default_matches_catalog_signal_and_preserves_other_settings) ... ok
+test_login_uses_new_signal_and_keeps_operator_settings (test_live_z1_b206_signal.LiveZ1B206SignalTests.test_login_uses_new_signal_and_keeps_operator_settings) ... ERROR
+test_signal_uses_only_closed_five_minute_candles (test_live_z1_b206_signal.LiveZ1B206SignalTests.test_signal_uses_only_closed_five_minute_candles) ... ok
+
+======================================================================
+ERROR: test_login_uses_new_signal_and_keeps_operator_settings (test_live_z1_b206_signal.LiveZ1B206SignalTests.test_login_uses_new_signal_and_keeps_operator_settings)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Katherine_Local_PC\Alpha_mining\python\tests\test_live_z1_b206_signal.py", line 63, in test_login_uses_new_signal_and_keeps_operator_settings
+    state = controller.login({
+        **overrides, "api_key": "test_key", "api_secret": "test_secret",
+        "account_type": "STANDARD",
+    }, start_worker=False)
+  File "E:\Katherine_Local_PC\Alpha_mining\python\alpha_mining\live_z1\web_app.py", line 156, in login
+    engine.warmup()
+    ~~~~~~~~~~~~~^^
+  File "E:\Katherine_Local_PC\Alpha_mining\python\alpha_mining\live_z1\engine.py", line 244, in warmup
+    mode = self.client.resolve_position_mode()
+  File "E:\Katherine_Local_PC\Alpha_mining\python\alpha_mining\live_z1\exchange_client.py", line 327, in resolve_position_mode
+    res = self._call("GET", self.trade_base_url, self._private_path(endpoint), signed=True)
+  File "E:\Katherine_Local_PC\Alpha_mining\python\alpha_mining\live_z1\exchange_client.py", line 287, in _call
+    raise BinanceApiError(status, code, msg, path=path)
+alpha_mining.live_z1.exchange_client.BinanceApiError: Binance API /fapi/v1/positionSide/dual failed (HTTP 401, code=-1022): Signature invalid
+
+----------------------------------------------------------------------
+Ran 16 tests in 45.279s
+
+FAILED (errors=1)

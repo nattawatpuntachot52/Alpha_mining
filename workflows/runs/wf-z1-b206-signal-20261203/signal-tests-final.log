@@ -1,0 +1,8 @@
+test_default_matches_catalog_signal_and_preserves_other_settings (test_live_z1_b206_signal.LiveZ1B206SignalTests.test_default_matches_catalog_signal_and_preserves_other_settings) ... ok
+test_login_uses_new_signal_and_keeps_operator_settings (test_live_z1_b206_signal.LiveZ1B206SignalTests.test_login_uses_new_signal_and_keeps_operator_settings) ... ok
+test_signal_uses_only_closed_five_minute_candles (test_live_z1_b206_signal.LiveZ1B206SignalTests.test_signal_uses_only_closed_five_minute_candles) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.961s
+
+OK
