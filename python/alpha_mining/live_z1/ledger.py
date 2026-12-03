@@ -124,6 +124,19 @@ class Z1Ledger:
             self._conn.commit()
             return f"{self.bot_prefix}_{seq:06d}_{suffix}"
 
+    def get_meta(self, key: str, default: str = "") -> str:
+        with self._lock:
+            row = self._conn.execute("SELECT value FROM meta WHERE key=?", (str(key),)).fetchone()
+            return str(row["value"]) if row is not None else default
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self._lock:
+            self._conn.execute(
+                "INSERT INTO meta(key, value) VALUES(?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (str(key), str(value)),
+            )
+            self._conn.commit()
+
     def log_event(self, code: str, message: str, *, level: str = "INFO") -> None:
         now = _utc_now()
         with self._lock:

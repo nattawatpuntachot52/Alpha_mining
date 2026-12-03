@@ -102,6 +102,8 @@ class MockBinanceExchange:
         self.fail_next_signed_1021 = False
         self.timeout_after_accept_next_post = False
         self.fill_on_next_cancel_cid: str | None = None
+        self.hide_orig_cid_lookup: set[str] = set()
+        self.hide_order_id_lookup: set[str] = set()
         self.bulk_cancel_called = False
 
     def partial_fill_and_cancel_order(
@@ -242,9 +244,19 @@ class MockBinanceExchange:
         if path in {"/papi/v1/um/order", "/fapi/v1/order"}:
             if method == "GET":
                 cid = flat.get("origClientOrderId", "")
-                if cid not in self.orders:
-                    return 400, json.dumps({"code": -2013, "msg": "Order does not exist."})
-                return 200, json.dumps(self.orders[cid])
+                oid = flat.get("orderId", "")
+                if cid:
+                    if cid in self.hide_orig_cid_lookup or cid not in self.orders:
+                        return 400, json.dumps({"code": -2013, "msg": "Order does not exist."})
+                    return 200, json.dumps(self.orders[cid])
+                if oid:
+                    if oid in self.hide_order_id_lookup:
+                        return 400, json.dumps({"code": -2013, "msg": "Order does not exist."})
+                    match = next((o for o in self.orders.values() if str(o["orderId"]) == str(oid)), None)
+                    if match is None:
+                        return 400, json.dumps({"code": -2013, "msg": "Order does not exist."})
+                    return 200, json.dumps(match)
+                return 400, json.dumps({"code": -2013, "msg": "Order does not exist."})
             if method == "DELETE":
                 cid = flat.get("origClientOrderId", "")
                 if self.fill_on_next_cancel_cid and cid == self.fill_on_next_cancel_cid:
@@ -928,6 +940,97 @@ class LiveZ1Tests(unittest.TestCase):
         buy_lots2 = [l for l in snap2["lots"] if l["status"] == "OPEN_BUY"]
         self.assertEqual(buy_lots2[0]["client_buy_id"], resting_cid)
         engine.close()
+        ledger.close()
+
+    def test_papi_2013_orderid_fallback_lag_grace_and_missed_fill_recovery(self) -> None:
+        # 1) origClientOrderId returns -2013 after fill while orderId succeeds -> falls back cleanly
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN", bid=1590.0, ask=1591.0, mark=1590.5, foreign_pos_qty=0.143)
+        client = self._make_client(ex)
+        ledger = Z1Ledger(self.tmp_dir / "papi_reconcile.db")
+        engine = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        engine.start()
+        snap1 = engine.tick_once()
+        buy_lot1 = snap1["lots"][0]
+        cid1 = buy_lot1["client_buy_id"]
+        oid1 = str(ex.orders[cid1]["orderId"])
+        ex.fill_order(cid1, fill_price=1590.0, fee_usdc=0.0)
+        ex.hide_orig_cid_lookup.add(cid1)
+        snap2 = engine.tick_once()
+        lot1_after = ledger.get_lot(int(buy_lot1["lot_id"]))
+        assert lot1_after is not None
+        self.assertEqual(lot1_after["status"], "OPEN_TP")
+
+        # 2) Even BOTH origClientOrderId and orderId return -2013 and userTrades lags 1 tick -> stays OPEN_BUY (never CANCELED!)
+        buy_lots_active = [l for l in snap2["lots"] if l["status"] == "OPEN_BUY"]
+        self.assertEqual(len(buy_lots_active), 1)
+        cid2 = buy_lots_active[0]["client_buy_id"]
+        lot2_id = int(buy_lots_active[0]["lot_id"])
+        oid2 = str(ex.orders[cid2]["orderId"])
+        ex.orders[cid2]["status"] = "FILLED"
+        ex.orders[cid2]["executedQty"] = ex.orders[cid2]["origQty"]
+        ex.hide_orig_cid_lookup.add(cid2)
+        ex.hide_order_id_lookup.add(oid2)
+        engine.reconcile_owned_orders()
+        lot2_mid = ledger.get_lot(lot2_id)
+        assert lot2_mid is not None
+        self.assertEqual(lot2_mid["status"], "OPEN_BUY")
+
+        # Once orderId / userTrades catches up, lot #2 recovers to HOLDING -> OPEN_TP
+        ex.hide_order_id_lookup.discard(oid2)
+        snap3 = engine.tick_once()
+        lot2_after = ledger.get_lot(lot2_id)
+        assert lot2_after is not None
+        self.assertEqual(lot2_after["status"], "OPEN_TP")
+        engine.close()
+
+        # 3) Startup recovery restores historical prematurely-CANCELED lots with real orderIds up to exchange_pos_qty
+        cid_hist = ledger.next_client_id("BUY")
+        hist_id = ledger.create_buy_lot(client_buy_id=cid_hist, buy_order_id="777888", price=1648.20, qty=0.013)
+        ledger.mark_buy_canceled(hist_id)
+        ex.user_trades.append(
+            {
+                "id": 999888,
+                "orderId": 777888,
+                "symbol": "ETHUSDC",
+                "side": "BUY",
+                "price": "1648.20",
+                "qty": "0.013",
+                "commission": "0",
+                "commissionAsset": "USDC",
+                "realizedPnl": "0",
+                "maker": True,
+                "time": 1_796_247_921_000,
+            }
+        )
+        engine2 = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        ex.bid, ex.ask, ex.mark = 1645.0, 1646.0, 1645.5
+        engine2.start()
+        snap_rec = engine2.tick_once()
+        hist_after = ledger.get_lot(hist_id)
+        assert hist_after is not None
+        self.assertEqual(hist_after["status"], "OPEN_TP")
+        self.assertAlmostEqual(float(hist_after["filled_buy_qty"]), 0.013, places=6)
+        self.assertGreater(float(snap_rec["bot_ledger"]["bot_open_qty"]), 0.026)
+
+        # Idle socket TTL drops stale Keep-Alive before POST
+        from alpha_mining.live_z1.exchange_client import _TLS_POOL, _drop_pooled_conn, _get_pooled_conn
+        c_old = _get_pooled_conn("http", "127.0.0.1:9999", 5.0)
+        _TLS_POOL.conns[("http", "127.0.0.1:9999")] = (c_old, 0.0)
+        c_new = _get_pooled_conn("http", "127.0.0.1:9999", 5.0, max_idle_sec=5.0)
+        self.assertIsNot(c_old, c_new)
+        _drop_pooled_conn("http", "127.0.0.1:9999")
+
+        engine2.close()
         ledger.close()
 
 
