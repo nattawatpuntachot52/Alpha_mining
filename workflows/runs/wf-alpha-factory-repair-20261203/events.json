@@ -1,0 +1,237 @@
+[
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-alpha-factory-repair-20261203",
+    "event_id": "alpha-repair-intake",
+    "sequence": 0,
+    "occurred_at": "2026-12-03T10:31:56Z",
+    "type": "intake_accepted",
+    "data": {
+      "request_ref": "brief-alpha-factory-repair-20261203",
+      "public_summary": "Restore the Alpha gate-pass CLI and align only its local watchdog inputs and completion guards with the deployed three-round workflow.",
+      "authority": {
+        "contract_version": "1.0",
+        "authority_id": "auth-alpha-factory-repair-20261203",
+        "granted_by": "owner",
+        "objective": "Restore the Alpha gate-pass CLI and align only its local watchdog inputs and completion guards with the deployed three-round workflow.",
+        "scope": [
+          "scripts/alpha_mining.py",
+          "scripts/alpha_daily_scheduler.py",
+          "python/tests/test_alpha_mining.py",
+          "python/tests/test_alpha_daily_scheduler.py",
+          "workflows/runs/wf-alpha-factory-repair-20261203/",
+          "E:/Katherine_Local_PC/automation/alpha_daily_scheduler.py"
+        ],
+        "constraints": [
+          "No trading or strategy changes",
+          "Preserve Beta and digest dispatch behavior",
+          "No commit, push, merge, or workflow dispatch until owner approves the concrete repair",
+          "No secret output",
+          "Do not claim local tests prove hosted recovery"
+        ]
+      },
+      "budget": {
+        "contract_version": "1.0",
+        "max_repair_attempts": 3,
+        "max_events": 26
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-alpha-factory-repair-20261203",
+    "event_id": "alpha-repair-dispatch",
+    "sequence": 1,
+    "previous_event_id": "alpha-repair-intake",
+    "occurred_at": "2026-12-03T10:32:17Z",
+    "type": "coordinator_dispatched",
+    "data": {
+      "invocation": {
+        "contract_version": "1.0",
+        "invocation_id": "inv-alpha-repair-1",
+        "requested_by": "coordinator",
+        "role": "engineer",
+        "objective": "Correct the undefined queue selector and finish the bounded Alpha-only watchdog repair with offline regressions",
+        "authority_ref": "auth-alpha-factory-repair-20261203",
+        "input_refs": [
+          "brief-alpha-factory-repair-20261203"
+        ],
+        "attempt": 1,
+        "requested_at": "2026-12-03T10:32:17Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-alpha-factory-repair-20261203",
+    "event_id": "alpha-repair-engineer",
+    "sequence": 2,
+    "previous_event_id": "alpha-repair-dispatch",
+    "occurred_at": "2026-12-03T10:36:11Z",
+    "type": "engineer_returned",
+    "data": {
+      "result": {
+        "contract_version": "1.0",
+        "result_id": "res-alpha-repair-1",
+        "invocation_ref": "inv-alpha-repair-1",
+        "role": "engineer",
+        "status": "succeeded",
+        "summary": "Bounded local source repair: queue selector and AlphaResult.metrics access corrected; Alpha watchdog uses three assets, three rounds, recorded-round union across main/PR snapshots, and strict batch/mining-activity reads. No deployment or remote write.",
+        "evidence": [
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-alpha-implementation",
+            "kind": "implementation",
+            "summary": "Source and offline regression changes in scripts/alpha_mining.py, scripts/alpha_daily_scheduler.py, python/tests/test_alpha_mining.py, and python/tests/test_alpha_daily_scheduler.py. Solver reported completion to root.",
+            "source": "/root/fix_alpha_cli",
+            "collected_at": "2026-12-03T10:36:11Z"
+          }
+        ],
+        "completed_at": "2026-12-03T10:36:11Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-alpha-factory-repair-20261203",
+    "event_id": "alpha-repair-verification",
+    "sequence": 3,
+    "previous_event_id": "alpha-repair-engineer",
+    "occurred_at": "2026-12-03T10:36:11Z",
+    "type": "verification_recorded",
+    "data": {
+      "outcome": {
+        "contract_version": "1.0",
+        "verification_id": "ver-alpha-repair-1",
+        "subject_result_ref": "res-alpha-repair-1",
+        "status": "passed",
+        "checks": [
+          {
+            "name": "bounded-alpha-cli-regressions",
+            "status": "passed",
+            "summary": "Root ran python -m unittest discover -s python/tests -p test_alpha_mining.py -v: 9 tests passed, exit 0; regression-after.log. The earlier two-test baseline reproduced NameError; regression-before.log."
+          },
+          {
+            "name": "bounded-alpha-watchdog-regressions",
+            "status": "passed",
+            "summary": "Root ran python -m unittest discover -s python/tests -p test_alpha_daily_scheduler.py -v after the final scheduler patch: 16 tests passed, exit 0; scheduler-tests.log."
+          },
+          {
+            "name": "patch-whitespace",
+            "status": "passed",
+            "summary": "Root ran git diff --check: exit 0."
+          }
+        ],
+        "evidence": [
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-alpha-scoped-verification",
+            "kind": "verification",
+            "summary": "Bounded repair verification passed: 9 CLI tests plus 16 final scheduler tests, 25 total. Scope is local offline behavior only; logs regression-after.log and scheduler-tests.log.",
+            "source": "/root",
+            "collected_at": "2026-12-03T10:36:11Z"
+          },
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-alpha-broad-suite-failed",
+            "kind": "verification",
+            "summary": "FAILED broader diagnostic run, before final scheduler-only patch: python -m unittest discover -s python/tests -v; 122 tests in 72.384s, 1 failure and 6 errors, exit 1; unittest-full.log. Three fcntl import errors, one parquet cleanup WinError32 file lock, two OvcaBridge extensionless binary lookup errors, and one sync-skills subprocess return-code failure whose cause is not established. This result is not a pass.",
+            "source": "/root",
+            "collected_at": "2026-12-03T10:36:11Z"
+          },
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-alpha-limitations",
+            "kind": "verification",
+            "summary": "No hosted recovery verified. Deployed automation/alpha_daily_scheduler.py unchanged. Inherited PR-list and reviewer-run lookup failures can still permit dispatch; only the new strict Alpha batch/mining-activity reads are guarded. No commit, push, merge, deployment, or hosted dispatch performed.",
+            "source": "/root",
+            "collected_at": "2026-12-03T10:36:11Z"
+          },
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-alpha-independent-review",
+            "kind": "verification",
+            "summary": "Independent reviewer reports PASS for bounded repair; earlier CLI 9/9 and 192 offline combinations of main rounds, branch rounds, and target rounds checked after final correction. Correct next-round selection and main completion attribution; zero remote writes. Cross-source P2 resolved; inherited lookup limitations retained.",
+            "source": "/root/review_scheduler",
+            "collected_at": "2026-12-03T10:36:11Z"
+          }
+        ],
+        "completed_at": "2026-12-03T10:36:11Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-alpha-factory-repair-20261203",
+    "event_id": "alpha-repair-review",
+    "sequence": 4,
+    "previous_event_id": "alpha-repair-verification",
+    "occurred_at": "2026-12-03T10:36:11Z",
+    "type": "reviewer_decided",
+    "data": {
+      "packet": {
+        "contract_version": "1.0",
+        "review_id": "rev-alpha-repair-1",
+        "engineer_result_ref": "res-alpha-repair-1",
+        "verification_ref": "ver-alpha-repair-1",
+        "decision": "pass",
+        "findings": [],
+        "evidence_refs": [
+          "evd-alpha-scoped-verification",
+          "evd-alpha-broad-suite-failed",
+          "evd-alpha-limitations",
+          "evd-alpha-independent-review"
+        ],
+        "completed_at": "2026-12-03T10:36:11Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-alpha-factory-repair-20261203",
+    "event_id": "alpha-repair-audit",
+    "sequence": 5,
+    "previous_event_id": "alpha-repair-review",
+    "occurred_at": "2026-12-03T10:36:11Z",
+    "type": "auditor_counterchecked",
+    "data": {
+      "packet": {
+        "contract_version": "1.0",
+        "audit_id": "aud-alpha-repair-1",
+        "review_ref": "rev-alpha-repair-1",
+        "decision": "concur",
+        "findings": [],
+        "evidence_refs": [
+          "evd-alpha-scoped-verification",
+          "evd-alpha-broad-suite-failed",
+          "evd-alpha-limitations",
+          "evd-alpha-independent-review"
+        ],
+        "completed_at": "2026-12-03T10:36:11Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-alpha-factory-repair-20261203",
+    "event_id": "alpha-repair-final",
+    "sequence": 6,
+    "previous_event_id": "alpha-repair-audit",
+    "occurred_at": "2026-12-03T10:36:11Z",
+    "type": "coordinator_finalized",
+    "data": {
+      "response": {
+        "contract_version": "1.0",
+        "response_id": "resp-alpha-repair-1",
+        "outcome": "passed",
+        "public_summary": "Bounded local repair complete; awaiting owner decision for publication/deployment; full suite not passing; no live recovery claimed.",
+        "evidence_refs": [
+          "evd-alpha-scoped-verification",
+          "evd-alpha-broad-suite-failed",
+          "evd-alpha-limitations"
+        ],
+        "completed_at": "2026-12-03T10:36:11Z"
+      }
+    }
+  }
+]

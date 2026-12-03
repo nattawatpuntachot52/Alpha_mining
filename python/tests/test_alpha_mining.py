@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 import json
+import contextlib
+import importlib.util
+import io
 import math
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -414,6 +418,80 @@ class TestAlphaQueueAndTwoRoundCLI(unittest.TestCase):
             self.assertEqual(meta2.get("downloaded_files"), 0)
             self.assertGreaterEqual(meta2.get("cached_files", 0), 1)
             self.assertEqual(len(s1d_cached), len(s1d))
+
+
+class TestAlphaPassQuotaCLI(unittest.TestCase):
+    """Exercise the workflow's queue + --require-gate-pass path offline."""
+
+    def _run_quota(self, *, all_rejected: bool) -> None:
+        module_spec = importlib.util.spec_from_file_location(
+            "alpha_factory_cli", REPO_ROOT / "scripts" / "alpha_mining.py"
+        )
+        cli = importlib.util.module_from_spec(module_spec)
+        module_spec.loader.exec_module(cli)
+        symbols = ("XAUUSD", "ETHUSDT", "NASDAQ")
+        # Each symbol has spare candidates: reaching one symbol's quota must
+        # skip its remaining candidates without skipping another symbol.
+        pass_attempt = {"XAUUSD": 2, "ETHUSDT": 1, "NASDAQ": 3}
+        attempts = dict.fromkeys(symbols, 0)
+        series = _make_series(320)
+
+        def backtest(ser, desired, opt, **kwargs):
+            result = run_alpha_backtest(ser, desired, opt, **kwargs)
+            symbol = kwargs["symbol"]
+            attempts[symbol] += 1
+            # Keep the real AlphaResult contract, with controlled gate metrics.
+            result.metrics.update(
+                liquidated=False,
+                trades=30,
+                max_drawdown_pct=50.0,
+                oos_return_pct=(
+                    1.0 if not all_rejected and attempts[symbol] == pass_attempt[symbol] else 0.0
+                ),
+            )
+            return result
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            store_dir = root / "store"
+            queue = root / "queue.json"
+            queue.write_text(json.dumps({"candidates": [
+                {"symbol": symbol, "timeframe": "1h", "family": "momentum_roc",
+                 "params": {"lookback": lookback}, "direction": "long_only"}
+                for symbol in symbols for lookback in range(5, 10)
+            ]}), encoding="utf-8")
+            with patch.object(cli, "load_asset_series", return_value=(series, {"source": "synthetic-test"})) as loader, \
+                 patch.object(cli, "run_alpha_backtest", side_effect=backtest), \
+                 contextlib.redirect_stdout(io.StringIO()):
+                code = cli.main([
+                    "--store-dir", str(store_dir), "run-daily",
+                    "--date", "2026-12-03", "--queue-file", str(queue),
+                    "--symbols", ",".join(symbols), "--per-symbol", "1",
+                    "--round", "1", "--max-rounds", "3", "--require-gate-pass",
+                    "--max-attempts-per-symbol", "2" if all_rejected else "4",
+                    "--min-trades", "30", "--max-dd-gate", "50",
+                ])
+            self.assertEqual(code, 0)
+            self.assertEqual(loader.call_count, 3, "Load each symbol/timeframe only once")
+            self.assertEqual(attempts, dict.fromkeys(symbols, 2) if all_rejected else pass_attempt)
+            batch_dir = store_dir / "daily" / "2026-12-03"
+            batch = json.loads((batch_dir / "batch.json").read_text(encoding="utf-8"))
+            self.assertEqual(batch["rounds"], [1])
+            self.assertEqual(batch["model_count"], 6)
+            self.assertEqual(len({m["model_id"] for m in batch["models"]}), 6)
+            self.assertEqual(AlphaModelStore(store_dir).load_catalog()["total_trials"], 6)
+            for symbol in symbols:
+                rows = [m for m in batch["models"] if m["symbol"] == symbol]
+                self.assertEqual(len(rows), attempts[symbol])
+                self.assertEqual(sum(m["oos_return_pct"] > 0 for m in rows), 0 if all_rejected else 1)
+            self.assertTrue((batch_dir / "dashboard.html").is_file())
+            self.assertTrue((batch_dir / "daily_summary.md").is_file())
+
+    def test_queue_pass_quota_stops_per_symbol_and_preserves_rejects(self) -> None:
+        self._run_quota(all_rejected=False)
+
+    def test_zero_passes_stop_at_attempt_cap_and_preserve_all_trials(self) -> None:
+        self._run_quota(all_rejected=True)
 
 
 if __name__ == "__main__":
