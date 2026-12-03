@@ -1,0 +1,24 @@
+{
+  "sequence": 1,
+  "contract_version": "1.0",
+  "data": {
+    "invocation": {
+      "requested_by": "coordinator",
+      "requested_at": "2026-12-03T10:32:17Z",
+      "authority_ref": "auth-alpha-factory-repair-20261203",
+      "role": "engineer",
+      "invocation_id": "inv-alpha-repair-1",
+      "contract_version": "1.0",
+      "input_refs": [
+        "brief-alpha-factory-repair-20261203"
+      ],
+      "attempt": 1,
+      "objective": "Correct the undefined queue selector and finish the bounded Alpha-only watchdog repair with offline regressions"
+    }
+  },
+  "type": "coordinator_dispatched",
+  "workflow_id": "wf-alpha-factory-repair-20261203",
+  "occurred_at": "2026-12-03T10:32:17Z",
+  "previous_event_id": "alpha-repair-intake",
+  "event_id": "alpha-repair-dispatch"
+}

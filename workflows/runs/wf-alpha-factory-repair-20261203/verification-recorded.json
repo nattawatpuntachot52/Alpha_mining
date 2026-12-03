@@ -1,0 +1,69 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-alpha-factory-repair-20261203",
+  "event_id": "alpha-repair-verification",
+  "sequence": 3,
+  "previous_event_id": "alpha-repair-engineer",
+  "occurred_at": "2026-12-03T10:36:11Z",
+  "type": "verification_recorded",
+  "data": {
+    "outcome": {
+      "contract_version": "1.0",
+      "verification_id": "ver-alpha-repair-1",
+      "subject_result_ref": "res-alpha-repair-1",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "bounded-alpha-cli-regressions",
+          "status": "passed",
+          "summary": "Root ran python -m unittest discover -s python/tests -p test_alpha_mining.py -v: 9 tests passed, exit 0; regression-after.log. The earlier two-test baseline reproduced NameError; regression-before.log."
+        },
+        {
+          "name": "bounded-alpha-watchdog-regressions",
+          "status": "passed",
+          "summary": "Root ran python -m unittest discover -s python/tests -p test_alpha_daily_scheduler.py -v after the final scheduler patch: 16 tests passed, exit 0; scheduler-tests.log."
+        },
+        {
+          "name": "patch-whitespace",
+          "status": "passed",
+          "summary": "Root ran git diff --check: exit 0."
+        }
+      ],
+      "evidence": [
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-alpha-scoped-verification",
+          "kind": "verification",
+          "summary": "Bounded repair verification passed: 9 CLI tests plus 16 final scheduler tests, 25 total. Scope is local offline behavior only; logs regression-after.log and scheduler-tests.log.",
+          "source": "/root",
+          "collected_at": "2026-12-03T10:36:11Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-alpha-broad-suite-failed",
+          "kind": "verification",
+          "summary": "FAILED broader diagnostic run, before final scheduler-only patch: python -m unittest discover -s python/tests -v; 122 tests in 72.384s, 1 failure and 6 errors, exit 1; unittest-full.log. Three fcntl import errors, one parquet cleanup WinError32 file lock, two OvcaBridge extensionless binary lookup errors, and one sync-skills subprocess return-code failure whose cause is not established. This result is not a pass.",
+          "source": "/root",
+          "collected_at": "2026-12-03T10:36:11Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-alpha-limitations",
+          "kind": "verification",
+          "summary": "No hosted recovery verified. Deployed automation/alpha_daily_scheduler.py unchanged. Inherited PR-list and reviewer-run lookup failures can still permit dispatch; only the new strict Alpha batch/mining-activity reads are guarded. No commit, push, merge, deployment, or hosted dispatch performed.",
+          "source": "/root",
+          "collected_at": "2026-12-03T10:36:11Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-alpha-independent-review",
+          "kind": "verification",
+          "summary": "Independent reviewer reports PASS for bounded repair; earlier CLI 9/9 and 192 offline combinations of main rounds, branch rounds, and target rounds checked after final correction. Correct next-round selection and main completion attribution; zero remote writes. Cross-source P2 resolved; inherited lookup limitations retained.",
+          "source": "/root/review_scheduler",
+          "collected_at": "2026-12-03T10:36:11Z"
+        }
+      ],
+      "completed_at": "2026-12-03T10:36:11Z"
+    }
+  }
+}

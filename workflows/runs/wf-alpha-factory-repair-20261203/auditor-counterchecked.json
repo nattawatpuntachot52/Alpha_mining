@@ -1,0 +1,25 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-alpha-factory-repair-20261203",
+  "event_id": "alpha-repair-audit",
+  "sequence": 5,
+  "previous_event_id": "alpha-repair-review",
+  "occurred_at": "2026-12-03T10:36:11Z",
+  "type": "auditor_counterchecked",
+  "data": {
+    "packet": {
+      "contract_version": "1.0",
+      "audit_id": "aud-alpha-repair-1",
+      "review_ref": "rev-alpha-repair-1",
+      "decision": "concur",
+      "findings": [],
+      "evidence_refs": [
+        "evd-alpha-scoped-verification",
+        "evd-alpha-broad-suite-failed",
+        "evd-alpha-limitations",
+        "evd-alpha-independent-review"
+      ],
+      "completed_at": "2026-12-03T10:36:11Z"
+    }
+  }
+}

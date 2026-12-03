@@ -1,0 +1,23 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-alpha-factory-repair-20261203",
+  "event_id": "alpha-repair-final",
+  "sequence": 6,
+  "previous_event_id": "alpha-repair-audit",
+  "occurred_at": "2026-12-03T10:36:11Z",
+  "type": "coordinator_finalized",
+  "data": {
+    "response": {
+      "contract_version": "1.0",
+      "response_id": "resp-alpha-repair-1",
+      "outcome": "passed",
+      "public_summary": "Bounded local repair complete; awaiting owner decision for publication/deployment; full suite not passing; no live recovery claimed.",
+      "evidence_refs": [
+        "evd-alpha-scoped-verification",
+        "evd-alpha-broad-suite-failed",
+        "evd-alpha-limitations"
+      ],
+      "completed_at": "2026-12-03T10:36:11Z"
+    }
+  }
+}

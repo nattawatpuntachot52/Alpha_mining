@@ -189,7 +189,7 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
     req_syms = tuple(s.strip().upper() for s in str(args.symbols).split(",") if s.strip())
 
     if require_gate_pass and args.batch_file is None:
-        batch_specs, _mode = select_next_alpha_batch(
+        batch_specs, _mode = select_next_queue_batch(
             args.queue_file,
             store,
             per_symbol=max_attempts_per_sym,
@@ -253,10 +253,10 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
         )
         if require_gate_pass:
             gate_ok = (
-                (not bool(res.liquidated))
-                and int(res.trades) >= int(args.min_trades)
-                and float(res.oos_return_pct) > 0.0
-                and float(res.max_drawdown_pct) <= float(args.max_dd_gate)
+                (not bool(res.metrics["liquidated"]))
+                and int(res.metrics["trades"]) >= int(args.min_trades)
+                and float(res.metrics["oos_return_pct"]) > 0.0
+                and float(res.metrics["max_drawdown_pct"]) <= float(args.max_dd_gate)
             )
             if gate_ok:
                 passed_by_sym[spec.symbol] = passed_by_sym.get(spec.symbol, 0) + 1

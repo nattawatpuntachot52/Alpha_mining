@@ -1,0 +1,47 @@
+test_queue_pass_quota_stops_per_symbol_and_preserves_rejects (test_alpha_mining.TestAlphaPassQuotaCLI.test_queue_pass_quota_stops_per_symbol_and_preserves_rejects) ... ERROR
+test_zero_passes_stop_at_attempt_cap_and_preserve_all_trials (test_alpha_mining.TestAlphaPassQuotaCLI.test_zero_passes_stop_at_attempt_cap_and_preserve_all_trials) ... ERROR
+
+======================================================================
+ERROR: test_queue_pass_quota_stops_per_symbol_and_preserves_rejects (test_alpha_mining.TestAlphaPassQuotaCLI.test_queue_pass_quota_stops_per_symbol_and_preserves_rejects)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Katherine_Local_PC\Alpha_mining\python\tests\test_alpha_mining.py", line 491, in test_queue_pass_quota_stops_per_symbol_and_preserves_rejects
+    self._run_quota(all_rejected=False)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^
+  File "E:\Katherine_Local_PC\Alpha_mining\python\tests\test_alpha_mining.py", line 466, in _run_quota
+    code = cli.main([
+        "--store-dir", str(store_dir), "run-daily",
+    ...<4 lines>...
+        "--min-trades", "30", "--max-dd-gate", "50",
+    ])
+  File "E:\Katherine_Local_PC\Alpha_mining\scripts\alpha_mining.py", line 576, in main
+    return _cmd_run_daily(args)
+  File "E:\Katherine_Local_PC\Alpha_mining\scripts\alpha_mining.py", line 192, in _cmd_run_daily
+    batch_specs, _mode = select_next_alpha_batch(
+                         ^^^^^^^^^^^^^^^^^^^^^^^
+NameError: name 'select_next_alpha_batch' is not defined. Did you mean: 'select_next_queue_batch'?
+
+======================================================================
+ERROR: test_zero_passes_stop_at_attempt_cap_and_preserve_all_trials (test_alpha_mining.TestAlphaPassQuotaCLI.test_zero_passes_stop_at_attempt_cap_and_preserve_all_trials)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "E:\Katherine_Local_PC\Alpha_mining\python\tests\test_alpha_mining.py", line 494, in test_zero_passes_stop_at_attempt_cap_and_preserve_all_trials
+    self._run_quota(all_rejected=True)
+    ~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^
+  File "E:\Katherine_Local_PC\Alpha_mining\python\tests\test_alpha_mining.py", line 466, in _run_quota
+    code = cli.main([
+        "--store-dir", str(store_dir), "run-daily",
+    ...<4 lines>...
+        "--min-trades", "30", "--max-dd-gate", "50",
+    ])
+  File "E:\Katherine_Local_PC\Alpha_mining\scripts\alpha_mining.py", line 576, in main
+    return _cmd_run_daily(args)
+  File "E:\Katherine_Local_PC\Alpha_mining\scripts\alpha_mining.py", line 192, in _cmd_run_daily
+    batch_specs, _mode = select_next_alpha_batch(
+                         ^^^^^^^^^^^^^^^^^^^^^^^
+NameError: name 'select_next_alpha_batch' is not defined. Did you mean: 'select_next_queue_batch'?
+
+----------------------------------------------------------------------
+Ran 2 tests in 0.036s
+
+FAILED (errors=2)

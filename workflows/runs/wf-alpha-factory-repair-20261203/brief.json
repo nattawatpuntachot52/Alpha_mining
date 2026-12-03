@@ -1,0 +1,75 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-alpha-factory-repair-20261203",
+  "title": "Repair Alpha pass-quota NameError and stale local watchdog dispatch",
+  "public_summary": "Restore the Alpha gate-pass CLI and align only its local watchdog inputs and completion guards with the deployed three-round workflow.",
+  "domain": "infrastructure",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Owner: inspect and fix the pending Alpha Mining job",
+    "GitHub run 47074155791 failed at scripts/alpha_mining.py:192 with undefined select_next_alpha_batch",
+    "Local scheduler uses obsolete two-symbol/four-round Alpha settings"
+  ],
+  "outputs": [
+    "Minimal CLI correction and offline regression tests",
+    "Versioned watchdog source with Alpha-only contract correction and mocked tests",
+    "Repair evidence and independent review"
+  ],
+  "variables": [
+    "batch_date",
+    "requested target_round",
+    "existing Alpha rounds",
+    "API read status"
+  ],
+  "constraints": [
+    "No trading or strategy changes",
+    "Preserve Beta and digest dispatch behavior",
+    "No commit, push, merge, or workflow dispatch until owner approves the concrete repair",
+    "No secret output",
+    "Do not claim local tests prove hosted recovery"
+  ],
+  "assumptions": [
+    "Deployed Alpha workflow defines three rounds of ten passing models per each of three symbols"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "acceptance_criteria": [
+    "Regression fails with the observed NameError before the fix and passes afterward",
+    "Gate-pass records both passes and rejects and enforces per-symbol quotas",
+    "Alpha scheduler includes NASDAQ, caps at three rounds, and never treats raw trial count as passing quota or skips unattempted rounds",
+    "Targeted offline tests and independent review pass"
+  ],
+  "governance": {
+    "solver_actor": "/root/fix_alpha_cli",
+    "verifier_actor": "/root",
+    "reviewer_actor": "/root/review_scheduler",
+    "auditor_actor": "/root"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-alpha-factory-repair-20261203",
+    "granted_by": "owner",
+    "objective": "Restore the Alpha gate-pass CLI and align only its local watchdog inputs and completion guards with the deployed three-round workflow.",
+    "scope": [
+      "scripts/alpha_mining.py",
+      "scripts/alpha_daily_scheduler.py",
+      "python/tests/test_alpha_mining.py",
+      "python/tests/test_alpha_daily_scheduler.py",
+      "workflows/runs/wf-alpha-factory-repair-20261203/",
+      "E:/Katherine_Local_PC/automation/alpha_daily_scheduler.py"
+    ],
+    "constraints": [
+      "No trading or strategy changes",
+      "Preserve Beta and digest dispatch behavior",
+      "No commit, push, merge, or workflow dispatch until owner approves the concrete repair",
+      "No secret output",
+      "Do not claim local tests prove hosted recovery"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 3,
+    "max_events": 26
+  },
+  "created_at": "2026-12-03T09:24:06.304078Z"
+}
