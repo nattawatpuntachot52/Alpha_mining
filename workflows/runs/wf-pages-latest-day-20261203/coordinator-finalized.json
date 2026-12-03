@@ -1,0 +1,24 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-pages-latest-day-20261203",
+  "event_id": "pages-final",
+  "sequence": 6,
+  "previous_event_id": "pages-audit",
+  "occurred_at": "2026-12-03T11:15:28Z",
+  "type": "coordinator_finalized",
+  "data": {
+    "response": {
+      "contract_version": "1.0",
+      "response_id": "resp-pages-1",
+      "outcome": "passed",
+      "public_summary": "Immediate manual Pages restoration and bounded local preparation complete. Required hosted CI, PR publication/merge, and the new workflow_run trigger proof remain pending; no final merge or automatic-trigger success claimed.",
+      "evidence_refs": [
+        "evd-pages-local-tests",
+        "evd-pages-live-restoration",
+        "evd-pages-independent-review",
+        "evd-pages-pending-hosted-proof"
+      ],
+      "completed_at": "2026-12-03T11:15:28Z"
+    }
+  }
+}

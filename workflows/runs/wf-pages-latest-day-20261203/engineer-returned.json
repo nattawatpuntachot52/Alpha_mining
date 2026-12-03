@@ -1,0 +1,30 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-pages-latest-day-20261203",
+  "event_id": "pages-engineer",
+  "sequence": 2,
+  "previous_event_id": "pages-dispatch",
+  "occurred_at": "2026-12-03T11:15:28Z",
+  "type": "engineer_returned",
+  "data": {
+    "result": {
+      "contract_version": "1.0",
+      "result_id": "res-pages-1",
+      "invocation_ref": "inv-pages-1",
+      "role": "engineer",
+      "status": "succeeded",
+      "summary": "Prepared Pages workflow_run completion trigger for OVCA Reviewer Bot with success and same-repository guard, pinned main checkout, preserved push/manual events and permissions. Source preparation only; no new hosted-trigger proof.",
+      "evidence": [
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-pages-source",
+          "kind": "implementation",
+          "summary": "Bounded change to .github/workflows/deploy-beta-pages.yml; solver reports 13 existing workflow tests passed and clean diff check.",
+          "source": "/root/fix_pages_trigger",
+          "collected_at": "2026-12-03T11:15:28Z"
+        }
+      ],
+      "completed_at": "2026-12-03T11:15:28Z"
+    }
+  }
+}

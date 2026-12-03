@@ -1,0 +1,69 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-pages-latest-day-20261203",
+  "event_id": "pages-verification",
+  "sequence": 3,
+  "previous_event_id": "pages-engineer",
+  "occurred_at": "2026-12-03T11:15:28Z",
+  "type": "verification_recorded",
+  "data": {
+    "outcome": {
+      "contract_version": "1.0",
+      "verification_id": "ver-pages-1",
+      "subject_result_ref": "res-pages-1",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "existing-workflow-static-tests",
+          "status": "passed",
+          "summary": "Root independently ran python -m unittest discover -s python/tests -p test_github_workflows.py -v:13/13 passed,exit0;workflow-tests.log."
+        },
+        {
+          "name": "immediate-manual-pages-restoration",
+          "status": "passed",
+          "summary": "Root verified Pages run47093221971 completed success at main45e8998115ca2d9c08586b8569dca4a62362ef4f; live Beta index latest_date2026-12-03, dated dashboard HTTP200, entry redirect and old Dec2 page dropdown/next link expose Dec3."
+        },
+        {
+          "name": "source-security-and-whitespace-review",
+          "status": "passed",
+          "summary": "Root inspected success/same-repository guard, fixed main checkout, unchanged permissions and no source artifact consumption. Independent reviewer git diff --check exit0."
+        }
+      ],
+      "evidence": [
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-pages-local-tests",
+          "kind": "verification",
+          "summary": "Root existing static workflow suite:13 tests passed in0.045s,exit0. Log workflow-tests.log, SHA256 538fc5631083e51cd27fe7c8eeaa128854cc7f1fbb7a555118b8de133d09eac2. Static checks do not prove hosted event chaining.",
+          "source": "/root",
+          "collected_at": "2026-12-03T11:15:28Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-pages-live-restoration",
+          "kind": "verification",
+          "summary": "Root connector confirms manual Pages run47093221971 success on main45e8998115ca2d9c08586b8569dca4a62362ef4f. Root HTTP checks at https://nattawatpuntachot52.github.io/Alpha_mining: /beta/daily/index.json HTTP200 latest_date2026-12-03,last-modified Thu03Dec2026 11:10:20GMT; /beta/daily/2026-12-03/dashboard.html HTTP200,4254152bytes; /beta/ HTTP200 redirect references latest dashboard. Browser old Dec2 page dropdown offers2026-12-03(23m) and next linkDec3.",
+          "source": "/root",
+          "collected_at": "2026-12-03T11:15:28Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-pages-independent-review",
+          "kind": "verification",
+          "summary": "Independent reviewer PASS,no blocking finding;13 tests passed in0.042s and git diff --check exit0. Exact reviewer name,completed/success/same-repository condition,main checkout,push/manual/concurrency/permissions verified. Successful reviewer may cause harmless redundant current-main builds.",
+          "source": "/root/publication_review",
+          "collected_at": "2026-12-03T11:15:28Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-pages-pending-hosted-proof",
+          "kind": "verification",
+          "summary": "Local-preparation cycle only. Required hosted Rust/Python CI, PR publication and merge, and execution of the new workflow_run trigger remain pending. Manual restoration is verified separately and does not prove the new trigger.",
+          "source": "/root",
+          "collected_at": "2026-12-03T11:15:28Z"
+        }
+      ],
+      "completed_at": "2026-12-03T11:15:28Z"
+    }
+  }
+}
