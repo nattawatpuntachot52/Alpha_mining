@@ -7,6 +7,7 @@ Provides trade_id idempotency, thread-safe state updates, and restart reconcilia
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import json
 import math
 from pathlib import Path
 import sqlite3
@@ -136,6 +137,44 @@ class Z1Ledger:
                 (str(key), str(value)),
             )
             self._conn.commit()
+
+    def get_early_exit_lots(self) -> dict[int, float]:
+        raw = self.get_meta("early_exit_lots", "{}")
+        try:
+            parsed = json.loads(raw or "{}")
+            if not isinstance(parsed, dict):
+                return {}
+            out: dict[int, float] = {}
+            for k, v in parsed.items():
+                try:
+                    lid = int(k)
+                    pct = float(v)
+                except (TypeError, ValueError):
+                    continue
+                if lid > 0 and math.isfinite(pct) and pct >= 0.0:
+                    out[lid] = pct
+            return out
+        except json.JSONDecodeError:
+            return {}
+
+    def set_early_exit_lots(self, lot_ids: list[int], min_profit_pct: float = 0.05) -> dict[int, float]:
+        pct = max(0.02, float(min_profit_pct))
+        if not math.isfinite(pct):
+            raise ValueError("min_profit_pct must be finite")
+        with self._lock:
+            cur = self.get_early_exit_lots()
+            for lid in lot_ids:
+                if int(lid) > 0:
+                    cur[int(lid)] = pct
+            self.set_meta("early_exit_lots", json.dumps({str(k): v for k, v in sorted(cur.items())}))
+            return cur
+
+    def clear_early_exit_lot(self, lot_id: int) -> None:
+        with self._lock:
+            cur = self.get_early_exit_lots()
+            if int(lot_id) in cur:
+                cur.pop(int(lot_id), None)
+                self.set_meta("early_exit_lots", json.dumps({str(k): v for k, v in sorted(cur.items())}))
 
     def log_event(self, code: str, message: str, *, level: str = "INFO") -> None:
         now = _utc_now()
@@ -364,6 +403,7 @@ class Z1Ledger:
                 (total_sell_qty, weighted_exit, total_sell_fee, net, now, int(lot_id)),
             )
             self._conn.commit()
+            self.clear_early_exit_lot(lot_id)
 
     def record_trade_once(
         self,

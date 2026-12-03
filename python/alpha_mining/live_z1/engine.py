@@ -165,6 +165,7 @@ class Z1GridEngine:
         self._deferred_missing_buys_log: set[int] = set()
         self._deferred_missing_tps_log: set[int] = set()
         self._last_reconcile_missing_mono: float = 0.0
+        self._early_exit_last_reprice_mono: dict[int, float] = {}
         self._executor = ThreadPoolExecutor(max_workers=6, thread_name_prefix="z1-io")
         self._telemetry = Z1EngineTelemetry()
 
@@ -730,18 +731,96 @@ class Z1GridEngine:
         high = filters.round_price_down(m * filters.pct_up * Decimal("0.995"))
         return low, high
 
+    def request_early_exit(
+        self,
+        lot_ids: list[int] | None = None,
+        *,
+        min_profit_pct: float = 0.05,
+    ) -> dict[str, Any]:
+        """Queue open lots to exit via Maker LIMIT GTX SELL near top Ask whenever above cost."""
+        with self._lock:
+            pct = float(min_profit_pct)
+            if not math.isfinite(pct) or pct < 0.02:
+                raise ValueError("min_profit_pct must be >= 0.02")
+            open_lots = self.ledger.list_lots(("HOLDING", "OPEN_TP"))
+            open_by_id = {int(l["lot_id"]): l for l in open_lots}
+            if lot_ids:
+                targets = [int(x) for x in lot_ids if int(x) in open_by_id]
+            else:
+                rec_events = [e for e in self.ledger.recent_events(limit=250) if e.get("code") == "BUY_FILL_RECOVERED"]
+                parsed_ids: list[int] = []
+                for ev in rec_events:
+                    m = re.search(r"lot #(\d+)", str(ev.get("message") or ""))
+                    if m and int(m.group(1)) in open_by_id:
+                        parsed_ids.append(int(m.group(1)))
+                targets = sorted(set(parsed_ids))
+            if not targets:
+                return {"queued_lot_ids": [], "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys())}
+            updated = self.ledger.set_early_exit_lots(targets, min_profit_pct=pct)
+            self.ledger.log_event(
+                "EARLY_EXIT_QUEUED",
+                f"Queued Maker LIMIT exit (+{pct:.2f}% min) for lots {targets}",
+            )
+            return {"queued_lot_ids": targets, "early_exit_lots": sorted(updated.keys())}
+
     def _sync_holding_tps(
         self,
         *,
         filters: SymbolFilters,
         bid: float,
+        ask: float = 0.0,
         mark_price: float,
         lower_bound: Decimal,
         upper_bound: Decimal,
     ) -> None:
         deferred = 0
         min_maker_sell = filters.round_price_down(Decimal(str(bid))) + filters.tick_size
+        ask_d = filters.round_price_up(Decimal(str(ask))) if ask > 0.0 else min_maker_sell
+        fast_maker_sell = max(min_maker_sell, ask_d)
         markup = Decimal("1") + (Decimal(str(self.config.tp_net_pct)) + Decimal(str(self.config.tp_fee_buffer_pct))) / Decimal("100")
+
+        early_exit = self.ledger.get_early_exit_lots()
+        if early_exit:
+            now_mono = time.monotonic()
+            needs_reconcile = False
+            for lot in self.ledger.list_lots(("OPEN_TP",)):
+                lot_id = int(lot["lot_id"])
+                if lot_id not in early_exit:
+                    continue
+                avg_entry = Decimal(str(lot["avg_entry_price"] or 0.0))
+                if avg_entry <= 0:
+                    continue
+                floor_px = filters.round_price_up(avg_entry * (Decimal("1") + Decimal(str(early_exit[lot_id])) / Decimal("100")))
+                desired_px = max(floor_px, fast_maker_sell)
+                if desired_px > upper_bound or desired_px < lower_bound:
+                    continue
+                cur_tp = Decimal(str(lot["tp_price"] or 0.0))
+                sell_cid = str(lot["client_sell_id"] or "")
+                if not sell_cid:
+                    continue
+                if cur_tp > desired_px + filters.tick_size * Decimal("2"):
+                    if (now_mono - self._early_exit_last_reprice_mono.get(lot_id, 0.0)) < 1.5:
+                        continue
+                    try:
+                        cancel_resp = self._cancel_order_timed(sell_cid)
+                    except BinanceApiError as exc:
+                        if exc.code in (-2011, -2013):
+                            needs_reconcile = True
+                            continue
+                        raise
+                    exec_qty = float(cancel_resp.get("executedQty") or 0.0) if isinstance(cancel_resp, dict) else 0.0
+                    cancel_status = str(cancel_resp.get("status") or "").upper() if isinstance(cancel_resp, dict) else ""
+                    if exec_qty > 1e-9 or (cancel_status and cancel_status != "CANCELED"):
+                        needs_reconcile = True
+                        continue
+                    self._early_exit_last_reprice_mono[lot_id] = now_mono
+                    self.ledger.clear_tp_order(lot_id)
+                    self.ledger.log_event(
+                        "TP_EARLY_REPRICE",
+                        f"Canceled high TP {sell_cid} @ {float(cur_tp):.2f} -> fast LIMIT GTX @ {float(desired_px):.2f}",
+                    )
+            if needs_reconcile:
+                self.reconcile_owned_orders()
 
         for lot in self.ledger.list_lots(("HOLDING",)):
             lot_id = int(lot["lot_id"])
@@ -759,8 +838,12 @@ class Z1GridEngine:
                         f"Lot #{lot_id} remaining {rem_raw} ETH below min_qty after partial TP; marked CLOSED",
                     )
                 continue
-            target_tp = filters.round_price_up(avg_entry * markup)
-            tp_price = max(target_tp, min_maker_sell)
+            if lot_id in early_exit:
+                floor_px = filters.round_price_up(avg_entry * (Decimal("1") + Decimal(str(early_exit[lot_id])) / Decimal("100")))
+                tp_price = max(floor_px, fast_maker_sell)
+            else:
+                target_tp = filters.round_price_up(avg_entry * markup)
+                tp_price = max(target_tp, min_maker_sell)
             if tp_price > upper_bound or tp_price < lower_bound:
                 deferred += 1
                 continue
@@ -1075,6 +1158,7 @@ class Z1GridEngine:
             self._sync_holding_tps(
                 filters=filters,
                 bid=bid,
+                ask=ask,
                 mark_price=mark,
                 lower_bound=lower_bound,
                 upper_bound=upper_bound,
@@ -1174,6 +1258,7 @@ class Z1GridEngine:
                 "bot_ledger": bot_summary,
                 "analytics": analytics,
                 "owned_open_orders": list(self._telemetry.owned_open_orders),
+                "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys()),
                 "lots": self.ledger.list_lots()[:60],
                 "matched_trades": self.ledger.list_matched_trades(limit=120),
                 "events": self.ledger.recent_events(limit=60),
