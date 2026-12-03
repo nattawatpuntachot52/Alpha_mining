@@ -1036,6 +1036,59 @@ class LiveZ1Tests(unittest.TestCase):
         engine2.close()
         ledger.close()
 
+    def test_early_exit_limit_gtx_above_cost_and_accounting(self) -> None:
+        ex = MockBinanceExchange(account_type="PORTFOLIO_MARGIN", bid=1590.0, ask=1591.0, mark=1590.5)
+        client = self._make_client(ex)
+        ledger = Z1Ledger(self.tmp_dir / "early_exit.db")
+        engine = Z1GridEngine(
+            config=Z1BotConfig(),
+            client=client,
+            ledger=ledger,
+            clock_ms_fn=lambda: 1_900_000_000_000,
+        )
+        engine.start()
+        # Seed a recovered HOLDING lot bought at 1636.26 with TP initially placed high at 1661.46
+        cid_buy = ledger.next_client_id("BUY")
+        lot_id = ledger.create_buy_lot(client_buy_id=cid_buy, buy_order_id="8801", price=1636.26, qty=0.013)
+        ledger.mark_buy_filled(lot_id, filled_qty=0.013, avg_price=1636.26)
+        ledger.log_event("BUY_FILL_RECOVERED", f"Recovered missed BUY fill for lot #{lot_id} ({cid_buy}, orderId=8801): 0.0130 ETH @ 1636.26")
+        ex.bid, ex.ask, ex.mark = 1657.63, 1657.64, 1657.69
+        snap1 = engine.tick_once()
+        lot1 = ledger.get_lot(lot_id)
+        assert lot1 is not None
+        self.assertGreater(float(lot1["tp_price"]), 1660.0)
+
+        # Queue empty-list -> resolves BUY_FILL_RECOVERED automatically and replaces high TP with fast Limit GTX near Ask
+        res = engine.request_early_exit(None, min_profit_pct=0.05)
+        self.assertEqual(res["queued_lot_ids"], [lot_id])
+        snap2 = engine.tick_once()
+        lot2 = ledger.get_lot(lot_id)
+        assert lot2 is not None
+        self.assertEqual(lot2["status"], "OPEN_TP")
+        self.assertAlmostEqual(float(lot2["tp_price"]), 1657.64, places=2)
+        self.assertEqual(ex.orders[lot2["client_sell_id"]]["timeInForce"], "GTX")
+
+        # If price drops below cost floor (1636.26 * 1.0005 = 1637.08), reprices down ONLY to floor (never sells at a loss)
+        ex.bid, ex.ask, ex.mark = 1620.00, 1620.01, 1620.00
+        engine._early_exit_last_reprice_mono[lot_id] = 0.0
+        engine.tick_once()
+        lot3 = ledger.get_lot(lot_id)
+        assert lot3 is not None
+        self.assertGreaterEqual(float(lot3["tp_price"]), 1637.08)
+
+        # Fill Limit GTX exit -> marks CLOSED, records trade, updates realized PnL, clears early_exit_lots
+        ex.fill_order(str(lot3["client_sell_id"]), fill_price=float(lot3["tp_price"]), fee_usdc=0.0)
+        snap4 = engine.tick_once()
+        lot4 = ledger.get_lot(lot_id)
+        assert lot4 is not None
+        self.assertEqual(lot4["status"], "CLOSED")
+        self.assertGreater(float(lot4["realized_pnl_usd"]), 0.0)
+        self.assertEqual(snap4["early_exit_lots"], [])
+        self.assertGreater(float(snap4["bot_ledger"]["bot_realized_cashflow"]), 0.0)
+
+        engine.close()
+        ledger.close()
+
 
 if __name__ == "__main__":
     unittest.main()

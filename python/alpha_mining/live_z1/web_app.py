@@ -203,6 +203,21 @@ class Z1WebController:
             self._engine.refresh_readonly(force_full=True)
             return {"cancel_result": result, "state": self.get_state()}
 
+    def early_exit_lots(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            if self._engine is None:
+                raise PermissionError("ยังไม่ได้เข้าสู่ระบบค่ะ")
+            raw_ids = payload.get("lot_ids")
+            lot_ids = [int(x) for x in raw_ids] if isinstance(raw_ids, list) else None
+            raw_pct = payload.get("min_profit_pct")
+            min_pct = 0.05 if raw_pct is None else float(raw_pct)
+            result = self._engine.request_early_exit(lot_ids, min_profit_pct=min_pct)
+            if self._engine.is_running:
+                self._engine.tick_once()
+            else:
+                self._engine.refresh_readonly(force_full=True)
+            return {"early_exit_result": result, "state": self.get_state()}
+
     def refresh_once(self) -> dict[str, Any]:
         with self._lock:
             if self._engine is None:
@@ -275,6 +290,7 @@ class Z1WebController:
                 "bot_ledger": self.ledger.summary(0.0),
                 "analytics": analytics,
                 "owned_open_orders": [],
+                "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys()),
                 "lots": self.ledger.list_lots()[:60],
                 "matched_trades": self.ledger.list_matched_trades(limit=120),
                 "events": self.ledger.recent_events(limit=60),
@@ -578,9 +594,13 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       </div>
 
       <div id="paneLots" class="hidden" style="overflow-x:auto;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+          <span class="sub">ไม้ที่เข้าคิว "ปิด Limit (&gt;ทุน)" จะเปลี่ยน TP เป็น Limit GTX ใกล้ Ask (ไม่ขายขาดทุน) และลงบัญชีอัตโนมัติ</span>
+          <button id="btnEarlyExitRecovered" class="btn" type="button">ปิด Limit ไม้เกิน/กู้คืน (&gt;ทุน)</button>
+        </div>
         <table>
           <thead>
-            <tr><th>Lot</th><th>Status</th><th>Entry Price</th><th>Qty (ETH)</th><th>TP (GTX)</th><th>Unrealized / Realized PnL</th><th>Buy / Sell Client IDs</th></tr>
+            <tr><th>Lot</th><th>Status</th><th>Entry Price</th><th>Qty (ETH)</th><th>TP (GTX)</th><th>Unrealized / Realized PnL</th><th>Buy / Sell Client IDs</th><th>Action</th></tr>
           </thead>
           <tbody id="lotsBody"></tbody>
         </table>
@@ -909,6 +929,8 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     $("matchedBody").innerHTML = mHtml || '<tr><td colspan="10" style="color:var(--muted);">ยังไม่มีรายการจับคู่ซื้อขายจริง (Match) บน Exchange</td></tr>';
 
     var lots = s.lots || [];
+    var earlySet = {};
+    (s.early_exit_lots || []).forEach(function (lid) { earlySet[String(lid)] = true; });
     var markPx = Number(tel.mark_price || tel.last_price || 0);
     var rowsHtml = "";
     for (var i = 0; i < lots.length; i++) {
@@ -927,6 +949,14 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         var up = (markPx - avgE) * remQ;
         pnlCell = '<td class="' + (up >= 0 ? "pos" : "neg") + '">uPnL ' + (up >= 0 ? "+" : "") + fmt(up, 4) + "</td>";
       }
+      var actCell = "<td>-</td>";
+      if (l.status === "HOLDING" || l.status === "OPEN_TP") {
+        if (earlySet[String(l.lot_id)]) {
+          actCell = '<td><span class="badge fast">LIMIT EXIT (&gt;ทุน)</span></td>';
+        } else {
+          actCell = '<td><button class="btn" style="padding:4px 9px;font-size:11px;" data-early-lot="' + esc(l.lot_id) + '">ปิด Limit (&gt;ทุน)</button></td>';
+        }
+      }
       rowsHtml += "<tr>" +
         "<td>#" + esc(l.lot_id) + "</td>" +
         "<td>" + esc(l.status) + "</td>" +
@@ -935,9 +965,10 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         "<td>" + esc(tp) + "</td>" +
         pnlCell +
         "<td>" + esc(l.client_buy_id) + (l.client_sell_id ? (" / " + esc(l.client_sell_id)) : "") + "</td>" +
+        actCell +
         "</tr>";
     }
-    $("lotsBody").innerHTML = rowsHtml || '<tr><td colspan="7" style="color:var(--muted);">ยังไม่มีรายการไม้ของ Z1</td></tr>';
+    $("lotsBody").innerHTML = rowsHtml || '<tr><td colspan="8" style="color:var(--muted);">ยังไม่มีรายการไม้ของ Z1</td></tr>';
 
     var evs = s.events || [];
     var evHtml = "";
@@ -995,6 +1026,28 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   $("btnCancelOwned").addEventListener("click", async function () {
     if (!window.confirm("ยืนยันถอดเฉพาะออเดอร์ของบอท (ขึ้นต้นด้วย Z1B218)? ออเดอร์อื่นในบัญชีจะไม่ถูกแตะต้อง")) return;
     try { renderState((await api("/api/cancel-owned", { method: "POST" })).state); } catch (e) { showErr("dashErr", e.message); }
+  });
+  $("btnEarlyExitRecovered").addEventListener("click", async function () {
+    try {
+      renderState((await api("/api/early-exit-lots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ min_profit_pct: 0.05 })
+      })).state);
+    } catch (e) { showErr("dashErr", e.message); }
+  });
+  $("lotsBody").addEventListener("click", async function (ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest("button[data-early-lot]") : null;
+    if (!btn) return;
+    var lid = Number(btn.getAttribute("data-early-lot"));
+    if (!lid) return;
+    try {
+      renderState((await api("/api/early-exit-lots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ lot_ids: [lid], min_profit_pct: 0.05 })
+      })).state);
+    } catch (e) { showErr("dashErr", e.message); }
   });
   $("btnLogout").addEventListener("click", async function () {
     try { renderState(await api("/api/logout", { method: "POST" })); } catch (e) { showErr("dashErr", e.message); }
@@ -1143,6 +1196,10 @@ class _Z1RequestHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/cancel-owned":
                 self._send_json(HTTPStatus.OK, self.controller.cancel_owned())
+                return
+            if path == "/api/early-exit-lots":
+                payload = self._read_json_body()
+                self._send_json(HTTPStatus.OK, self.controller.early_exit_lots(payload))
                 return
             if path == "/api/refresh":
                 self._send_json(HTTPStatus.OK, self.controller.refresh_once())
