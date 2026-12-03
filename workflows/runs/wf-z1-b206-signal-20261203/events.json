@@ -1,0 +1,219 @@
+[
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-z1-b206-signal-20261203",
+    "event_id": "signal-intake",
+    "sequence": 0,
+    "occurred_at": "2026-12-03T12:17:10Z",
+    "type": "intake_accepted",
+    "data": {
+      "request_ref": "brief-z1-b206-signal-20261203",
+      "public_summary": "Change only the Z1 signal to the catalog B-206 Hooke spring five-minute provider and label that limited adaptation honestly.",
+      "authority": {
+        "contract_version": "1.0",
+        "authority_id": "auth-z1-b206-signal-20261203",
+        "granted_by": "owner",
+        "objective": "Change only Plan Z1 signal to the B-206 five-minute Hooke signal",
+        "scope": [
+          "python/alpha_mining/live_z1/engine.py",
+          "python/alpha_mining/live_z1/web_app.py",
+          "scripts/run_z1_bot.py",
+          "python/tests/test_live_z1.py",
+          "python/tests/test_live_z1_b206_signal.py",
+          "workflows/runs/wf-z1-b206-signal-20261203/"
+        ],
+        "constraints": [
+          "No live process changes or exchange transactions",
+          "All non-signal strategy and risk settings remain unchanged"
+        ]
+      },
+      "budget": {
+        "contract_version": "1.0",
+        "max_repair_attempts": 2,
+        "max_events": 20
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-z1-b206-signal-20261203",
+    "event_id": "signal-dispatch",
+    "sequence": 1,
+    "previous_event_id": "signal-intake",
+    "occurred_at": "2026-12-03T12:17:17Z",
+    "type": "coordinator_dispatched",
+    "data": {
+      "invocation": {
+        "contract_version": "1.0",
+        "invocation_id": "inv-signal-1",
+        "requested_by": "coordinator",
+        "role": "engineer",
+        "objective": "Change only Z1 default signal to catalog B-206 five-minute Hooke and label signal-only scope",
+        "authority_ref": "auth-z1-b206-signal-20261203",
+        "input_refs": [
+          "brief-z1-b206-signal-20261203"
+        ],
+        "attempt": 1,
+        "requested_at": "2026-12-03T12:17:17Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-z1-b206-signal-20261203",
+    "event_id": "signal-engineer",
+    "sequence": 2,
+    "previous_event_id": "signal-dispatch",
+    "occurred_at": "2026-12-03T12:20:23Z",
+    "type": "engineer_returned",
+    "data": {
+      "result": {
+        "contract_version": "1.0",
+        "result_id": "res-signal-1",
+        "invocation_ref": "inv-signal-1",
+        "role": "engineer",
+        "status": "succeeded",
+        "summary": "Changed only default signal timeframe to catalog B206 five-minute Hooke; accurate signal-only labels and focused tests. Other strategy/risk defaults and ownership unchanged.",
+        "evidence": [
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-signal-source",
+            "kind": "verification",
+            "summary": "engine.py, web_app.py, run_z1_bot.py and new test_live_z1_b206_signal.py only; no existing test changes.",
+            "source": "/root/inspect_bot",
+            "collected_at": "2026-12-03T12:20:23Z"
+          }
+        ],
+        "completed_at": "2026-12-03T12:20:23Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-z1-b206-signal-20261203",
+    "event_id": "signal-verification",
+    "sequence": 3,
+    "previous_event_id": "signal-engineer",
+    "occurred_at": "2026-12-03T12:20:23Z",
+    "type": "verification_recorded",
+    "data": {
+      "outcome": {
+        "contract_version": "1.0",
+        "verification_id": "ver-signal-1",
+        "subject_result_ref": "res-signal-1",
+        "status": "passed",
+        "checks": [
+          {
+            "name": "offline-live-z1-regressions",
+            "status": "passed",
+            "summary": "Root independently passed 16 tests; no live exchange execution."
+          },
+          {
+            "name": "scope-and-diff",
+            "status": "passed",
+            "summary": "git diff --check passed; non-signal strategy/risk settings unchanged."
+          }
+        ],
+        "evidence": [
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-signal-tests",
+            "kind": "verification",
+            "summary": "Root independently passed 16 unique offline live_z1 tests: 13 existing tests in tests.log and 3 corrected signal tests in signal-tests-final.log. Initial new login fixture used a fake secret mismatching the mock; fixture corrected and all 3 new tests rerun successfully. Includes default/catalog match, all non-signal defaults, operator overrides, manual five-minute candle reference, existing lifecycle/restart/order ownership/HTTP/JS. Mock exchange and temporary ledgers only.",
+            "source": "/root",
+            "collected_at": "2026-12-03T12:20:23Z"
+          },
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-signal-review",
+            "kind": "verification",
+            "summary": "Independent source and test review PASS by /root/inspect_b206, no blockers; reviewer also passed git diff --check. Only executable strategy change is tf15m to tf5m.",
+            "source": "/root/inspect_b206",
+            "collected_at": "2026-12-03T12:20:23Z"
+          },
+          {
+            "contract_version": "1.0",
+            "evidence_id": "evd-signal-boundary",
+            "kind": "verification",
+            "summary": "No live process/ledger/exchange changes; publication and hosted CI pending at local closeout. User must restart/login/activate updated code personally.",
+            "source": "/root",
+            "collected_at": "2026-12-03T12:20:23Z"
+          }
+        ],
+        "completed_at": "2026-12-03T12:20:23Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-z1-b206-signal-20261203",
+    "event_id": "signal-review",
+    "sequence": 4,
+    "previous_event_id": "signal-verification",
+    "occurred_at": "2026-12-03T12:20:23Z",
+    "type": "reviewer_decided",
+    "data": {
+      "packet": {
+        "contract_version": "1.0",
+        "review_id": "rev-signal-1",
+        "engineer_result_ref": "res-signal-1",
+        "verification_ref": "ver-signal-1",
+        "decision": "pass",
+        "findings": [],
+        "evidence_refs": [
+          "evd-signal-tests",
+          "evd-signal-review",
+          "evd-signal-boundary"
+        ],
+        "completed_at": "2026-12-03T12:20:23Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-z1-b206-signal-20261203",
+    "event_id": "signal-audit",
+    "sequence": 5,
+    "previous_event_id": "signal-review",
+    "occurred_at": "2026-12-03T12:20:23Z",
+    "type": "auditor_counterchecked",
+    "data": {
+      "packet": {
+        "contract_version": "1.0",
+        "audit_id": "aud-signal-1",
+        "review_ref": "rev-signal-1",
+        "decision": "concur",
+        "findings": [],
+        "evidence_refs": [
+          "evd-signal-tests",
+          "evd-signal-review",
+          "evd-signal-boundary"
+        ],
+        "completed_at": "2026-12-03T12:20:23Z"
+      }
+    }
+  },
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-z1-b206-signal-20261203",
+    "event_id": "signal-final",
+    "sequence": 6,
+    "previous_event_id": "signal-audit",
+    "occurred_at": "2026-12-03T12:20:23Z",
+    "type": "coordinator_finalized",
+    "data": {
+      "response": {
+        "contract_version": "1.0",
+        "response_id": "resp-signal-1",
+        "outcome": "passed",
+        "public_summary": "Local signal-only implementation verified by 16 offline tests and independent review. Hosted CI/publication pending; active trading process remains unchanged.",
+        "evidence_refs": [
+          "evd-signal-tests",
+          "evd-signal-review",
+          "evd-signal-boundary"
+        ],
+        "completed_at": "2026-12-03T12:20:23Z"
+      }
+    }
+  }
+]

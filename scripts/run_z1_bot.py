@@ -1,4 +1,4 @@
-"""Launch the Plan Z1 (B-218 · ETHUSDC · Zone 1,000-2,000 · Cap 0.20 ETH) local web app."""
+"""Launch Plan Z1 with the B-206 Hooke spring 5m signal and existing grid/TP settings."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from alpha_mining.live_z1.web_app import create_app_server  # noqa: E402
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run Plan Z1 (B-218 ETHUSDC) local trading web UI")
+    parser = argparse.ArgumentParser(description="Run Plan Z1 (B-206 signal, Hooke spring 5m) local trading web UI")
     parser.add_argument("--host", default="127.0.0.1", help="Bind host (default: 127.0.0.1)")
     parser.add_argument("--port", type=int, default=8787, help="Bind port (default: 8787)")
     parser.add_argument("--data-dir", default="data/live_z1", help="Directory for Z1 SQLite ledger state")
@@ -40,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
         data_dir=Path(args.data_dir),
     )
     url = f"http://{args.host}:{server.server_port}/"
-    print(f"[Plan Z1] B-218 ETHUSDC dashboard running at {url}")
+    print(f"[Plan Z1] B-206 signal (Hooke spring 5m) dashboard running at {url}")
     print("[Plan Z1] API keys stay in RAM only (never written to disk). Press Ctrl+C to stop.")
     if not args.no_browser:
         try:

@@ -1,4 +1,4 @@
-"""Plan Z1 live trading engine executing B-218 on ETHUSDC with MANAGED_ONLY isolation."""
+"""Plan Z1 live engine using the B-206 Hooke spring 5m signal with MANAGED_ONLY isolation."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from .ledger import Z1Ledger
 
 @dataclass
 class Z1BotConfig:
-    """Configuration for Plan Z1 (B-218 ETHUSDC Limit Post-Only Grid)."""
+    """Plan Z1 grid configuration with the B-206 signal; spacing, TP and sizing stay independent."""
 
     symbol: str = "ETHUSDC"
     zone_high: float = 2000.0
@@ -36,7 +36,7 @@ class Z1BotConfig:
     base_order_qty: float = 0.012
     auto_min_notional: bool = True
     min_notional_usdc: float = 20.5
-    signal_spec: str = "tf15m:spring_hooke_45_-0.5_0.6"
+    signal_spec: str = "tf5m:spring_hooke_45_-0.5_0.6"
     spacing_spec: str = "inv_step_0.2_3.5_2.0_0.1_2.0"
     tp_net_pct: float = 1.5
     tp_fee_buffer_pct: float = 0.04
@@ -136,7 +136,7 @@ class Z1EngineTelemetry:
 
 
 class Z1GridEngine:
-    """Stateful execution engine for Plan Z1 (B-218 on ETHUSDC)."""
+    """Stateful Plan Z1 execution engine, defaulting to the B-206 five-minute signal."""
 
     def __init__(
         self,
@@ -257,7 +257,7 @@ class Z1GridEngine:
             self.recover_missed_buy_fills()
             self.ledger.log_event(
                 "WARMUP_OK",
-                f"Warmed B-218 on {self.config.symbol} ({mode}, bars_last={self._last_bar_open_ms}, signal={self._telemetry.signal_label})",
+                f"Warmed signal {self.config.signal_spec} on {self.config.symbol} ({mode}, bars_last={self._last_bar_open_ms}, signal={self._telemetry.signal_label})",
             )
 
     def _ingest_closed_bars(self, bars: list[Bar]) -> None:

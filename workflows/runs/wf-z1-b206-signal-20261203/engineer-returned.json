@@ -1,0 +1,30 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-z1-b206-signal-20261203",
+  "event_id": "signal-engineer",
+  "sequence": 2,
+  "previous_event_id": "signal-dispatch",
+  "occurred_at": "2026-12-03T12:20:23Z",
+  "type": "engineer_returned",
+  "data": {
+    "result": {
+      "contract_version": "1.0",
+      "result_id": "res-signal-1",
+      "invocation_ref": "inv-signal-1",
+      "role": "engineer",
+      "status": "succeeded",
+      "summary": "Changed only default signal timeframe to catalog B206 five-minute Hooke; accurate signal-only labels and focused tests. Other strategy/risk defaults and ownership unchanged.",
+      "evidence": [
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-signal-source",
+          "kind": "verification",
+          "summary": "engine.py, web_app.py, run_z1_bot.py and new test_live_z1_b206_signal.py only; no existing test changes.",
+          "source": "/root/inspect_bot",
+          "collected_at": "2026-12-03T12:20:23Z"
+        }
+      ],
+      "completed_at": "2026-12-03T12:20:23Z"
+    }
+  }
+}

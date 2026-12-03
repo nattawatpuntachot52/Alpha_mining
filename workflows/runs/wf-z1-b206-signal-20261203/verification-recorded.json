@@ -1,0 +1,56 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-z1-b206-signal-20261203",
+  "event_id": "signal-verification",
+  "sequence": 3,
+  "previous_event_id": "signal-engineer",
+  "occurred_at": "2026-12-03T12:20:23Z",
+  "type": "verification_recorded",
+  "data": {
+    "outcome": {
+      "contract_version": "1.0",
+      "verification_id": "ver-signal-1",
+      "subject_result_ref": "res-signal-1",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "offline-live-z1-regressions",
+          "status": "passed",
+          "summary": "Root independently passed 16 tests; no live exchange execution."
+        },
+        {
+          "name": "scope-and-diff",
+          "status": "passed",
+          "summary": "git diff --check passed; non-signal strategy/risk settings unchanged."
+        }
+      ],
+      "evidence": [
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-signal-tests",
+          "kind": "verification",
+          "summary": "Root independently passed 16 unique offline live_z1 tests: 13 existing tests in tests.log and 3 corrected signal tests in signal-tests-final.log. Initial new login fixture used a fake secret mismatching the mock; fixture corrected and all 3 new tests rerun successfully. Includes default/catalog match, all non-signal defaults, operator overrides, manual five-minute candle reference, existing lifecycle/restart/order ownership/HTTP/JS. Mock exchange and temporary ledgers only.",
+          "source": "/root",
+          "collected_at": "2026-12-03T12:20:23Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-signal-review",
+          "kind": "verification",
+          "summary": "Independent source and test review PASS by /root/inspect_b206, no blockers; reviewer also passed git diff --check. Only executable strategy change is tf15m to tf5m.",
+          "source": "/root/inspect_b206",
+          "collected_at": "2026-12-03T12:20:23Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-signal-boundary",
+          "kind": "verification",
+          "summary": "No live process/ledger/exchange changes; publication and hosted CI pending at local closeout. User must restart/login/activate updated code personally.",
+          "source": "/root",
+          "collected_at": "2026-12-03T12:20:23Z"
+        }
+      ],
+      "completed_at": "2026-12-03T12:20:23Z"
+    }
+  }
+}

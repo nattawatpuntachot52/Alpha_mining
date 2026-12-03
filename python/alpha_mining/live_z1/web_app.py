@@ -1,4 +1,4 @@
-"""Local Web Dashboard & RAM-only session controller for Plan Z1 (B-218 ETHUSDC)."""
+"""Local Web Dashboard & RAM-only session controller for Plan Z1 with the B-206 signal."""
 
 from __future__ import annotations
 
@@ -305,7 +305,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Plan Z1 · B-218 ETHUSDC Robot & Real Accounting</title>
+<title>Plan Z1 · B-206 signal · Hooke spring 5m</title>
 <style>
   :root {
     --bg: #0b0f17;
@@ -422,7 +422,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   <div id="loginView" class="card" style="max-width:720px;margin:24px auto;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;">
       <div>
-        <h2>Plan Z1 · B-218 Live Robot</h2>
+        <h2>Plan Z1 · B-206 signal · Hooke spring 5m</h2>
         <div class="sub">ETHUSDC Perpetual · โซน 1,000–2,000 · Cap 0.20 ETH · Keep-Alive Limit Post-Only (GTX)</div>
       </div>
       <span class="badge iso">MANAGED_ONLY</span>
@@ -483,7 +483,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     <div class="card topbar">
       <div>
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <h2 id="dashTitle" style="margin:0;">Plan Z1 · B-218 · ETHUSDC</h2>
+          <h2 id="dashTitle" style="margin:0;">Plan Z1 · B-206 signal · ETHUSDC</h2>
           <span id="runBadge" class="badge stop">PAUSED</span>
           <span id="modeBadge" class="badge iso">PORTFOLIO_MARGIN</span>
           <span class="badge fast">Keep-Alive TLS</span>
@@ -796,7 +796,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     var ana = s.analytics || {};
     var running = !!tel.running;
 
-    $("dashTitle").textContent = "Plan Z1 · B-218 · " + (cfg.symbol || "ETHUSDC");
+    $("dashTitle").textContent = "Plan Z1 · B-206 signal · " + (cfg.symbol || "ETHUSDC");
     $("runBadge").textContent = running ? "RUNNING" : "PAUSED";
     $("runBadge").className = "badge " + (running ? "run" : "stop");
     $("modeBadge").textContent = (s.account_type || "") + " · " + (cfg.time_in_force || "GTX");
@@ -817,6 +817,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       "Zone: " + fmt(cfg.zone_low, 0) + "-" + fmt(cfg.zone_high, 0) +
       " | Mark: " + fmt(tel.mark_price, 2) +
       " | Bid/Ask: " + fmt(tel.best_bid, 2) + "/" + fmt(tel.best_ask, 2) +
+      " | Signal: " + (cfg.signal_spec || "-") +
       " | Next Qty: " + fmt(tel.next_order_qty, 3) + " ETH" +
       " | Gate: " + (tel.entry_gate_reason || "-");
 

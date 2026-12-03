@@ -1,0 +1,23 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-z1-b206-signal-20261203",
+  "event_id": "signal-final",
+  "sequence": 6,
+  "previous_event_id": "signal-audit",
+  "occurred_at": "2026-12-03T12:20:23Z",
+  "type": "coordinator_finalized",
+  "data": {
+    "response": {
+      "contract_version": "1.0",
+      "response_id": "resp-signal-1",
+      "outcome": "passed",
+      "public_summary": "Local signal-only implementation verified by 16 offline tests and independent review. Hosted CI/publication pending; active trading process remains unchanged.",
+      "evidence_refs": [
+        "evd-signal-tests",
+        "evd-signal-review",
+        "evd-signal-boundary"
+      ],
+      "completed_at": "2026-12-03T12:20:23Z"
+    }
+  }
+}

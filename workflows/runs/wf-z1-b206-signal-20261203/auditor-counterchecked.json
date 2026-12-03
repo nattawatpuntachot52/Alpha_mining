@@ -1,0 +1,24 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-z1-b206-signal-20261203",
+  "event_id": "signal-audit",
+  "sequence": 5,
+  "previous_event_id": "signal-review",
+  "occurred_at": "2026-12-03T12:20:23Z",
+  "type": "auditor_counterchecked",
+  "data": {
+    "packet": {
+      "contract_version": "1.0",
+      "audit_id": "aud-signal-1",
+      "review_ref": "rev-signal-1",
+      "decision": "concur",
+      "findings": [],
+      "evidence_refs": [
+        "evd-signal-tests",
+        "evd-signal-review",
+        "evd-signal-boundary"
+      ],
+      "completed_at": "2026-12-03T12:20:23Z"
+    }
+  }
+}

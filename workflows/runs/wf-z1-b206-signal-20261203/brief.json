@@ -1,0 +1,27 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-z1-b206-signal-20261203",
+  "title": "Use the B-206 five-minute Hooke signal in Plan Z1",
+  "public_summary": "Change only the Z1 signal to the catalog B-206 Hooke spring five-minute provider and label that limited adaptation honestly.",
+  "domain": "trading_system",
+  "target_evidence_status": "reproducible",
+  "inputs": ["Owner explicitly clarified signal only; owner will adjust other settings", "B-206 catalog signal_name tf5m:spring_hooke_45_-0.5_0.6", "Z1 currently uses tf15m:spring_hooke_45_-0.5_0.6 and has existing managed lots"],
+  "outputs": ["Updated default signal and accurate UI/launcher labels", "Offline regression tests and independent review evidence"],
+  "variables": ["signal timeframe", "existing operator settings", "managed order namespace"],
+  "constraints": ["Change signal only; keep spacing, TP, sizing, symbol, zone, cap and ownership prefix unchanged", "Do not touch live process, runtime ledger, credentials or exchange order endpoints", "Do not claim full B-206 model parity or performance", "No research model/spec/data or governance edits"],
+  "assumptions": ["Target is existing Plan Z1 confirmed by owner clarification; user controls actual restart/login/activation"],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "quant_checks": {
+    "cost_model_assumptions": ["No cost model change; existing live execution and fee settings retained"],
+    "leakage_controls": ["Reuse existing shared timeframe signal provider; exercise closed five-minute boundaries offline"],
+    "multiple_testing_plan": "Frozen catalog signal; no parameter search",
+    "oos_validation_plan": "Offline deterministic behavior tests only; no live trading or profitability claim",
+    "target_proof_level": "correctness"
+  },
+  "acceptance_criteria": ["Default signal exactly equals B-206 catalog signal_name", "Default config differs only in signal_spec and existing login risk overrides remain effective", "UI and launcher identify B-206 signal rather than the full ATR model", "Existing lifecycle, namespace, restart and HTTP tests pass with five-minute signal", "Independent review and applicable CI pass"],
+  "governance": {"solver_actor": "/root/inspect_bot", "verifier_actor": "/root", "reviewer_actor": "/root/inspect_b206", "auditor_actor": "/root"},
+  "authority": {"contract_version": "1.0", "authority_id": "auth-z1-b206-signal-20261203", "granted_by": "owner", "objective": "Change only Plan Z1 signal to the B-206 five-minute Hooke signal", "scope": ["python/alpha_mining/live_z1/engine.py", "python/alpha_mining/live_z1/web_app.py", "scripts/run_z1_bot.py", "python/tests/test_live_z1.py", "python/tests/test_live_z1_b206_signal.py", "workflows/runs/wf-z1-b206-signal-20261203/"], "constraints": ["No live process changes or exchange transactions", "All non-signal strategy and risk settings remain unchanged"]},
+  "budget": {"contract_version": "1.0", "max_repair_attempts": 2, "max_events": 20},
+  "created_at": "2026-12-03T12:17:00Z"
+}

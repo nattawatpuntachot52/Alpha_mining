@@ -1,0 +1,24 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-z1-b206-signal-20261203",
+  "event_id": "signal-dispatch",
+  "sequence": 1,
+  "previous_event_id": "signal-intake",
+  "occurred_at": "2026-12-03T12:17:17Z",
+  "type": "coordinator_dispatched",
+  "data": {
+    "invocation": {
+      "contract_version": "1.0",
+      "invocation_id": "inv-signal-1",
+      "requested_by": "coordinator",
+      "role": "engineer",
+      "objective": "Change only Z1 default signal to catalog B-206 five-minute Hooke and label signal-only scope",
+      "authority_ref": "auth-z1-b206-signal-20261203",
+      "input_refs": [
+        "brief-z1-b206-signal-20261203"
+      ],
+      "attempt": 1,
+      "requested_at": "2026-12-03T12:17:17Z"
+    }
+  }
+}
