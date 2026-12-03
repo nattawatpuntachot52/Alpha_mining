@@ -1,0 +1,77 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-beta-activity-ui-20261203",
+  "event_id": "activity-verification",
+  "sequence": 3,
+  "previous_event_id": "activity-engineer",
+  "occurred_at": "2026-12-03T11:50:18Z",
+  "type": "verification_recorded",
+  "data": {
+    "outcome": {
+      "contract_version": "1.0",
+      "verification_id": "ver-activity-1",
+      "subject_result_ref": "res-activity-1",
+      "status": "passed",
+      "checks": [
+        {
+          "name": "beta-targeted-regressions",
+          "status": "passed",
+          "summary": "Root independently ran python -m unittest discover -s python/tests -p test_beta*.py -v: 21 tests passed in 8.226 seconds, exit 0; beta-tests.log. Includes actual emitted-JavaScript threshold boundaries, reasons, synchronization/reset, and legacy parity."
+        },
+        {
+          "name": "archived-research-preservation",
+          "status": "passed",
+          "summary": "Root refreshed all 11 dated HTML pages, confirmed 1060 non-HTML files unchanged and compared original HEAD research PAYLOAD keys by deep equality. Only default_min_active_pct:70.0 was added; final invalid-value guards present on all pages."
+        },
+        {
+          "name": "local-browser-interactions",
+          "status": "passed",
+          "summary": "Root verified rank/Top9 threshold synchronization at 90 and 60, reset to 70, exact Activity < 70% badges when isolated, old Dec2 legacy proxy/date navigation and latest Dec3 selection. Inspected browser error logs were empty. Local checks only."
+        }
+      ],
+      "evidence": [
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-activity-tests",
+          "kind": "verification",
+          "summary": "Root independent targeted suite passed 21 tests; beta-tests.log. Solver separately reported six activity tests and six existing mining tests passed. Mining/backtest policy and default threshold unchanged.",
+          "source": "/root",
+          "collected_at": "2026-12-03T11:50:18Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-activity-preservation",
+          "kind": "verification",
+          "summary": "regeneration-check.json records 11 refreshed dates 2026-11-23 through 2026-12-03, original research payload values preserved, 1060 non-HTML files unchanged, sole allowed payload addition default_min_active_pct:70.0. Root independently compared all original HEAD PAYLOAD keys and final invalid-value guards across all pages.",
+          "source": "/root",
+          "collected_at": "2026-12-03T11:50:18Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-activity-browser",
+          "kind": "verification",
+          "summary": "Root local CUA: Dec3 default70 =>110/255; ranking90 => Top9 synchronized90 and80 qualified; Top9 60 => ranking60 and121 qualified; Reset both70 =>110. Today-only23 with other numeric filters relaxed =>12/23 and Activity <70% badges. Dec2 navigation works, default70 and Wk+ proxy visible; latestDec3 available. Inspected browser error log []. Preview activity-gate-preview.jpg.",
+          "source": "/root",
+          "collected_at": "2026-12-03T11:50:18Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-activity-review",
+          "kind": "verification",
+          "summary": "Final independent source review PASS by /root/fix_pages_trigger, no blocking finding. Verified 70/custom/zero defaults, shared controls/reset, fail-closed invalid metrics, shared reasons/pass helper, and legacy backend behavior for valid counts; inspected tests without repeating execution. Initial reviewer /root/publication_review approved preservation helper and found the now-corrected NaN comparison issue.",
+          "source": "/root/fix_pages_trigger",
+          "collected_at": "2026-12-03T11:50:18Z"
+        },
+        {
+          "contract_version": "1.0",
+          "evidence_id": "evd-activity-hosted-pending",
+          "kind": "verification",
+          "summary": "Local-preparation cycle only. Required hosted CI, PR publication/merge, Pages deployment, and published UI verification remain pending. No source metrics or mining/backtest policy changed.",
+          "source": "/root",
+          "collected_at": "2026-12-03T11:50:18Z"
+        }
+      ],
+      "completed_at": "2026-12-03T11:50:18Z"
+    }
+  }
+}

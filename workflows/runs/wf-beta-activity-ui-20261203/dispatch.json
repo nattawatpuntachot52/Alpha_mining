@@ -1,0 +1,24 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-beta-activity-ui-20261203",
+  "event_id": "activity-dispatch",
+  "sequence": 1,
+  "previous_event_id": "activity-intake",
+  "occurred_at": "2026-12-03T11:37:50Z",
+  "type": "coordinator_dispatched",
+  "data": {
+    "invocation": {
+      "contract_version": "1.0",
+      "invocation_id": "inv-activity-1",
+      "requested_by": "coordinator",
+      "role": "engineer",
+      "objective": "Make the existing Beta activity gate visible and adjustable on dashboards, show measured activity and truthful failures, and republish dated pages with the existing default threshold.",
+      "authority_ref": "auth-beta-activity-ui-20261203",
+      "input_refs": [
+        "brief-beta-activity-ui-20261203"
+      ],
+      "attempt": 1,
+      "requested_at": "2026-12-03T11:37:50Z"
+    }
+  }
+}

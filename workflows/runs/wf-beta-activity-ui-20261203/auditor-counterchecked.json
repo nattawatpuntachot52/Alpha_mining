@@ -1,0 +1,26 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-beta-activity-ui-20261203",
+  "event_id": "activity-audit",
+  "sequence": 5,
+  "previous_event_id": "activity-review",
+  "occurred_at": "2026-12-03T11:50:18Z",
+  "type": "auditor_counterchecked",
+  "data": {
+    "packet": {
+      "contract_version": "1.0",
+      "audit_id": "aud-activity-1",
+      "review_ref": "rev-activity-1",
+      "decision": "concur",
+      "findings": [],
+      "evidence_refs": [
+        "evd-activity-tests",
+        "evd-activity-preservation",
+        "evd-activity-browser",
+        "evd-activity-review",
+        "evd-activity-hosted-pending"
+      ],
+      "completed_at": "2026-12-03T11:50:18Z"
+    }
+  }
+}

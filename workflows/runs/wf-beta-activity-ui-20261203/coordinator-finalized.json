@@ -1,0 +1,25 @@
+{
+  "contract_version": "1.0",
+  "workflow_id": "wf-beta-activity-ui-20261203",
+  "event_id": "activity-final",
+  "sequence": 6,
+  "previous_event_id": "activity-audit",
+  "occurred_at": "2026-12-03T11:50:18Z",
+  "type": "coordinator_finalized",
+  "data": {
+    "response": {
+      "contract_version": "1.0",
+      "response_id": "resp-activity-1",
+      "outcome": "passed",
+      "public_summary": "Bounded Beta Activity UI local preparation complete: 21 tests, archive preservation, local browser checks, and independent review passed. Mining policy and source metrics unchanged. Required hosted CI, PR merge, Pages deployment, and live UI verification remain pending.",
+      "evidence_refs": [
+        "evd-activity-tests",
+        "evd-activity-preservation",
+        "evd-activity-browser",
+        "evd-activity-review",
+        "evd-activity-hosted-pending"
+      ],
+      "completed_at": "2026-12-03T11:50:18Z"
+    }
+  }
+}

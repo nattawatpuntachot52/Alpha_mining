@@ -230,6 +230,7 @@ def render_dashboard_html(
     """Render a 100% self-contained offline-ready 9-panel interactive HTML Dashboard (zero CDN dependencies)."""
     rule = ranking_board.get("ranking_rule", {})
     default_dd_cap = float(rule.get("hard_gates", {}).get("max_drawdown_pct_limit", 40.0))
+    default_min_active_pct = float(rule.get("hard_gates", {}).get("min_active_trading_pct", 70.0))
     top_n = int(rule.get("top_n", 9))
     batch_ids = [m["model_id"] for m in batch_metrics]
     top_ids = [m["model_id"] for m in (ranking_board.get("top_ranked") or []) if m.get("model_id")]
@@ -285,6 +286,7 @@ def render_dashboard_html(
         "total_trials": int(ranking_board.get("total_trials", len(all_models_metrics))),
         "top_n": top_n,
         "default_dd_cap": default_dd_cap,
+        "default_min_active_pct": default_min_active_pct,
         "default_tab": active_tab,
         "batch_ids": batch_ids,
         "top_ranked_ids": top_ids,
@@ -620,6 +622,12 @@ def render_dashboard_html(
             <input id="t9-r2-slider" type="range" min="0" max="0.90" step="0.05" value="0.05" />
             <strong id="t9-r2-label" class="mono">0.05</strong>
           </label>
+          <label style="display:flex;align-items:center;gap:6px;">
+            <span class="muted">Activity ≥</span>
+            <input id="t9-activity-slider" type="range" min="0" max="100" step="0.01" value="{default_min_active_pct:g}" aria-label="Top9 minimum Activity percent" />
+            <input id="t9-activity-input" type="number" min="0" max="100" step="0.01" value="{default_min_active_pct:g}" aria-label="Top9 minimum Activity percent value" style="width:72px;" />
+            <strong id="t9-activity-label" class="mono">≥ {default_min_active_pct:g}%</strong>
+          </label>
           <label style="display:flex;align-items:center;gap:5px;">
             <span class="muted">Min CF ($)</span>
             <input id="t9-min-cf" type="number" min="-5000" max="50000" step="100" value="0" style="width:76px;" />
@@ -642,6 +650,7 @@ def render_dashboard_html(
           <span id="t9-gate-summary" class="muted mono" style="font-size:11px;"></span>
           <button id="t9-gate-reset" type="button" class="pill-mini">Reset Gate</button>
         </div>
+        <div class="muted" style="font-size:11px;flex-basis:100%;">Activity = % สัปดาห์ที่มีการซื้อ/ขายสำเร็จ จากทุกสัปดาห์ใน Backtest เต็มช่วง (ไม่เปลี่ยนตาม Lookback) · ข้อมูลเก่าใช้ Wk+ proxy = % สัปดาห์ที่ CF เป็นบวก · ปรับเฉพาะตัวกรองหน้านี้ ไม่เปลี่ยนเกณฑ์ขุดโมเดล</div>
       </div>
 
       <div class="legend-bar">
@@ -748,6 +757,7 @@ def render_dashboard_html(
                 <th class="num">Real CF</th>
                 <th class="num">Unreal</th>
                 <th class="num">Avg Wk</th>
+                <th class="num" title="Activity เต็มช่วง Backtest; Wk+ proxy คือข้อมูลเก่าสัปดาห์ที่ CF เป็นบวก">Activity</th>
                 <th class="num">B/S Fills</th>
                 <th class="num">B/S ETH</th>
                 <th class="num">End ETH</th>
@@ -803,8 +813,15 @@ def render_dashboard_html(
           <span class="muted">ความนิ่ง R²:</span>
           <input id="r2-slider" type="range" min="0" max="0.90" step="0.05" value="0.05" />
           <strong id="r2-label" class="mono">≥ 0.05</strong>
+          <label style="display:flex;align-items:center;gap:6px;">
+            <span class="muted">Activity ≥</span>
+            <input id="activity-slider" type="range" min="0" max="100" step="0.01" value="{default_min_active_pct:g}" aria-label="Ranking minimum Activity percent" />
+            <input id="activity-input" type="number" min="0" max="100" step="0.01" value="{default_min_active_pct:g}" aria-label="Ranking minimum Activity percent value" style="width:72px;" />
+            <strong id="activity-label" class="mono">≥ {default_min_active_pct:g}%</strong>
+          </label>
           <button id="btn-gate-reset" type="button" class="pill-mini">Reset Gate</button>
         </div>
+        <div class="muted" style="font-size:11px;flex-basis:100%;">Activity = % สัปดาห์ที่มีการซื้อ/ขายสำเร็จ จากทุกสัปดาห์ใน Backtest เต็มช่วง (ไม่เปลี่ยนตาม Lookback) · ข้อมูลเก่าใช้ Wk+ proxy = % สัปดาห์ที่ CF เป็นบวก · ปรับเฉพาะตัวกรองหน้านี้ ไม่เปลี่ยนเกณฑ์ขุดโมเดล</div>
       </div>
 
       <div class="split">
@@ -812,7 +829,7 @@ def render_dashboard_html(
           <div style="padding:10px 14px;border-bottom:1px solid var(--bm-border);display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
             <strong>Top-{top_n} Cashflow → DD Ranking Board (คลิกแถวเพื่อดู Isolated Model)</strong>
             <div style="display:flex;align-items:center;gap:10px;">
-              <span class="muted">Hard Gate: No Liq + Max DD</span>
+              <span class="muted">Gate: No Liq · DD · Vol · R² · CF · Activity</span>
               <button id="btn-open-top9-panels" type="button" class="pill-mini active">ดูกราฟ 9-Panel ของ Top-{top_n}</button>
             </div>
           </div>
@@ -824,6 +841,7 @@ def render_dashboard_html(
                   <th>Model / Signal</th>
                   <th class="num">Cashflow</th>
                   <th class="num">Avg Wk</th>
+                  <th class="num" title="Activity เต็มช่วง Backtest; Wk+ proxy คือข้อมูลเก่าสัปดาห์ที่ CF เป็นบวก">Activity</th>
                   <th class="num">Max DD</th>
                   <th class="num">Vol/ปี</th>
                   <th class="num">R²</th>
@@ -848,6 +866,7 @@ def render_dashboard_html(
             <div class="kv-box"><div class="kpi-label">Realized Cashflow</div><div id="insp-cf" class="mono pos" style="font-weight:700;">-</div></div>
             <div class="kv-box"><div class="kpi-label">Max MTM DD</div><div id="insp-dd" class="mono warn" style="font-weight:700;">-</div></div>
             <div class="kv-box"><div class="kpi-label">AVG Weekly CF</div><div id="insp-wk" class="mono pos" style="font-weight:700;">-</div></div>
+            <div class="kv-box"><div class="kpi-label">Activity (เต็มช่วง Backtest)</div><div id="insp-activity" class="mono" style="font-weight:700;">-</div></div>
             <div class="kv-box"><div class="kpi-label">Beta / Corr vs ETH</div><div id="insp-bc" class="mono" style="font-weight:700;">-</div></div>
             <div class="kv-box"><div class="kpi-label">Unrealized End</div><div id="insp-unr" class="mono neg" style="font-weight:700;">-</div></div>
             <div class="kv-box"><div class="kpi-label">Fees / Funding</div><div id="insp-cost" class="mono" style="font-weight:700;">-</div></div>
@@ -880,6 +899,7 @@ def render_dashboard_html(
               <th>Zone</th>
               <th class="num">Cashflow ($)</th>
               <th class="num">AVG Wk ($)</th>
+              <th class="num" title="Activity เต็มช่วง Backtest; Wk+ proxy คือข้อมูลเก่าสัปดาห์ที่ CF เป็นบวก">Activity</th>
               <th class="num">Max DD</th>
               <th class="num">MTM %</th>
               <th class="num">Beta / Corr</th>
@@ -928,27 +948,78 @@ def render_dashboard_html(
       maxVol: 22,
       minR2: 0.05,
       minCf: 0,
-      minActivePct: 70,
+      minActivePct: Number(PAYLOAD.default_min_active_pct ?? 70),
       noLiq: true,
       onlyToday: false,
       topN: Number(PAYLOAD.top_n || 9)
     }};
     const BETA_GATES = Object.assign({{}}, DEFAULT_BETA_GATES);
 
+    function betaActivityInfo(m) {{
+      const isProxy = m.active_trading_pct == null;
+      return {{
+        value: isProxy ? Number(m.weekly_positive_cf_pct || 0) : Number(m.active_trading_pct),
+        isProxy,
+        missing: isProxy && m.weekly_positive_cf_pct == null,
+        legacyExempt: Number(m.weekly_count || 0) <= 0 && Number(m.closed_trades_count || 0) > 0
+      }};
+    }}
+
+    function betaActivityText(m) {{
+      const a = betaActivityInfo(m);
+      const measured = Number.isNaN(a.value) ? "ข้อมูลไม่ถูกต้อง" : `${{a.value.toFixed(2)}}%`;
+      const value = a.missing ? "ไม่มีข้อมูล (ใช้ 0%)" : measured + (a.isProxy ? " · Wk+ proxy" : "");
+      return value + (a.legacyExempt ? " · ยกเว้นเกณฑ์*" : "");
+    }}
+
+    function betaActivityTitle(m) {{
+      const a = betaActivityInfo(m);
+      const source = a.missing ? "ไม่มีข้อมูล Activity หรือ Wk+; เกณฑ์ใช้ค่า 0%"
+        : (a.isProxy ? "ข้อมูลเก่า: Wk+ proxy คือ % สัปดาห์ที่ CF เป็นบวก ไม่ใช่ Activity ที่วัดจากการซื้อ/ขาย"
+          : "Activity คือ % สัปดาห์ที่มีการซื้อ/ขายสำเร็จ จากทุกสัปดาห์ใน Backtest เต็มช่วง");
+      return source + " · ไม่เปลี่ยนตาม Lookback" + (a.legacyExempt ? " · ยกเว้น Activity ตามเกณฑ์เดิม: มี closed trades แต่ไม่มีข้อมูลจำนวนสัปดาห์" : "");
+    }}
+
+    function betaActivityCell(m) {{
+      return `<span title="${{escHtml(betaActivityTitle(m))}}">${{escHtml(betaActivityText(m))}}</span>`;
+    }}
+
+    function betaGateReasons(m) {{
+      const g = BETA_GATES;
+      const reasons = [];
+      if (g.noLiq && m.would_liquidate) reasons.push("LIQ");
+      const dd = Number(m.max_drawdown_pct || 0);
+      const cf = Number(m.cashflow_net_usd || 0);
+      const vol = Number(m.ann_vol_pct || 0);
+      const r2 = Number(m.equity_r2 || 0);
+      if (!(dd <= g.ddCap)) reasons.push(Number.isNaN(dd) ? "DD: ข้อมูลไม่ถูกต้อง" : `DD > ${{g.ddCap}}%`);
+      if (!(cf >= g.minCf)) reasons.push(Number.isNaN(cf) ? "CF: ข้อมูลไม่ถูกต้อง" : `CF < $${{g.minCf}}`);
+      if (g.maxVol < 60 && !(vol <= g.maxVol)) reasons.push(Number.isNaN(vol) ? "VOL: ข้อมูลไม่ถูกต้อง" : `VOL > ${{g.maxVol}}%`);
+      if (g.minR2 > 0 && !(r2 >= g.minR2)) reasons.push(Number.isNaN(r2) ? "R²: ข้อมูลไม่ถูกต้อง" : `R² < ${{Number(g.minR2).toFixed(2)}}`);
+      const a = betaActivityInfo(m);
+      if (g.minActivePct > 0 && !a.legacyExempt && !(a.value >= g.minActivePct)) {{
+        const source = a.missing ? " (ไม่มีข้อมูล)" : (a.isProxy ? " (Wk+ proxy)" : "");
+        reasons.push((Number.isNaN(a.value) ? "Activity: ข้อมูลไม่ถูกต้อง" : `Activity < ${{g.minActivePct}}%`) + source);
+      }}
+      return reasons;
+    }}
+
     function betaPassesGate(m) {{
-      const liqOk = !BETA_GATES.noLiq || !m.would_liquidate;
-      const ddOk = Number(m.max_drawdown_pct || 0) <= BETA_GATES.ddCap;
-      const cfOk = Number(m.cashflow_net_usd || 0) >= BETA_GATES.minCf;
-      const volOk = BETA_GATES.maxVol >= 60 || Number(m.ann_vol_pct || 0) <= BETA_GATES.maxVol;
-      const r2Ok = BETA_GATES.minR2 <= 0 || Number(m.equity_r2 || 0) >= BETA_GATES.minR2;
-      const actRaw = (m.active_trading_pct != null) ? Number(m.active_trading_pct) : Number(m.weekly_positive_cf_pct || 0);
-      const actOk = BETA_GATES.minActivePct <= 0 || Number(m.weekly_count || 0) <= 0 || actRaw >= BETA_GATES.minActivePct;
-      return liqOk && ddOk && cfOk && volOk && r2Ok && actOk;
+      return betaGateReasons(m).length === 0;
+    }}
+
+    function betaGateBadge(reasons) {{
+      return reasons.length
+        ? `<span class="badge badge-fail">${{escHtml(reasons.join(' · '))}}</span>`
+        : '<span class="badge badge-pass">PASS</span>';
     }}
 
     function computeBetaRankedPool() {{
       const pool = (PAYLOAD.models || []).filter(m => !BETA_GATES.onlyToday || BATCH_SET.has(m.model_id));
-      const rows = pool.map(m => Object.assign({{}}, m, {{ passGate: betaPassesGate(m) }}));
+      const rows = pool.map(m => {{
+        const gateReasons = betaGateReasons(m);
+        return Object.assign({{}}, m, {{ gateReasons, passGate: gateReasons.length === 0 }});
+      }});
       rows.sort((a, b) => {{
         if (a.passGate !== b.passGate) return a.passGate ? -1 : 1;
         if (BETA_GATES.mode === "cashflow_dd") {{
@@ -2505,7 +2576,7 @@ def render_dashboard_html(
       pool.forEach((m, i) => {{
         const color = MODEL_COLOR.get(m.model_id);
         const isOn = visibleIds.has(m.model_id);
-        const pass = betaPassesGate(m);
+        const gateReasons = betaGateReasons(m);
         const st = win.stats[m.model_id] || {{
           isFull: true,
           cashflow: Number(m.cashflow_net_usd || 0),
@@ -2533,13 +2604,14 @@ def render_dashboard_html(
         el.innerHTML = `
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">
             <span class="muted mono">${{cardBadge}}</span>
-            <span class="badge ${{pass ? 'badge-pass' : 'badge-fail'}}" title="Gate (Max DD ≤ ${{BETA_GATES.ddCap}}% · Vol ≤ ${{BETA_GATES.maxVol}}% · R² ≥ ${{Number(BETA_GATES.minR2).toFixed(2)}}${{BETA_GATES.noLiq ? ' · No Liq' : ''}}${{BETA_GATES.minCf > 0 ? ' · CF ≥ $' + BETA_GATES.minCf : ''}})">${{pass ? 'PASS' : 'FAIL'}}</span>
+            ${{betaGateBadge(gateReasons)}}
           </div>
           <div class="mono m-card-id" title="${{escHtml(m.model_id)}}">${{escHtml(m.label || m.model_id)}}</div>
           <div class="muted m-card-sub" title="${{escHtml(m.signal_name)}}">${{escHtml(m.signal_label || m.signal_name)}}</div>
           <div class="mono" style="font-size:12px;display:flex;flex-direction:column;gap:2px;">
             <div style="display:flex;justify-content:space-between;gap:8px;"><span>${{cfLbl}}</span><strong class="${{st.cashflow >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(st.cashflow)}}</strong></div>
             <div style="display:flex;justify-content:space-between;gap:8px;"><span>AVG Weekly</span><span class="${{st.avgWeekly >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(st.avgWeekly)}}</span></div>
+            <div style="display:flex;justify-content:space-between;gap:8px;"><span>Activity</span><span>${{betaActivityCell(m)}}</span></div>
             <div style="display:flex;justify-content:space-between;gap:8px;"><span>${{ddLbl}}</span><strong class="warn">${{Number(st.maxDdPct).toFixed(2)}}%</strong></div>
             <div style="display:flex;justify-content:space-between;gap:8px;"><span>${{retLbl}}</span><span class="${{st.returnPct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(st.returnPct)}}</span></div>
             <div style="display:flex;justify-content:space-between;gap:8px;"><span>Vol / R²</span><span>${{Number(m.ann_vol_pct || 0).toFixed(1)}}% / ${{Number(m.equity_r2 || 0).toFixed(2)}}</span></div>
@@ -2553,7 +2625,7 @@ def render_dashboard_html(
       perfBody.innerHTML = "";
       pool.forEach(m => {{
         const color = MODEL_COLOR.get(m.model_id);
-        const pass = betaPassesGate(m);
+        const gateReasons = betaGateReasons(m);
         const st = win.stats[m.model_id] || {{
           isFull: true,
           cashflow: Number(m.cashflow_net_usd || 0),
@@ -2569,7 +2641,6 @@ def render_dashboard_html(
         const fullNote = win.isFull ? "" : ' title="Full-run total (per-day breakdown not stored)"';
         const ddNote = win.isFull ? "" : ' title="Window peak-to-trough DD computed from daily-close snapshots (lower bound vs 1m intra-bar DD)"';
         const utilNote = win.isFull ? "" : ' title="Window peak capital utilization from daily-close snapshots"';
-        const gateTitle = `Gate (Max DD ≤ ${{BETA_GATES.ddCap}}%${{BETA_GATES.noLiq ? ' · No Liq' : ''}}${{BETA_GATES.minCf > 0 ? ' · CF ≥ $' + BETA_GATES.minCf : ''}})`;
         const tr = document.createElement("tr");
         tr.className = "data-row";
         if (!visibleIds.has(m.model_id)) tr.style.opacity = "0.45";
@@ -2587,12 +2658,13 @@ def render_dashboard_html(
           <td class="num ${{st.cashflow >= 0 ? 'pos' : 'neg'}}" style="font-weight:700;">${{fmtUsd(st.cashflow)}}</td>
           <td class="num ${{m.unrealized_end_usd >= 0 ? 'pos' : 'neg'}}"${{fullNote}}>${{fmtUsd(m.unrealized_end_usd)}}</td>
           <td class="num ${{st.avgWeekly >= 0 ? 'pos' : 'neg'}}">${{fmtUsd(st.avgWeekly)}}</td>
+          <td class="num">${{betaActivityCell(m)}}</td>
           <td class="num"${{fullNote}}>${{Number(m.buy_fills || 0).toLocaleString()}} / ${{Number(m.sell_fills || 0).toLocaleString()}}</td>
           <td class="num"${{fullNote}}>${{fmtNum(m.buy_volume_eth || 0, 2)}} / ${{fmtNum(m.sell_volume_eth || 0, 2)}}</td>
           <td class="num">${{fmtNum(st.endEth, 3)}}</td>
           <td class="num"${{utilNote}}>${{Number(st.maxUtilPct).toFixed(1)}}%</td>
           <td class="num">${{Number(st.beta).toFixed(2)}} / ${{Number(st.corr).toFixed(2)}}</td>
-          <td style="text-align:center;"><span class="badge ${{pass ? 'badge-pass' : 'badge-fail'}}" title="${{escHtml(gateTitle)}}">${{pass ? 'PASS' : 'FAIL'}}</span></td>
+          <td style="text-align:center;">${{betaGateBadge(gateReasons)}}</td>
         `;
         perfBody.appendChild(tr);
       }});
@@ -2607,6 +2679,8 @@ def render_dashboard_html(
       document.getElementById("insp-cf").textContent = `${{fmtUsd(m.cashflow_net_usd)}} (+${{Number(m.cashflow_pct).toFixed(2)}}%)`;
       document.getElementById("insp-dd").textContent = `${{Number(m.max_drawdown_pct).toFixed(2)}}% ($${{Number(m.max_drawdown_abs).toLocaleString()}})`;
       document.getElementById("insp-wk").textContent = `${{fmtUsd(m.avg_weekly_cf_usd || 0)}} / wk (${{m.weekly_count || 0}} wks)`;
+      document.getElementById("insp-activity").textContent = betaActivityText(m);
+      document.getElementById("insp-activity").title = betaActivityTitle(m);
       document.getElementById("insp-bc").textContent = `β ${{Number(m.beta_to_eth || 0).toFixed(3)}} · r ${{Number(m.corr_to_eth || 0).toFixed(3)}}`;
       document.getElementById("insp-unr").textContent = fmtUsd(m.unrealized_end_usd);
       document.getElementById("insp-cost").textContent = `-$${{Number(m.total_fees_paid).toFixed(0)}} / ${{fmtUsd(m.total_funding_pnl)}}`;
@@ -2632,6 +2706,15 @@ def render_dashboard_html(
       setTxt("vol-label", volStr); setTxt("t9-vol-label", volStr);
       setVal("r2-slider", g.minR2); setVal("t9-r2-slider", g.minR2);
       setTxt("r2-label", `≥ ${{Number(g.minR2).toFixed(2)}}`); setTxt("t9-r2-label", Number(g.minR2).toFixed(2));
+      ["activity-slider", "activity-input", "t9-activity-slider", "t9-activity-input"].forEach(id => {{
+        const el = document.getElementById(id);
+        // Preserve the focused number field's decimal editing state while syncing the other controls.
+        if (el && !(el === document.activeElement && el.type === "number" && el.value !== "" && Number(el.value) === g.minActivePct)) {{
+          el.value = String(g.minActivePct);
+        }}
+      }});
+      const activityStr = g.minActivePct <= 0 ? "ปิด (0%)" : `≥ ${{g.minActivePct}}%`;
+      setTxt("activity-label", activityStr); setTxt("t9-activity-label", activityStr);
       setVal("min-cf-input", g.minCf); setVal("t9-min-cf", g.minCf);
       setVal("rank-topn", g.topN); setVal("t9-topn", g.topN);
       setChk("no-liq-only", g.noLiq); setChk("t9-no-liq", g.noLiq);
@@ -2648,12 +2731,14 @@ def render_dashboard_html(
       setBtn("rank-scope-today", `เฉพาะวันนี้ (${{todayCnt}})`, g.onlyToday);
     }}
 
-    function applyBetaGatesFromSource(src) {{
+    function applyBetaGatesFromSource(src, changedId) {{
       const read = (rkId, t9Id) => document.getElementById(src === "t9" ? t9Id : rkId);
       const modeEl = read("rank-mode", "t9-rank-mode");
       const ddEl = read("dd-slider", "t9-dd-slider");
       const volEl = read("vol-slider", "t9-vol-slider");
       const r2El = read("r2-slider", "t9-r2-slider");
+      const activityEl = (changedId === "activity-input" || changedId === "t9-activity-input")
+        ? read("activity-input", "t9-activity-input") : read("activity-slider", "t9-activity-slider");
       const cfEl = read("min-cf-input", "t9-min-cf");
       const tnEl = read("rank-topn", "t9-topn");
       const nlEl = read("no-liq-only", "t9-no-liq");
@@ -2662,6 +2747,9 @@ def render_dashboard_html(
       if (ddEl) BETA_GATES.ddCap = Math.max(5, Math.min(80, Number(ddEl.value || 40)));
       if (volEl) BETA_GATES.maxVol = Math.max(5, Math.min(60, Number(volEl.value || 22)));
       if (r2El) BETA_GATES.minR2 = Math.max(0, Math.min(0.9, Number(r2El.value || 0)));
+      if (activityEl && activityEl.value !== "" && Number.isFinite(Number(activityEl.value))) {{
+        BETA_GATES.minActivePct = Math.max(0, Math.min(100, Number(activityEl.value)));
+      }}
       if (cfEl) BETA_GATES.minCf = Number(cfEl.value || 0);
       if (tnEl) BETA_GATES.topN = Math.max(1, Math.min(15, Number(tnEl.value || 9)));
       if (nlEl) BETA_GATES.noLiq = Boolean(nlEl.checked);
@@ -2706,12 +2794,12 @@ def render_dashboard_html(
       syncBetaGateUi();
       const {{ rows, qual }} = computeBetaRankedPool();
       const t9Sum = document.getElementById("t9-gate-summary");
-      if (t9Sum) t9Sum.textContent = `ผ่านเกณฑ์ ${{qual.length}}/${{rows.length}} โมเดล`;
+      if (t9Sum) t9Sum.textContent = `ผ่านเกณฑ์ ${{qual.length}}/${{rows.length}} โมเดล · Activity ≥ ${{g.minActivePct}}%`;
 
       document.getElementById("kpi-trials").textContent = String(PAYLOAD.total_trials);
       document.getElementById("kpi-today").textContent = `Today Batch: ${{BATCH_SET.size}} models · Stored: ${{(PAYLOAD.models || []).length}}`;
       document.getElementById("kpi-qual").textContent = `${{qual.length}} / ${{rows.length}}`;
-      document.getElementById("kpi-gate").textContent = `${{g.noLiq ? "No Liq · " : ""}}DD ≤ ${{ddCap}}% · Vol ${{g.maxVol >= 60 ? "∞" : "≤ " + g.maxVol + "%"}} · R² ≥ ${{Number(g.minR2).toFixed(2)}}`;
+      document.getElementById("kpi-gate").textContent = `${{g.noLiq ? "No Liq · " : ""}}DD ≤ ${{ddCap}}% · Vol ${{g.maxVol >= 60 ? "∞" : "≤ " + g.maxVol + "%"}} · R² ≥ ${{Number(g.minR2).toFixed(2)}} · CF ≥ $${{g.minCf}} · Activity ≥ ${{g.minActivePct}}%`;
       if (qual.length > 0) {{
         document.getElementById("kpi-top1").textContent = qual[0].model_id;
         document.getElementById("kpi-top1-sub").textContent = `CF ${{fmtUsd(qual[0].cashflow_net_usd)}} · DD ${{Number(qual[0].max_drawdown_pct).toFixed(2)}}%`;
@@ -2735,14 +2823,7 @@ def render_dashboard_html(
         tr.addEventListener("click", () => {{ renderInspector(m); renderRanking(); }});
         const crashDd = m.crash_stress ? `${{Number(m.crash_stress.max_drawdown_pct).toFixed(2)}}%` : "N/A";
         const todayTag = BATCH_SET.has(m.model_id) ? ` <span class="badge badge-today">TODAY</span>` : "";
-        const failReason = (g.noLiq && m.would_liquidate)
-          ? "LIQ"
-          : (Number(m.max_drawdown_pct || 0) > ddCap ? "DD>" + ddCap + "%"
-            : (g.maxVol < 60 && Number(m.ann_vol_pct || 0) > g.maxVol ? "VOL>" + g.maxVol + "%"
-              : (g.minR2 > 0 && Number(m.equity_r2 || 0) < g.minR2 ? "R2<" + Number(g.minR2).toFixed(2) : "CF<$" + g.minCf)));
-        const gateTag = m.passGate
-          ? `<span class="badge badge-pass">PASS</span>`
-          : `<span class="badge badge-fail">${{failReason}}</span>`;
+        const gateTag = betaGateBadge(m.gateReasons);
         tr.innerHTML = `
           <td class="mono" style="font-weight:700;">${{m.passGate ? "#" + rk : "—"}}</td>
           <td>
@@ -2751,6 +2832,7 @@ def render_dashboard_html(
           </td>
           <td class="num pos" style="font-weight:700;">${{fmtUsd(m.cashflow_net_usd)}}</td>
           <td class="num pos">${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
+          <td class="num">${{betaActivityCell(m)}}</td>
           <td class="num warn" style="font-weight:700;">${{Number(m.max_drawdown_pct).toFixed(2)}}%</td>
           <td class="num">${{Number(m.ann_vol_pct || 0).toFixed(1)}}%</td>
           <td class="num">${{Number(m.equity_r2 || 0).toFixed(2)}}</td>
@@ -2785,6 +2867,7 @@ def render_dashboard_html(
           <td class="mono">${{escHtml(m.zone_high)}}→${{escHtml(m.zone_low)}}</td>
           <td class="num pos">${{fmtUsd(m.cashflow_net_usd)}}</td>
           <td class="num pos">${{fmtUsd(m.avg_weekly_cf_usd || 0)}}</td>
+          <td class="num">${{betaActivityCell(m)}}</td>
           <td class="num warn">${{Number(m.max_drawdown_pct).toFixed(2)}}%</td>
           <td class="num ${{m.mtm_return_pct >= 0 ? 'pos' : 'neg'}}">${{fmtPct(m.mtm_return_pct)}}</td>
           <td class="num">${{Number(m.beta_to_eth || 0).toFixed(2)}} / ${{Number(m.corr_to_eth || 0).toFixed(2)}}</td>
@@ -2795,7 +2878,7 @@ def render_dashboard_html(
     }}
 
     document.getElementById("hdr-sub").textContent =
-      `Generated ${{PAYLOAD.generated_at_utc}} · All ${{DAILY_MODELS.length}} Daily Models Compared (9 Panels) · Hard Gate: No Liq & Max DD ≤ ${{PAYLOAD.default_dd_cap}}% · Offline Zero-CDN`;
+      `Generated ${{PAYLOAD.generated_at_utc}} · All ${{DAILY_MODELS.length}} Daily Models Compared (9 Panels) · Default Gate: No Liq · Max DD ≤ ${{PAYLOAD.default_dd_cap}}% · Activity ≥ ${{DEFAULT_BETA_GATES.minActivePct}}% · Offline Zero-CDN`;
 
     document.querySelectorAll(".tab-btn").forEach(btn => {{
       btn.addEventListener("click", () => switchTab(btn.dataset.tab));
@@ -2876,18 +2959,18 @@ def render_dashboard_html(
       drawAllDailyCharts();
     }});
 
-    ["rank-mode", "dd-slider", "vol-slider", "r2-slider", "min-cf-input", "rank-topn", "no-liq-only", "only-today"].forEach(id => {{
+    ["rank-mode", "dd-slider", "vol-slider", "r2-slider", "activity-slider", "activity-input", "min-cf-input", "rank-topn", "no-liq-only", "only-today"].forEach(id => {{
       const el = document.getElementById(id);
       if (el) {{
-        el.addEventListener("input", () => applyBetaGatesFromSource("rank"));
-        el.addEventListener("change", () => applyBetaGatesFromSource("rank"));
+        el.addEventListener("input", () => applyBetaGatesFromSource("rank", id));
+        el.addEventListener("change", () => applyBetaGatesFromSource("rank", id));
       }}
     }});
-    ["t9-rank-mode", "t9-dd-slider", "t9-vol-slider", "t9-r2-slider", "t9-min-cf", "t9-topn", "t9-no-liq", "t9-only-today"].forEach(id => {{
+    ["t9-rank-mode", "t9-dd-slider", "t9-vol-slider", "t9-r2-slider", "t9-activity-slider", "t9-activity-input", "t9-min-cf", "t9-topn", "t9-no-liq", "t9-only-today"].forEach(id => {{
       const el = document.getElementById(id);
       if (el) {{
-        el.addEventListener("input", () => applyBetaGatesFromSource("t9"));
-        el.addEventListener("change", () => applyBetaGatesFromSource("t9"));
+        el.addEventListener("input", () => applyBetaGatesFromSource("t9", id));
+        el.addEventListener("change", () => applyBetaGatesFromSource("t9", id));
       }}
     }});
     ["btn-gate-reset", "t9-gate-reset"].forEach(id => {{
