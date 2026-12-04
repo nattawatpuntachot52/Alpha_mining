@@ -376,13 +376,16 @@ class BinanceUmClient:
         quote_row = next((a for a in assets if str(a.get("asset", "")).upper() == "USDC"), None)
         if quote_row is None:
             quote_row = next((a for a in assets if str(a.get("asset", "")).upper() == "USDT"), {})
+        total_mb = float(acct.get("totalMarginBalance") or 0.0)
+        total_mm = float(acct.get("totalMaintMargin") or 0.0)
+        std_mmr = round(total_mb / total_mm, 4) if total_mm > 1e-9 else 0.0
         return {
             "account_type": self.account_type,
             "status": "NORMAL" if acct.get("canTrade", True) else "RESTRICTED",
-            "equity": float(quote_row.get("marginBalance") or acct.get("totalMarginBalance") or 0.0),
+            "equity": float(quote_row.get("marginBalance") or total_mb or 0.0),
             "wallet_balance": float(quote_row.get("walletBalance") or acct.get("totalWalletBalance") or 0.0),
             "available_balance": float(quote_row.get("availableBalance") or acct.get("availableBalance") or 0.0),
-            "uni_mmr": 0.0,
+            "uni_mmr": std_mmr,
             "exchange_pos_qty": pos_qty,
             "exchange_unrealized_pnl": unr_pnl,
             "mark_price": mark_price,
@@ -511,6 +514,81 @@ class BinanceUmClient:
             {"symbol": self.symbol, "origClientOrderId": client_order_id},
             signed=True,
         )
+
+    def fetch_options_balance(self, asset: str = "USDT") -> dict[str, Any]:
+        """Read Binance Options wallet balance via EAPI (`GET /eapi/v1/account`)."""
+        want = asset.strip().upper() or "USDT"
+        res = self._call("GET", "https://eapi.binance.com", "/eapi/v1/account", None, signed=True)
+        rows = res.get("asset") if isinstance(res, dict) else []
+        match = next((r for r in (rows if isinstance(rows, list) else []) if str(r.get("asset", "")).upper() == want), {})
+        return {
+            "asset": want,
+            "available": float(match.get("available") or 0.0),
+            "equity": float(match.get("equity") or 0.0),
+            "margin_balance": float(match.get("marginBalance") or 0.0),
+            "unrealized_pnl": float(match.get("unrealizedPNL") or 0.0),
+        }
+
+    def universal_transfer(
+        self,
+        *,
+        transfer_type: str,
+        asset: str,
+        amount: Decimal | float,
+    ) -> dict[str, Any]:
+        """Execute one Binance Universal Transfer (`POST /sapi/v1/asset/transfer`)."""
+        amt_d = Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_DOWN)
+        if amt_d <= 0:
+            raise ValueError(f"transfer amount must be positive, got {amount!r}")
+        params = {
+            "type": transfer_type.strip().upper(),
+            "asset": asset.strip().upper(),
+            "amount": f"{amt_d.normalize():f}",
+        }
+        res = self._call("POST", "https://api.binance.com", "/sapi/v1/asset/transfer", params, signed=True)
+        tran_id = str(res.get("tranId") or "") if isinstance(res, dict) else ""
+        return {"tranId": tran_id, "type": params["type"], "asset": params["asset"], "amount": float(amt_d)}
+
+    def transfer_option_to_futures(
+        self,
+        *,
+        asset: str = "USDT",
+        amount: Decimal | float,
+        resume_from_spot: bool = False,
+    ) -> dict[str, Any]:
+        """Transfer collateral from Binance Options wallet into Futures / Portfolio Margin.
+
+        - STANDARD USD-M Futures: 1-hop (`OPTION_UMFUTURE`)
+        - PORTFOLIO_MARGIN: 2-hop (`OPTION_MAIN` -> `MAIN_PORTFOLIO_MARGIN`) with safe Hop-2 resume.
+        """
+        want_asset = asset.strip().upper() or "USDT"
+        if self.account_type == "PORTFOLIO_MARGIN":
+            tran_id_1 = ""
+            if not resume_from_spot:
+                hop1 = self.universal_transfer(transfer_type="OPTION_MAIN", asset=want_asset, amount=amount)
+                tran_id_1 = hop1["tranId"]
+            try:
+                hop2 = self.universal_transfer(transfer_type="MAIN_PORTFOLIO_MARGIN", asset=want_asset, amount=amount)
+            except Exception as exc:
+                # Attach hop1 info so caller persists Spot-pending recovery without double-pulling Options
+                err = RuntimeError(f"HOP2_FAILED_AFTER_HOP1({tran_id_1}): {exc}")
+                setattr(err, "hop1_tran_id", tran_id_1)
+                raise err from exc
+            return {
+                "route": "OPTION->MAIN->PORTFOLIO_MARGIN",
+                "asset": want_asset,
+                "amount": hop2["amount"],
+                "tran_id_1": tran_id_1,
+                "tran_id_2": hop2["tranId"],
+            }
+        hop = self.universal_transfer(transfer_type="OPTION_UMFUTURE", asset=want_asset, amount=amount)
+        return {
+            "route": "OPTION->UMFUTURE",
+            "asset": want_asset,
+            "amount": hop["amount"],
+            "tran_id_1": hop["tranId"],
+            "tran_id_2": "",
+        }
 
 
 def compute_safe_order_qty(

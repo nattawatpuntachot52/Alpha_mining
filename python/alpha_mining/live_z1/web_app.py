@@ -248,6 +248,25 @@ class Z1WebController:
                 self._engine.refresh_readonly(force_full=True)
             return self.get_state()
 
+    def update_guardian_config(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            if self._engine is None:
+                raise PermissionError("ยังไม่ได้เข้าสู่ระบบค่ะ")
+            self._engine.guardian.update_config(payload)
+            self._engine.guardian.refresh_options_balance(force=True)
+            return self.get_state()
+
+    def trigger_guardian_transfer(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            if self._engine is None:
+                raise PermissionError("ยังไม่ได้เข้าสู่ระบบค่ะ")
+            raw_amt = payload.get("amount")
+            amt = None if raw_amt is None else float(raw_amt)
+            acct = self._engine.client.fetch_account_summary()
+            res = self._engine.guardian.evaluate_and_act(acct, force_manual=True, manual_amount=amt)
+            self._engine.refresh_readonly(force_full=True)
+            return {"guardian_result": res, "state": self.get_state()}
+
     def logout(self) -> dict[str, Any]:
         with self._lock:
             self._stop_worker_thread()
@@ -612,6 +631,36 @@ def render_dashboard_html(csrf_token: str = "") -> str:
           </div>
           <div id="kpiVolFees" class="metric-sub" style="line-height:1.7;">-</div>
         </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <h3 style="margin:0;font-size:15px;">🛡️ Margin Guardian (Option → Future / PM Auto Top-Up)</h3>
+          <span id="mgBadge" class="badge stop">DISABLED · DRY-RUN</span>
+          <span id="mgRoute" class="badge iso">ROUTE: -</span>
+        </div>
+        <div id="mgStatusLine" class="sub" style="font-family:var(--mono);font-size:12px;">Option Avail: - | uniMMR: - | Used Today: $0 / $500</div>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px;">
+        <div class="field" style="margin:0;width:110px;"><label>Auto Guardian</label><select id="mgEnabled"><option value="false">ปิด (OFF)</option><option value="true">เปิด (ON)</option></select></div>
+        <div class="field" style="margin:0;width:140px;"><label>โหมดการทำงาน</label><select id="mgDryRun"><option value="true">DRY-RUN (จำลอง)</option><option value="false">LIVE (โอนเงินจริง)</option></select></div>
+        <div class="field" style="margin:0;width:85px;"><label>Asset</label><select id="mgAsset"><option value="USDT">USDT</option><option value="USDC">USDC</option></select></div>
+        <div class="field" style="margin:0;width:95px;"><label>Min uniMMR</label><input id="mgMinMmr" type="number" step="0.1" value="2.5"></div>
+        <div class="field" style="margin:0;width:105px;"><label>Min Avail ($)</label><input id="mgMinAvail" type="number" step="10" value="100"></div>
+        <div class="field" style="margin:0;width:100px;"><label>เติม/ครั้ง ($)</label><input id="mgAmt" type="number" step="10" value="100"></div>
+        <div class="field" style="margin:0;width:105px;"><label>กันไว้ Option ($)</label><input id="mgReserve" type="number" step="10" value="50"></div>
+        <div class="field" style="margin:0;width:105px;"><label>เพดาน/วัน ($)</label><input id="mgDailyCap" type="number" step="50" value="500"></div>
+        <div class="field" style="margin:0;width:95px;"><label>Cooldown (s)</label><input id="mgCooldown" type="number" step="30" value="300"></div>
+        <button id="btnMgSave" class="btn btn-primary" style="padding:8px 12px;font-size:12px;" type="button">บันทึก Guardian</button>
+        <button id="btnMgNow" class="btn btn-stop" style="padding:8px 12px;font-size:12px;" type="button">เติมด่วนตอนนี้</button>
+      </div>
+      <div id="mgHistWrap" style="overflow-x:auto;max-height:140px;">
+        <table>
+          <thead><tr><th>เวลา (UTC)</th><th>โหมด</th><th>เส้นทาง</th><th>จำนวน</th><th>เหตุผล</th><th>สถานะ</th></tr></thead>
+          <tbody id="mgBody"></tbody>
+        </table>
       </div>
     </div>
 
@@ -1077,6 +1126,38 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         "</div>";
     }
     $("eventLog").innerHTML = evHtml || '<div class="sub">ยังไม่มีบันทึกเหตุการณ์</div>';
+
+    // Margin Guardian telemetry & audit table
+    var mg = s.margin_guardian || {};
+    var mgCfg = mg.config || {};
+    var opt = mg.option_balance || {};
+    var mgEn = !!mgCfg.enabled, mgDry = mgCfg.dry_run !== false;
+    $("mgBadge").textContent = (mgEn ? "ACTIVE" : "DISABLED") + " · " + (mgDry ? "DRY-RUN" : "LIVE");
+    $("mgBadge").className = "badge " + (mgEn ? (mgDry ? "stop" : "run") : "stop");
+    $("mgRoute").textContent = (s.account_type === "PORTFOLIO_MARGIN") ? "OPTION → SPOT → PM" : "OPTION → UM FUTURES";
+    var optStr = (opt.available != null) ? ("$" + fmt(opt.available, 2) + " " + (opt.asset || "USDT")) : (opt.error ? ("ERR: " + opt.error.slice(0, 40)) : "-");
+    $("mgStatusLine").textContent =
+      "Option Avail: " + optStr +
+      " | uniMMR: " + (acc.uni_mmr ? fmt(acc.uni_mmr, 2) : "-") +
+      " | Used Today: $" + fmt(mg.used_today_usd || 0, 2) + " / $" + fmt(mgCfg.max_daily_transfer_usd || 500, 0) +
+      " | State: " + (mg.last_status || "IDLE");
+    var mgInputs = ["mgEnabled","mgDryRun","mgAsset","mgMinMmr","mgMinAvail","mgAmt","mgReserve","mgDailyCap","mgCooldown"];
+    if (mgInputs.indexOf(document.activeElement && document.activeElement.id) < 0) {
+      $("mgEnabled").value = mgEn ? "true" : "false";
+      $("mgDryRun").value = mgDry ? "true" : "false";
+      $("mgAsset").value = mgCfg.asset || "USDT";
+      $("mgMinMmr").value = mgCfg.min_unimmr != null ? mgCfg.min_unimmr : 2.5;
+      $("mgMinAvail").value = mgCfg.min_available_usd != null ? mgCfg.min_available_usd : 100;
+      $("mgAmt").value = mgCfg.transfer_amount_usd != null ? mgCfg.transfer_amount_usd : 100;
+      $("mgReserve").value = mgCfg.option_reserve_usd != null ? mgCfg.option_reserve_usd : 50;
+      $("mgDailyCap").value = mgCfg.max_daily_transfer_usd != null ? mgCfg.max_daily_transfer_usd : 500;
+      $("mgCooldown").value = mgCfg.cooldown_sec != null ? mgCfg.cooldown_sec : 300;
+    }
+    var mtrs = mg.transfers || [];
+    $("mgBody").innerHTML = mtrs.map(function (t) {
+      var stCls = (t.status === "OK" || t.status === "SIMULATED") ? "pos" : "neg";
+      return "<tr><td>" + esc(fmtTs(t.ts_utc)) + "</td><td><b>" + esc(t.mode) + "</b></td><td>" + esc(t.route) + "</td><td>$" + fmt(t.amount, 2) + " " + esc(t.asset) + "</td><td>" + esc(t.trigger_reason) + "</td><td class='" + stCls + "'>" + esc(t.status) + "</td></tr>";
+    }).join("") || '<tr><td colspan="6" style="color:var(--muted);">ยังไม่มีประวัติการโอนจาก Margin Guardian (ต้องเปิดสิทธิ์ Permits Universal Transfer บน API Key)</td></tr>';
   }
 
   async function refreshState() {
@@ -1208,6 +1289,43 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   $("tabOrdering").addEventListener("click", function () { renderTabs("ordering"); });
   $("tabHistory").addEventListener("click", function () { renderTabs("history"); });
   $("tabEvents").addEventListener("click", function () { renderTabs("events"); });
+
+  $("btnMgSave").addEventListener("click", async function () {
+    try {
+      var body = {
+        enabled: $("mgEnabled").value === "true",
+        dry_run: $("mgDryRun").value === "true",
+        asset: $("mgAsset").value,
+        min_unimmr: Number($("mgMinMmr").value),
+        min_available_usd: Number($("mgMinAvail").value),
+        transfer_amount_usd: Number($("mgAmt").value),
+        option_reserve_usd: Number($("mgReserve").value),
+        max_daily_transfer_usd: Number($("mgDailyCap").value),
+        cooldown_sec: Number($("mgCooldown").value)
+      };
+      renderState(await api("/api/guardian/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }));
+    } catch (e) { showErr("dashErr", e.message); }
+  });
+  $("btnMgNow").addEventListener("click", async function () {
+    var amt = Number($("mgAmt").value);
+    var dry = $("mgDryRun").value === "true";
+    var msg = dry
+      ? ("ทดสอบโอนจำลอง (DRY-RUN) จำนวน $" + amt + " จาก Options → Futures?")
+      : ("ยืนยันโอนเงินจริง (LIVE) จำนวน $" + amt + " จาก Options → Futures?");
+    if (!window.confirm(msg)) return;
+    try {
+      var res = await api("/api/guardian/transfer-now", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount: amt })
+      });
+      renderState(res.state);
+    } catch (e) { showErr("dashErr", e.message); }
+  });
 
   refreshState();
   window.setInterval(refreshState, 1000);
@@ -1350,6 +1468,14 @@ class _Z1RequestHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/refresh":
                 self._send_json(HTTPStatus.OK, self.controller.refresh_once())
+                return
+            if path == "/api/guardian/config":
+                payload = self._read_json_body()
+                self._send_json(HTTPStatus.OK, self.controller.update_guardian_config(payload))
+                return
+            if path == "/api/guardian/transfer-now":
+                payload = self._read_json_body()
+                self._send_json(HTTPStatus.OK, self.controller.trigger_guardian_transfer(payload))
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "not found"})
         except _ForbiddenError as exc:
