@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1036_nasdaq_1d_vwap_volume_dislocation_20_1_6_1_25_thrust",
+  "trial_number": 1036,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"vwap_volume_dislocation\",\"params\":{\"max_hold\":12,\"mode\":\"thrust_breakout\",\"vol_mult\":1.25,\"window\":20,\"z_vwap\":1.6},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "vwap_volume_dislocation",
+  "params": {
+    "window": 20,
+    "z_vwap": 1.6,
+    "vol_mult": 1.25,
+    "mode": "thrust_breakout",
+    "max_hold": 12
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_vwap_thrust",
+  "hypothesis": "Signal-only VWAP(20) thrust_breakout on NASDAQ 1d: requires |z|>=1.6 with relative volume >=1.25x.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-04",
+  "updated_at_utc": "2026-12-04T20:46:01Z",
+  "spec_sha256": "sha256:24111dba09d23ac1405f9767f01bb8e8d92fbf4f72224d9b1e94d5ca0100d95f"
+}

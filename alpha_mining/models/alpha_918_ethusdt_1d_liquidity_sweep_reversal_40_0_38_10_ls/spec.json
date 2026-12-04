@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_918_ethusdt_1d_liquidity_sweep_reversal_40_0_38_10_ls",
+  "trial_number": 918,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"liquidity_sweep_reversal\",\"params\":{\"hold_bars\":10,\"lookback\":40,\"min_wick_ratio\":0.38},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "1d",
+  "family": "liquidity_sweep_reversal",
+  "params": {
+    "lookback": 40,
+    "min_wick_ratio": 0.38,
+    "hold_bars": 10
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_liquidity_sweep",
+  "hypothesis": "Signal-only 40-bar liquidity sweep rejection (wick>=38%) on ETHUSDT 1d.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-04",
+  "updated_at_utc": "2026-12-04T20:45:58Z",
+  "spec_sha256": "sha256:8bc3dc33bc6fcd7fe4a71a929f288c81af99126701838797ba144c7bb85197c9"
+}

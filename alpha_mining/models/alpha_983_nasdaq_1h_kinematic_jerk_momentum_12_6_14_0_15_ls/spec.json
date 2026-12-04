@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_983_nasdaq_1h_kinematic_jerk_momentum_12_6_14_0_15_ls",
+  "trial_number": 983,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"kinematic_jerk_momentum\",\"params\":{\"acc_period\":6,\"atr_period\":14,\"v_thresh\":0.15,\"vel_period\":12},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1h",
+  "family": "kinematic_jerk_momentum",
+  "params": {
+    "vel_period": 12,
+    "acc_period": 6,
+    "atr_period": 14,
+    "v_thresh": 0.15
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_kinematic",
+  "hypothesis": "Physics Kinematic Momentum (v=12, a=6, thr=0.15) on NASDAQ 1h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-04",
+  "updated_at_utc": "2026-12-04T20:46:00Z",
+  "spec_sha256": "sha256:10ed015baf5ca1d8477284f3b2ef662010b40018c84eddcaf854eb5e36e22f8a"
+}
