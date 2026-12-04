@@ -113,14 +113,14 @@ class MarginGuardianTests(unittest.TestCase):
         self.assertEqual(r2["action"], "COOLDOWN")
 
         # After cooldown, option_avail=80 with reserve=50 -> capped to $30 (not $100!)
-        mg._last_auto_mono = 0.0
+        mg._last_auto_mono = None
         r3 = mg.evaluate_and_act({"uni_mmr": 1.85, "available_balance": 40.0})
         self.assertEqual(r3["action"], "TRANSFERRED")
         self.assertAlmostEqual(r3["amount"], 30.0)
         self.assertAlmostEqual(ex.option_avail, 50.0)
 
         # Next attempt leaves exact $50 reserve untouched -> OPT_LOW_BAL
-        mg._last_auto_mono = 0.0
+        mg._last_auto_mono = None
         r4 = mg.evaluate_and_act({"uni_mmr": 1.85, "available_balance": 40.0})
         self.assertEqual(r4["action"], "OPT_LOW_BAL")
 

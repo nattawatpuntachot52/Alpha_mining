@@ -89,8 +89,8 @@ class MarginGuardian:
         self.ledger = ledger
         self._lock = threading.RLock()
         self.config = self._load_config()
-        self._last_auto_mono: float = 0.0
-        self._last_opt_poll_mono: float = 0.0
+        self._last_auto_mono: float | None = None
+        self._last_opt_poll_mono: float | None = None
         self._option_balance: dict[str, Any] = {"asset": self.config.asset, "available": None, "equity": None, "error": ""}
         self._last_status: str = "IDLE"
 
@@ -115,13 +115,13 @@ class MarginGuardian:
                 "GUARDIAN_CONFIG",
                 f"Margin Guardian {state} ({mode}): asset={cfg.asset}, min_uniMMR={cfg.min_unimmr:.2f}, min_avail=${cfg.min_available_usd:.0f}, topup=${cfg.transfer_amount_usd:.0f}, daily_cap=${cfg.max_daily_transfer_usd:.0f}",
             )
-            self._last_opt_poll_mono = 0.0
+            self._last_opt_poll_mono = None
             return self.snapshot()
 
     def refresh_options_balance(self, *, force: bool = False) -> dict[str, Any]:
         with self._lock:
             now = time.monotonic()
-            if not force and (now - self._last_opt_poll_mono) < 20.0:
+            if not force and self._last_opt_poll_mono is not None and (now - self._last_opt_poll_mono) < 20.0:
                 return dict(self._option_balance)
             self._last_opt_poll_mono = now
             try:
@@ -210,7 +210,7 @@ class MarginGuardian:
                     self._last_status = "HEALTHY"
                     return {"action": "HEALTHY"}
                 now_mono = time.monotonic()
-                if (now_mono - self._last_auto_mono) < cfg.cooldown_sec:
+                if self._last_auto_mono is not None and (now_mono - self._last_auto_mono) < cfg.cooldown_sec:
                     rem = int(cfg.cooldown_sec - (now_mono - self._last_auto_mono))
                     self._last_status = f"COOLDOWN ({rem}s)"
                     return {"action": "COOLDOWN", "remaining_sec": rem}
