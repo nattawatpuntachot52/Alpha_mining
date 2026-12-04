@@ -57,23 +57,55 @@ def _downsample(vals: list[float], max_pts: int = 90) -> list[float]:
     return [round(float(vals[min(n - 1, round(i * step))]), 2) for i in range(max_pts)]
 
 
-def _alpha_equity_spark(series_doc: dict[str, Any]) -> list[float]:
+def _alpha_series_pack(series_doc: dict[str, Any]) -> dict[str, Any]:
     bps = series_doc.get("strategy_bp")
     if not isinstance(bps, list) or not bps:
-        return []
+        return {"spark": [], "bench_spark": [], "dd_spark": [], "oos_ratio": None}
     eq = 1.0
+    peak = 1.0
     pts: list[float] = []
+    dds: list[float] = []
     for bp in bps:
         eq *= max(1e-6, 1.0 + float(bp) / 1e4)
+        if eq > peak:
+            peak = eq
         pts.append((eq - 1.0) * 100.0)
-    return _downsample(pts, 90)
+        dds.append(((eq / peak) - 1.0) * 100.0 if peak > 0 else 0.0)
+
+    ubps = series_doc.get("underlying_bp")
+    bpts: list[float] = []
+    if isinstance(ubps, list) and ubps:
+        beq = 1.0
+        for bp in ubps:
+            beq *= max(1e-6, 1.0 + float(bp) / 1e4)
+            bpts.append((beq - 1.0) * 100.0)
+
+    oos_idx = series_doc.get("oos_start_index")
+    oos_ratio = None
+    if isinstance(oos_idx, (int, float)) and len(bps) > 1 and 0 < int(oos_idx) < len(bps):
+        oos_ratio = round(int(oos_idx) / (len(bps) - 1), 4)
+
+    return {
+        "spark": _downsample(pts, 72),
+        "bench_spark": _downsample(bpts, 72) if bpts else [],
+        "dd_spark": _downsample(dds, 72),
+        "oos_ratio": oos_ratio,
+    }
 
 
-def _beta_equity_spark(series_doc: dict[str, Any]) -> list[float]:
+def _beta_series_pack(series_doc: dict[str, Any]) -> dict[str, Any]:
     eq = series_doc.get("equity")
-    if not isinstance(eq, list) or not eq:
-        return []
-    return _downsample([float(v) for v in eq], 90)
+    eth = series_doc.get("eth_return")
+    cf = series_doc.get("cf")
+    dd = series_doc.get("dd")
+    inv = series_doc.get("inventory")
+    return {
+        "spark": _downsample([float(v) for v in eq], 72) if isinstance(eq, list) and eq else [],
+        "bench_spark": _downsample([float(v) for v in eth], 72) if isinstance(eth, list) and eth else [],
+        "cf_spark": _downsample([float(v) for v in cf], 72) if isinstance(cf, list) and cf else [],
+        "dd_spark": _downsample([float(v) for v in dd], 72) if isinstance(dd, list) and dd else [],
+        "inv_spark": _downsample([float(v) for v in inv], 72) if isinstance(inv, list) and inv else [],
+    }
 
 
 _ALPHA_SIGNAL_EXPLAINERS: dict[str, str] = {
@@ -320,13 +352,30 @@ def collect_model_library_payload(
                     "dashboard_href": f"{a_pref}/daily/{safe_bdate}/dashboard.html#sym={sym}" if safe_bdate else f"{a_pref}/index.html",
                     "top9_href": f"{a_pref}/daily/{alpha_latest or safe_bdate}/dashboard.html#sym={sym}&tab=ranking" if (alpha_latest or safe_bdate) else f"{a_pref}/index.html",
                     "report_href": f"{a_pref}/daily/{safe_bdate}/daily_summary.md" if safe_bdate else "",
-                    "spark": _alpha_equity_spark(series),
+                    **_alpha_series_pack(series),
                     # Normalized comparison metrics
                     "primary_return_pct": round(float(metrics.get("oos_return_pct", 0.0)), 2),
                     "total_return_pct": round(float(metrics.get("total_return_pct", 0.0)), 2),
                     "cagr_pct": round(float(metrics.get("cagr_pct", 0.0)), 2),
                     "oos_sharpe_ann": round(float(metrics.get("oos_sharpe_ann", 0.0)), 2),
                     "is_sharpe_ann": round(float(metrics.get("is_sharpe_ann", 0.0)), 2),
+                    "is_return_pct": round(float(metrics.get("is_return_pct", 0.0)), 2),
+                    "is_max_drawdown_pct": round(float(metrics.get("is_max_drawdown_pct", 0.0)), 2),
+                    "oos_max_drawdown_pct": round(float(metrics.get("oos_max_drawdown_pct", 0.0)), 2),
+                    "oos_days": int(metrics.get("oos_days", 0) or 0),
+                    "sharpe_daily_ann": round(float(metrics.get("sharpe_daily_ann", 0.0)), 2),
+                    "sortino_daily_ann": round(float(metrics.get("sortino_daily_ann", 0.0)), 2),
+                    "calmar_ratio": round(float(metrics.get("calmar_ratio", 0.0)), 2),
+                    "psr_vs_zero": round(float(metrics.get("psr_vs_zero", 0.0)), 3),
+                    "buy_hold_return_pct": round(float(metrics.get("buy_hold_return_pct", 0.0)), 2),
+                    "excess_vs_buy_hold_pct": round(float(metrics.get("excess_vs_buy_hold_pct", 0.0)), 2),
+                    "avg_trade_pct": round(float(metrics.get("avg_trade_pct", 0.0)), 3),
+                    "avg_hold_bars": round(float(metrics.get("avg_hold_bars", 0.0)), 2),
+                    "long_trades": int(metrics.get("long_trades", 0) or 0),
+                    "short_trades": int(metrics.get("short_trades", 0) or 0),
+                    "window_start": str(metrics.get("window_start_utc") or "")[:10],
+                    "window_end": str(metrics.get("window_end_utc") or "")[:10],
+                    "days_covered": round(float(metrics.get("days_covered", 0.0) or 0.0), 1),
                     "max_drawdown_pct": round(float(metrics.get("max_drawdown_pct", 0.0)), 2),
                     "ann_vol_pct": stab["ann_vol_pct"],
                     "ulcer_index_pct": stab["ulcer_index_pct"],
@@ -381,12 +430,26 @@ def collect_model_library_payload(
                     "dashboard_href": f"{b_pref}/daily/{safe_bdate}/dashboard.html" if safe_bdate else f"{b_pref}/index.html",
                     "top9_href": f"{b_pref}/daily/{beta_latest or safe_bdate}/dashboard.html#mode=top9" if (beta_latest or safe_bdate) else f"{b_pref}/index.html",
                     "report_href": f"{b_pref}/daily/{safe_bdate}/daily_summary.md" if safe_bdate else "",
-                    "spark": _beta_equity_spark(series),
+                    **_beta_series_pack(series),
                     "primary_return_pct": round(float(metrics.get("cashflow_pct", 0.0)), 2),
                     "total_return_pct": round(float(metrics.get("mtm_return_pct", 0.0)), 2),
                     "cagr_pct": 0.0,
                     "oos_sharpe_ann": 0.0,
                     "is_sharpe_ann": 0.0,
+                    "sharpe_daily_ann": round(float(metrics.get("sharpe_daily_ann", 0.0)), 2),
+                    "sortino_daily_ann": round(float(metrics.get("sortino_daily_ann", 0.0)), 2),
+                    "calmar_ratio": round(float(metrics.get("calmar_ratio", 0.0)), 2),
+                    "cashflow_per_30d_usd": round(float(metrics.get("cashflow_per_30d_usd", 0.0)), 2),
+                    "weekly_positive_cf_pct": round(float(metrics.get("weekly_positive_cf_pct", 0.0)), 1),
+                    "avg_hold_minutes": round(float(metrics.get("avg_hold_minutes", 0.0)), 1),
+                    "turnover_usd": round(float(metrics.get("turnover_usd", 0.0)), 0),
+                    "max_open_qty": round(float(metrics.get("max_open_qty", 0.0)), 3),
+                    "ending_open_qty": round(float(metrics.get("ending_open_qty", 0.0)), 3),
+                    "unrealized_end_usd": round(float(metrics.get("unrealized_end_usd", 0.0)), 2),
+                    "worst_unrealized_usd": round(float(metrics.get("worst_unrealized_usd", 0.0)), 2),
+                    "window_start": str(metrics.get("window_start_utc") or "")[:10],
+                    "window_end": str(metrics.get("window_end_utc") or "")[:10],
+                    "days_covered": round(float(metrics.get("days_covered", 0.0) or 0.0), 1),
                     "max_drawdown_pct": round(float(metrics.get("max_drawdown_pct", 0.0)), 2),
                     "ann_vol_pct": stab["ann_vol_pct"],
                     "ulcer_index_pct": stab["ulcer_index_pct"],
@@ -423,7 +486,7 @@ def collect_model_library_payload(
 
 
 def render_model_library_html(payload: dict[str, Any]) -> str:
-    """Render self-contained offline Model Library (`library.html`) with reports, stability gates & conditions."""
+    """Render WriteTime Research Lab Model Library (`library.html`) with Catalog + Per-Model Detailed Dashboard."""
     safe_json = _safe_inline_json(payload)
     a_pref = html.escape(str(payload.get("alpha_prefix", "alpha")))
     b_pref = html.escape(str(payload.get("beta_prefix", "beta")))
@@ -437,63 +500,163 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Alpha_mining — ห้องสมุดโมเดล (Model Library · Reports &amp; Conditions)</title>
+  <title>WriteTime Research Lab — ห้องสมุดโมเดล &amp; Dashboard รายโมเดล</title>
   <style>
     :root {{
-      --bg: #0b1017; --nav: #111824; --card: #131c2a; --surf: #1a2638;
-      --bd: #27364b; --fg: #ecf2f9; --mut: #8fa3bc;
-      --gold: #f59e0b; --gold-soft: rgba(245, 158, 11, 0.14);
-      --cyan: #06b6d4; --cyan-soft: rgba(6, 182, 212, 0.14);
-      --blue: #3b82f6; --blue-soft: rgba(59, 130, 246, 0.14);
-      --purple: #a855f7; --purple-soft: rgba(168, 85, 247, 0.14);
-      --ok: #22c55e; --ok-soft: rgba(34, 197, 94, 0.14);
-      --err: #ef4444; --err-soft: rgba(239, 68, 68, 0.14);
+      --bg: #090d14;
+      --nav: #0e141f;
+      --card: #111824;
+      --surf: #162030;
+      --surf-hi: #1c293d;
+      --bd: #223044;
+      --bd-hi: #324663;
+      --fg: #eef3fa;
+      --fg-2: #c5d2e3;
+      --mut: #8b9eb7;
+      --gold: #eab308;
+      --gold-soft: rgba(234, 179, 8, 0.13);
+      --cyan: #06b6d4;
+      --cyan-soft: rgba(6, 182, 212, 0.13);
+      --blue: #3b82f6;
+      --blue-soft: rgba(59, 130, 246, 0.14);
+      --purple: #a855f7;
+      --purple-soft: rgba(168, 85, 247, 0.14);
+      --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.13);
+      --err: #ef4444;
+      --err-soft: rgba(239, 68, 68, 0.13);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
     }}
     body.light {{
-      --bg: #f3f6fb; --nav: #ffffff; --card: #ffffff; --surf: #eef3f9;
-      --bd: #d5dfec; --fg: #0f172a; --mut: #52637a;
-      --gold: #d97706; --cyan: #0891b2; --blue: #2563eb;
-      --ok: #16a34a; --err: #dc2626;
+      --bg: #f5f7fb;
+      --nav: #ffffff;
+      --card: #ffffff;
+      --surf: #f0f4f9;
+      --surf-hi: #e6edf6;
+      --bd: #d7e0ec;
+      --bd-hi: #b8c7dc;
+      --fg: #0f172a;
+      --fg-2: #334155;
+      --mut: #52637a;
+      --gold: #b45309;
+      --gold-soft: rgba(180, 83, 9, 0.10);
+      --cyan: #0e7490;
+      --cyan-soft: rgba(14, 116, 144, 0.10);
+      --blue: #1d4ed8;
+      --blue-soft: rgba(29, 78, 216, 0.10);
+      --purple: #7e22ce;
+      --purple-soft: rgba(126, 34, 206, 0.10);
+      --ok: #15803d;
+      --ok-soft: rgba(21, 128, 61, 0.10);
+      --err: #b91c1c;
+      --err-soft: rgba(185, 28, 28, 0.10);
     }}
     * {{ box-sizing: border-box; }}
-    body {{ margin: 0; background: var(--bg); color: var(--fg); font: 13.5px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }}
-    .topnav {{ position: sticky; top: 0; z-index: 20; background: var(--nav); border-bottom: 1px solid var(--bd); padding: 12px 20px; }}
-    .topnav-in {{ max-width: 1440px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }}
-    .brand {{ font-size: 16px; font-weight: 800; color: var(--fg); text-decoration: none; }}
-    .menu {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
-    .m-link {{ padding: 7px 14px; border-radius: 999px; border: 1px solid var(--bd); background: var(--surf); color: var(--fg); text-decoration: none; font-size: 13px; font-weight: 700; }}
-    .m-link.active {{ background: var(--fg); color: var(--bg); border-color: var(--fg); }}
-    .theme-btn {{ cursor: pointer; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--bd); background: transparent; color: var(--mut); font-weight: 700; font-size: 12px; }}
-    .wrap {{ max-width: 1440px; margin: 20px auto 48px; padding: 0 20px; display: flex; flex-direction: column; gap: 16px; }}
-    h1 {{ margin: 0; font-size: 21px; font-weight: 800; }}
-    .sub {{ margin: 3px 0 0; color: var(--mut); font-size: 13px; }}
-    .kpis {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }}
-    .card {{ background: var(--card); border: 1px solid var(--bd); border-radius: 14px; padding: 14px 16px; }}
-    .kl {{ color: var(--mut); font-size: 12px; }}
-    .kv {{ font-size: 19px; font-weight: 800; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 3px; }}
+    html {{ color-scheme: dark; }}
+    body.light {{ color-scheme: light; }}
+    body {{
+      margin: 0; background: var(--bg); color: var(--fg);
+      font: 13.5px/1.5 var(--sans); -webkit-font-smoothing: antialiased;
+    }}
+    :focus-visible {{ outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: 6px; }}
+    @media (prefers-reduced-motion: reduce) {{
+      *, *::before, *::after {{ transition: none !important; animation: none !important; }}
+    }}
+    .hidden {{ display: none !important; }}
+
+    /* Top Nav */
+    .topnav {{
+      position: sticky; top: 0; z-index: 20;
+      background: var(--nav); border-bottom: 1px solid var(--bd);
+      padding: 12px 24px;
+    }}
+    .topnav-in {{
+      max-width: 1440px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+    }}
+    .brand {{ display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--fg); }}
+    .brand-mark {{
+      width: 30px; height: 30px; border-radius: 8px;
+      background: var(--surf-hi); border: 1px solid var(--bd-hi);
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }}
+    .brand-text {{ display: flex; flex-direction: column; line-height: 1.15; }}
+    .brand-name {{ font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }}
+    .brand-tag {{ font-size: 10.5px; font-weight: 600; color: var(--mut); letter-spacing: 0.04em; text-transform: uppercase; }}
+    .menu {{ display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }}
+    .m-link {{
+      padding: 7px 13px; border-radius: 8px; border: 1px solid transparent;
+      color: var(--fg-2); text-decoration: none; font-size: 13px; font-weight: 600;
+      transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    }}
+    .m-link:hover {{ background: var(--surf); border-color: var(--bd); color: var(--fg); }}
+    .m-link.active {{ background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 700; }}
+    .theme-btn {{
+      cursor: pointer; padding: 7px 12px; border-radius: 8px;
+      border: 1px solid var(--bd); background: var(--surf); color: var(--fg-2); font-weight: 600; font-size: 12px;
+    }}
+    .theme-btn:hover {{ border-color: var(--bd-hi); color: var(--fg); }}
+
+    .wrap {{
+      max-width: 1440px; margin: 22px auto 56px; padding: 0 24px;
+      display: flex; flex-direction: column; gap: 18px;
+    }}
+    h1 {{ margin: 0; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; }}
+    h2 {{ margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }}
+    .sub {{ margin: 4px 0 0; color: var(--mut); font-size: 13.5px; max-width: 74ch; }}
+
+    .kpis {{ display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }}
+    .kpis-6 {{ display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }}
+    @media (max-width: 1120px) {{ .kpis-6 {{ grid-template-columns: repeat(3, minmax(0, 1fr)); }} }}
+    @media (max-width: 820px) {{ .kpis {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} .kpis-6 {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+    @media (max-width: 520px) {{ .kpis, .kpis-6 {{ grid-template-columns: 1fr; }} }}
+
+    .card {{
+      background: var(--card); border: 1px solid var(--bd); border-radius: 12px; padding: 14px 16px;
+    }}
+    .kl {{ color: var(--mut); font-size: 11.5px; font-weight: 600; }}
+    .kv {{ font-size: 19px; font-weight: 800; font-family: var(--mono); margin-top: 3px; letter-spacing: -0.01em; }}
+    .ks {{ color: var(--mut); font-size: 11.5px; font-family: var(--mono); margin-top: 2px; }}
+
+    /* Filter Toolbar */
     .toolbar {{ display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }}
     .grp {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
-    .pill {{ cursor: pointer; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--bd); background: var(--surf); color: var(--fg); font-size: 12px; font-weight: 700; }}
-    .pill.on {{ background: var(--blue); border-color: var(--blue); color: #fff; }}
-    .pill.on.gold {{ background: var(--gold); border-color: var(--gold); color: #0b1017; }}
+    .pill {{
+      cursor: pointer; padding: 6px 12px; border-radius: 8px;
+      border: 1px solid var(--bd); background: var(--surf); color: var(--fg-2);
+      font-size: 12px; font-weight: 700; transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+    }}
+    .pill:hover {{ border-color: var(--bd-hi); color: var(--fg); }}
+    .pill.on {{ background: var(--blue); border-color: var(--blue); color: #ffffff; }}
+    .pill.on.gold {{ background: var(--gold); border-color: var(--gold); color: #090d14; }}
     .pill.on.cyan {{ background: var(--cyan); border-color: var(--cyan); color: #061318; }}
     .pill.on.nas {{ background: var(--purple); border-color: var(--purple); color: #ffffff; }}
-    input[type="search"], select {{ padding: 7px 10px; border-radius: 8px; border: 1px solid var(--bd); background: var(--surf); color: var(--fg); font-size: 12.5px; }}
-    input[type="search"] {{ min-width: 270px; }}
-    input[type="range"] {{ width: 110px; accent-color: var(--blue); }}
-    .lbl {{ display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }}
-    .split {{ display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(360px, 440px); gap: 16px; align-items: start; }}
-    @media (max-width: 1080px) {{ .split {{ grid-template-columns: 1fr; }} }}
-    .tw {{ overflow-x: auto; max-height: 740px; }}
-    table {{ border-collapse: collapse; width: 100%; font-size: 12px; }}
-    th, td {{ padding: 7px 6px; border-bottom: 1px solid var(--bd); text-align: right; white-space: nowrap; }}
-    th {{ position: sticky; top: 0; background: var(--card); color: var(--mut); cursor: pointer; z-index: 2; }}
-    th.l, td.l {{ text-align: left; white-space: nowrap; }}
-    .lib-name {{ max-width: 215px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
-    tbody tr {{ cursor: pointer; }}
-    tbody tr:hover {{ background: rgba(59, 130, 246, 0.08); }}
-    tbody tr.sel {{ background: rgba(59, 130, 246, 0.18); }}
-    .badge {{ display: inline-block; padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; }}
+    input[type="search"], select {{
+      padding: 7px 11px; border-radius: 8px; border: 1px solid var(--bd);
+      background: var(--surf); color: var(--fg); font-size: 12.5px; font-family: var(--sans);
+    }}
+    input[type="search"] {{ min-width: 260px; }}
+    input[type="range"] {{ width: 104px; accent-color: var(--blue); }}
+    .lbl {{ display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); }}
+
+    /* Split Catalog + Quick Dossier */
+    .split {{ display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(370px, 450px); gap: 16px; align-items: start; }}
+    @media (max-width: 1120px) {{ .split {{ grid-template-columns: 1fr; }} }}
+    .tw {{ overflow-x: auto; max-height: 760px; }}
+    table.lib-tbl {{ border-collapse: collapse; width: 100%; font-size: 12px; }}
+    table.lib-tbl th, table.lib-tbl td {{ padding: 8px 8px; border-bottom: 1px solid var(--bd); text-align: right; white-space: nowrap; }}
+    table.lib-tbl th {{
+      position: sticky; top: 0; background: var(--surf); color: var(--mut);
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; z-index: 2;
+    }}
+    table.lib-tbl th.l, table.lib-tbl td.l {{ text-align: left; }}
+    .lib-name {{ max-width: 225px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }}
+    table.lib-tbl tbody tr {{ cursor: pointer; transition: background 0.12s ease; }}
+    table.lib-tbl tbody tr:hover {{ background: var(--surf); }}
+    table.lib-tbl tbody tr.sel {{ background: var(--blue-soft); }}
+
+    .badge {{ display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; }}
     .b-xau {{ background: var(--gold-soft); color: var(--gold); }}
     .b-eth {{ background: var(--cyan-soft); color: var(--cyan); }}
     .b-nas {{ background: var(--purple-soft); color: var(--purple); }}
@@ -503,49 +666,110 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     .pos {{ color: var(--ok); font-weight: 700; }}
     .neg {{ color: var(--err); font-weight: 700; }}
     .mut {{ color: var(--mut); }}
-    .mono {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }}
+    .mono {{ font-family: var(--mono); }}
+
+    .open-mini {{
+      cursor: pointer; padding: 4px 8px; border-radius: 6px;
+      border: 1px solid var(--bd); background: var(--surf); color: var(--fg);
+      font-size: 11px; font-weight: 700;
+    }}
+    .open-mini:hover {{ border-color: var(--cyan); color: var(--cyan); }}
+
+    /* Quick Dossier */
     .dossier {{ position: sticky; top: 72px; display: flex; flex-direction: column; gap: 12px; }}
     .d-head {{ border-bottom: 1px solid var(--bd); padding-bottom: 10px; }}
-    .d-title {{ font-size: 17px; font-weight: 800; margin: 4px 0 2px; }}
-    .spark-box {{ width: 100%; height: 150px; background: var(--surf); border: 1px solid var(--bd); border-radius: 10px; padding: 6px; }}
+    .d-title {{ font-size: 16px; font-weight: 800; margin: 6px 0 2px; line-height: 1.3; }}
+    .spark-box {{ width: 100%; height: 155px; background: var(--surf); border: 1px solid var(--bd); border-radius: 10px; padding: 6px; }}
     .spark-box canvas {{ width: 100%; height: 100%; display: block; }}
     .mgrid {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }}
     .sgrid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }}
     @media (max-width: 680px) {{ .sgrid {{ grid-template-columns: 1fr; }} }}
-    .mbox {{ background: var(--surf); border: 1px solid var(--bd); border-radius: 9px; padding: 8px 10px; }}
-    .sbox {{ background: var(--surf); border: 1px solid var(--bd); border-left: 3px solid var(--blue); border-radius: 9px; padding: 8px 10px; }}
-    .sbox-full {{ grid-column: 1 / -1; border-left-color: var(--cyan); }}
-    .sv {{ font-size: 12.5px; line-height: 1.45; font-weight: 600; margin-top: 3px; color: var(--fg); }}
-    .ml {{ color: var(--mut); font-size: 11px; }}
-    .mv {{ font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 800; font-size: 14px; margin-top: 2px; }}
-    .cond-list {{ margin: 4px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }}
-    pre.code {{ margin: 0; padding: 9px 11px; border-radius: 8px; background: var(--surf); border: 1px solid var(--bd); font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; overflow-x: auto; max-height: 180px; white-space: pre-wrap; word-break: break-word; }}
-    .btn-row {{ display: flex; flex-wrap: wrap; gap: 8px; }}
-    .btn {{ display: inline-block; padding: 8px 12px; border-radius: 9px; text-decoration: none; font-size: 12.5px; font-weight: 700; border: 1px solid var(--bd); background: var(--surf); color: var(--fg); }}
-    .btn.pri {{ background: var(--blue); border-color: var(--blue); color: #fff; }}
-    .btn:hover {{ filter: brightness(1.08); }}
+    .mbox {{ background: var(--surf); border: 1px solid var(--bd); border-radius: 9px; padding: 9px 11px; }}
+    .sbox {{ background: var(--surf); border: 1px solid var(--bd); border-radius: 9px; padding: 10px 12px; }}
+    .sbox-full {{ grid-column: 1 / -1; }}
+    .sv {{ font-size: 12.5px; line-height: 1.48; font-weight: 600; margin-top: 4px; color: var(--fg); }}
+    .ml {{ color: var(--mut); font-size: 11px; font-weight: 600; }}
+    .mv {{ font-family: var(--mono); font-weight: 800; font-size: 14px; margin-top: 2px; }}
+    .cond-list {{ margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 5px; font-size: 12.5px; color: var(--fg-2); }}
+    pre.code {{
+      margin: 0; padding: 10px 12px; border-radius: 9px;
+      background: var(--surf); border: 1px solid var(--bd);
+      font: 11.5px/1.45 var(--mono); overflow-x: auto; max-height: 220px;
+      white-space: pre-wrap; word-break: break-word; color: var(--fg-2);
+    }}
+    .btn-row {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
+    .btn {{
+      cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 8px 13px; border-radius: 8px; text-decoration: none;
+      font-size: 12.5px; font-weight: 700; border: 1px solid var(--bd);
+      background: var(--surf); color: var(--fg); transition: border-color 0.15s ease, filter 0.15s ease;
+    }}
+    .btn:hover {{ border-color: var(--bd-hi); filter: brightness(1.06); }}
+    .btn.pri {{ background: var(--blue); border-color: var(--blue); color: #ffffff; }}
+    .btn.cyan {{ background: var(--cyan); border-color: var(--cyan); color: #061318; }}
+
+    /* Full Per-Model Detailed Dashboard */
+    .detail-bar {{
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      padding-bottom: 14px; border-bottom: 1px solid var(--bd);
+    }}
+    .detail-title {{ font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin: 6px 0 2px; }}
+    .chart-grid {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }}
+    @media (max-width: 960px) {{ .chart-grid {{ grid-template-columns: 1fr; }} }}
+    .chart-card {{
+      background: var(--card); border: 1px solid var(--bd); border-radius: 12px; padding: 14px 16px;
+      display: flex; flex-direction: column; gap: 8px;
+    }}
+    .chart-hdr {{ display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }}
+    .chart-t {{ font-size: 13.5px; font-weight: 800; }}
+    .chart-sub {{ font-size: 11.5px; color: var(--mut); font-family: var(--mono); }}
+    .chart-box {{ width: 100%; height: 220px; background: var(--surf); border: 1px solid var(--bd); border-radius: 9px; padding: 6px; }}
+    .chart-box canvas {{ width: 100%; height: 100%; display: block; }}
+
+    .matrix-3 {{ display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }}
+    @media (max-width: 1020px) {{ .matrix-3 {{ grid-template-columns: 1fr; }} }}
+    table.kv-tbl {{ width: 100%; border-collapse: collapse; font-size: 12.5px; }}
+    table.kv-tbl td {{ padding: 7px 4px; border-bottom: 1px solid var(--bd); }}
+    table.kv-tbl tr:last-child td {{ border-bottom: none; }}
+    table.kv-tbl td:first-child {{ color: var(--mut); }}
+    table.kv-tbl td:last-child {{ text-align: right; font-family: var(--mono); font-weight: 700; }}
+
+    .detail-2 {{ display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; }}
+    @media (max-width: 1020px) {{ .detail-2 {{ grid-template-columns: 1fr; }} }}
   </style>
 </head>
 <body>
   <nav class="topnav">
     <div class="topnav-in">
-      <a class="brand" href="index.html">Alpha_mining</a>
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 17 8 11 13 14 21 5"></polyline>
+            <circle cx="21" cy="5" r="2" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">WriteTime Research Lab</span>
+          <span class="brand-tag">Model Library &amp; Deep-Dive Tearsheet</span>
+        </span>
+      </a>
       <div class="menu">
         <a class="m-link" href="index.html">หน้าหลัก</a>
-        <a class="m-link active" href="library.html">ห้องสมุดโมเดล</a>
+        <a class="m-link active" href="library.html" id="nav-lib">ห้องสมุดโมเดล</a>
         <a class="m-link" href="{a_base}#sym=XAUUSD">ALPHA · ทองคำ (XAUUSD)</a>
         <a class="m-link" href="{a_base}#sym=ETHUSDT">ALPHA · ETH</a>
         <a class="m-link" href="{a_base}#sym=NASDAQ">ALPHA · NASDAQ</a>
         <a class="m-link" href="{b_base}">BETA · ETH Grid</a>
-        <button id="theme-toggle" type="button" class="theme-btn">สลับสีพื้นหลัง</button>
+        <button id="theme-toggle" type="button" class="theme-btn">สลับโหมดสี</button>
       </div>
     </div>
   </nav>
 
-  <main class="wrap">
+  <!-- VIEW A: MODEL LIBRARY CATALOG -->
+  <main class="wrap" id="catalog-view">
     <div>
       <h1>ห้องสมุดโมเดล (Model Library)</h1>
-      <p class="sub">รวมผลการทดสอบทุกโมเดลทั้ง Alpha &amp; Beta พร้อมค่าความแกว่ง/ความนิ่งพอร์ต (Volatility &amp; R²), เงื่อนไขกลยุทธ์ฉบับเต็ม และลิงก์เปิด Report 9-Panel</p>
+      <p class="sub">รวมโมเดลวิจัยทั้งหมดใน WriteTime Research Lab ทั้ง Alpha และ Beta — กดปุ่ม "Dashboard รายตัว" หรือดับเบิลคลิกแถวใดก็ได้เพื่อเปิด Dashboard แบบละเอียดเฉพาะโมเดลนั้น</p>
     </div>
 
     <section class="kpis" id="kpis"></section>
@@ -587,7 +811,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     <section class="split">
       <div class="card" style="padding:0;overflow:hidden;">
         <div class="tw">
-          <table>
+          <table class="lib-tbl">
             <thead>
               <tr>
                 <th class="l">หมวด</th>
@@ -598,6 +822,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
                 <th>Vol/ปี</th>
                 <th>R² นิ่ง</th>
                 <th>Gate</th>
+                <th>เจาะลึก</th>
               </tr>
             </thead>
             <tbody id="lib-body"></tbody>
@@ -606,10 +831,13 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       </div>
 
       <aside class="card dossier" id="dossier">
-        <div class="mut">คลิกที่โมเดลด้านซ้ายเพื่อดูแฟ้มรายงานและเงื่อนไขฉบับเต็ม</div>
+        <div class="mut">คลิกที่โมเดลด้านซ้ายเพื่อดูสรุป หรือเปิด Dashboard ละเอียดรายตัว</div>
       </aside>
     </section>
   </main>
+
+  <!-- VIEW B: PER-MODEL DETAILED DASHBOARD -->
+  <main class="wrap hidden" id="detail-view"></main>
 
   <script>
     const DATA = {safe_json};
@@ -626,7 +854,9 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       maxVol: 60,
       minR2: 0,
       onlyPass: false,
-      selectedId: (MODELS[0] && MODELS[0].model_id) || ""
+      selectedId: (MODELS[0] && MODELS[0].model_id) || "",
+      detailId: "",
+      filteredList: []
     }};
 
     function catBadge(m) {{
@@ -634,6 +864,13 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       if (m.category === "ALPHA_ETHUSDT") return `<span class="badge b-eth">ALPHA · ETH</span>`;
       if (m.category === "ALPHA_NASDAQ") return `<span class="badge b-nas">ALPHA · NASDAQ</span>`;
       return `<span class="badge b-beta">BETA · Grid</span>`;
+    }}
+
+    function accentColor(m) {{
+      if (m.category === "ALPHA_XAUUSD") return "#eab308";
+      if (m.category === "ALPHA_ETHUSDT") return "#06b6d4";
+      if (m.category === "ALPHA_NASDAQ") return "#a855f7";
+      return "#3b82f6";
     }}
 
     function evalGate(m) {{
@@ -647,40 +884,403 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       return {{ pass: reasons.length === 0, reasons }};
     }}
 
-    function drawSpark(canvas, pts, color) {{
-      if (!canvas) return;
+    function prepCanvas(canvas) {{
+      if (!canvas) return null;
       const r = canvas.getBoundingClientRect();
       const d = window.devicePixelRatio || 1;
-      canvas.width = Math.max(20, r.width * d);
-      canvas.height = Math.max(20, r.height * d);
-      const c = canvas.getContext("2d");
-      c.setTransform(d, 0, 0, d, 0, 0);
-      const w = r.width, h = r.height;
-      c.clearRect(0, 0, w, h);
-      if (!pts || pts.length < 2) {{
-        c.fillStyle = "#8fa3bc";
-        c.font = "12px sans-serif";
-        c.fillText("ไม่มีข้อมูลเส้นกราฟ Equity", 14, h / 2);
+      const w = Math.max(200, r.width);
+      const h = Math.max(120, r.height);
+      canvas.width = Math.round(w * d);
+      canvas.height = Math.round(h * d);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      return {{ ctx, w, h }};
+    }}
+
+    function drawMultiLine(canvas, seriesList, opts) {{
+      const box = prepCanvas(canvas);
+      if (!box) return;
+      const {{ ctx, w, h }} = box;
+      const valid = (seriesList || []).filter((s) => s.pts && s.pts.length >= 2);
+      if (!valid.length) {{
+        ctx.fillStyle = "#8b9eb7";
+        ctx.font = "12px sans-serif";
+        ctx.fillText("ไม่มีข้อมูลเส้นกราฟสำหรับโมเดลนี้", 16, h / 2);
         return;
       }}
-      let y0 = Math.min(0, ...pts), y1 = Math.max(0, ...pts);
-      if (y0 === y1) {{ y0 -= 1; y1 += 1; }}
-      const pad = (y1 - y0) * 0.08; y0 -= pad; y1 += pad;
-      const ml = 46, mr = 10, mt = 10, mb = 18;
-      const X = (i) => ml + (i / (pts.length - 1)) * (w - ml - mr);
-      const Y = (v) => h - mb - ((v - y0) / (y1 - y0)) * (h - mt - mb);
-      c.strokeStyle = "rgba(148,163,184,0.2)"; c.lineWidth = 1;
-      for (let k = 0; k <= 3; k++) {{
-        const v = y0 + (y1 - y0) * k / 3, y = Y(v);
-        c.beginPath(); c.moveTo(ml, y); c.lineTo(w - mr, y); c.stroke();
-        c.fillStyle = "#8fa3bc"; c.font = "10px ui-monospace, Menlo, monospace"; c.textAlign = "right";
-        c.fillText(v.toFixed(0) + "%", ml - 5, y + 3);
+      const unit = (opts && opts.unit) || "%";
+      const allVals = [];
+      valid.forEach((s) => s.pts.forEach((v) => allVals.push(Number(v))));
+      if (!opts || opts.includeZero !== false) allVals.push(0);
+      let y0 = Math.min(...allVals), y1 = Math.max(...allVals);
+      if (Math.abs(y1 - y0) < 1e-6) {{ y0 -= 1; y1 += 1; }}
+      const pad = (y1 - y0) * 0.08;
+      y0 -= pad; y1 += pad;
+      const ml = 54, mr = 14, mt = 14, mb = 24;
+      const plotW = w - ml - mr, plotH = h - mt - mb;
+      const Y = (v) => mt + ((y1 - v) / (y1 - y0)) * plotH;
+
+      // Grid lines
+      ctx.strokeStyle = "rgba(148,163,184,0.16)";
+      ctx.lineWidth = 1;
+      for (let k = 0; k <= 4; k++) {{
+        const v = y0 + (y1 - y0) * k / 4;
+        const y = Y(v);
+        ctx.beginPath(); ctx.moveTo(ml, y); ctx.lineTo(w - mr, y); ctx.stroke();
+        ctx.fillStyle = "#8b9eb7";
+        ctx.font = "10.5px ui-monospace, Menlo, monospace";
+        ctx.textAlign = "right";
+        const lbl = unit === "$" ? ("$" + v.toFixed(0)) : (unit === "ETH" ? v.toFixed(2) : (v.toFixed(1) + unit));
+        ctx.fillText(lbl, ml - 6, y + 3.5);
       }}
-      c.strokeStyle = "rgba(148,163,184,0.45)"; c.setLineDash([4, 4]);
-      c.beginPath(); c.moveTo(ml, Y(0)); c.lineTo(w - mr, Y(0)); c.stroke(); c.setLineDash([]);
-      c.strokeStyle = color; c.lineWidth = 2; c.beginPath();
-      pts.forEach((v, i) => {{ const px = X(i), py = Y(v); i ? c.lineTo(px, py) : c.moveTo(px, py); }});
-      c.stroke();
+
+      // Zero line
+      if (y0 < 0 && y1 > 0) {{
+        ctx.save();
+        ctx.strokeStyle = "rgba(148,163,184,0.42)";
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.moveTo(ml, Y(0)); ctx.lineTo(w - mr, Y(0)); ctx.stroke();
+        ctx.restore();
+      }}
+
+      // Optional IS|OOS split marker
+      if (opts && opts.oosRatio != null && opts.oosRatio > 0 && opts.oosRatio < 1) {{
+        const ox = ml + opts.oosRatio * plotW;
+        ctx.save();
+        ctx.strokeStyle = "rgba(234,179,8,0.65)";
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.moveTo(ox, mt); ctx.lineTo(ox, h - mb); ctx.stroke();
+        ctx.fillStyle = "#eab308";
+        ctx.font = "10px ui-monospace, Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText("OOS →", ox + 5, mt + 11);
+        ctx.restore();
+      }}
+
+      // Series
+      valid.forEach((ser) => {{
+        const pts = ser.pts;
+        const X = (i) => ml + (i / (pts.length - 1)) * plotW;
+        if (ser.fill) {{
+          ctx.save();
+          ctx.fillStyle = ser.fill;
+          ctx.beginPath();
+          const baseVal = ser.fillToZero ? Math.max(y0, Math.min(y1, 0)) : y0;
+          ctx.moveTo(X(0), Y(baseVal));
+          pts.forEach((v, i) => ctx.lineTo(X(i), Y(v)));
+          ctx.lineTo(X(pts.length - 1), Y(baseVal));
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }}
+        ctx.save();
+        ctx.strokeStyle = ser.color || "#3b82f6";
+        ctx.lineWidth = ser.width || 2;
+        if (ser.dashed) ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        pts.forEach((v, i) => {{
+          const px = X(i), py = Y(v);
+          i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+        }});
+        ctx.stroke();
+        ctx.restore();
+      }});
+
+      // Bottom legend
+      if (opts && opts.windowLabel) {{
+        ctx.fillStyle = "#8b9eb7";
+        ctx.font = "10px ui-monospace, Menlo, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(opts.windowLabel, ml, h - 7);
+      }}
+    }}
+
+    function drawCompareBars(canvas, items) {{
+      const box = prepCanvas(canvas);
+      if (!box) return;
+      const {{ ctx, w, h }} = box;
+      if (!items || !items.length) return;
+      const vals = items.map((it) => Number(it.val || 0));
+      vals.push(0);
+      let y0 = Math.min(...vals), y1 = Math.max(...vals);
+      if (Math.abs(y1 - y0) < 1e-6) {{ y0 = -1; y1 = 1; }}
+      const pad = (y1 - y0) * 0.14;
+      y0 -= pad; y1 += pad;
+      const ml = 48, mr = 14, mt = 18, mb = 28;
+      const plotW = w - ml - mr, plotH = h - mt - mb;
+      const Y = (v) => mt + ((y1 - v) / (y1 - y0)) * plotH;
+      const zeroY = Y(0);
+
+      ctx.strokeStyle = "rgba(148,163,184,0.28)";
+      ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(ml, zeroY); ctx.lineTo(w - mr, zeroY); ctx.stroke();
+
+      const step = plotW / items.length;
+      const barW = Math.max(18, Math.min(54, step * 0.56));
+      items.forEach((it, i) => {{
+        const v = Number(it.val || 0);
+        const bx = ml + i * step + (step - barW) / 2;
+        const by = Y(v);
+        const bh = Math.max(2, Math.abs(zeroY - by));
+        ctx.fillStyle = it.color || (v >= 0 ? "#22c55e" : "#ef4444");
+        ctx.fillRect(bx, v >= 0 ? by : zeroY, barW, bh);
+        ctx.fillStyle = "#eef3fa";
+        ctx.font = "10.5px ui-monospace, Menlo, monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(it.valText || v.toFixed(1), bx + barW / 2, v >= 0 ? (by - 5) : (zeroY + bh + 12));
+        ctx.fillStyle = "#8b9eb7";
+        ctx.font = "10.5px sans-serif";
+        ctx.fillText(it.label, bx + barW / 2, h - 8);
+      }});
+    }}
+
+    function openModelDetail(modelId) {{
+      if (!modelId) return;
+      ST.detailId = modelId;
+      ST.selectedId = modelId;
+      try {{ window.location.hash = "model=" + encodeURIComponent(modelId); }} catch (_e) {{}}
+      renderDetailView();
+      window.scrollTo({{ top: 0, behavior: "instant" }});
+    }}
+
+    function closeModelDetail() {{
+      ST.detailId = "";
+      try {{ history.replaceState(null, "", window.location.pathname + window.location.search); }} catch (_e) {{ window.location.hash = ""; }}
+      $("detail-view").classList.add("hidden");
+      $("catalog-view").classList.remove("hidden");
+      render();
+    }}
+
+    function renderDetailView() {{
+      const m = MODELS.find((x) => x.model_id === ST.detailId);
+      if (!m) {{
+        closeModelDetail();
+        return;
+      }}
+      $("catalog-view").classList.add("hidden");
+      $("detail-view").classList.remove("hidden");
+
+      const g = evalGate(m);
+      const isAlpha = m.track === "alpha";
+      const col = accentColor(m);
+      const list = ST.filteredList.length ? ST.filteredList : MODELS;
+      const idx = list.findIndex((x) => x.model_id === m.model_id);
+      const prevM = idx > 0 ? list[idx - 1] : null;
+      const nextM = (idx >= 0 && idx < list.length - 1) ? list[idx + 1] : null;
+      const winText = (m.window_start && m.window_end) ? `${{m.window_start}} → ${{m.window_end}} (${{num(m.days_covered, 0)}} วัน)` : `Batch ${{m.batch_date}}`;
+
+      const kpi6 = isAlpha ? `
+        <div class="card"><div class="kl">ผลตอบแทน OOS</div><div class="kv ${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 2)}}%</div><div class="ks">IS: ${{num(m.is_return_pct, 1)}}% · ${{m.oos_days || 0}}d OOS</div></div>
+        <div class="card"><div class="kl">OOS Sharpe (Ann)</div><div class="kv">${{num(m.oos_sharpe_ann, 2)}}</div><div class="ks">IS: ${{num(m.is_sharpe_ann, 2)}} · Full: ${{num(m.sharpe_daily_ann, 2)}}</div></div>
+        <div class="card"><div class="kl">กำไรสะสม / CAGR</div><div class="kv">${{num(m.total_return_pct, 1)}}%</div><div class="ks">CAGR ${{num(m.cagr_pct, 1)}}% · B&amp;H ${{num(m.buy_hold_return_pct, 1)}}%</div></div>
+        <div class="card"><div class="kl">Max Drawdown</div><div class="kv neg">-${{num(m.max_drawdown_pct, 2)}}%</div><div class="ks">OOS DD: -${{num(m.oos_max_drawdown_pct, 1)}}%</div></div>
+        <div class="card"><div class="kl">ความนิ่ง R² / Vol</div><div class="kv">${{num(m.equity_r2, 2)}}</div><div class="ks">Vol ${{num(m.ann_vol_pct, 1)}}%/yr · Ulcer ${{num(m.ulcer_index_pct, 1)}}%</div></div>
+        <div class="card"><div class="kl">Profit Factor / Win</div><div class="kv">${{num(m.profit_factor, 2)}}</div><div class="ks">${{m.trades}} trades · Win ${{num(m.win_rate_pct, 1)}}%</div></div>
+      ` : `
+        <div class="card"><div class="kl">Realized Cashflow</div><div class="kv pos">+$${{num(m.cashflow_net_usd, 2)}}</div><div class="ks">+${{num(m.primary_return_pct, 2)}}% · +$${{num(m.cashflow_per_30d_usd, 1)}}/30d</div></div>
+        <div class="card"><div class="kl">AVG Weekly CF</div><div class="kv pos">+$${{num(m.avg_weekly_cf_usd, 2)}}</div><div class="ks">Positive weeks: ${{num(m.weekly_positive_cf_pct, 1)}}%</div></div>
+        <div class="card"><div class="kl">MTM Return / CF÷DD</div><div class="kv">${{num(m.total_return_pct, 2)}}%</div><div class="ks">Ratio CF/DD: ${{num(m.cashflow_to_dd_ratio, 2)}}x</div></div>
+        <div class="card"><div class="kl">Max MTM DD</div><div class="kv neg">-${{num(m.max_drawdown_pct, 2)}}%</div><div class="ks">Crash Stress: ${{m.crash_dd_pct != null ? "-" + num(m.crash_dd_pct, 1) + "%" : "N/A"}}</div></div>
+        <div class="card"><div class="kl">ความนิ่ง R² / Vol</div><div class="kv">${{num(m.equity_r2, 2)}}</div><div class="ks">Vol ${{num(m.ann_vol_pct, 1)}}%/yr · Ulcer ${{num(m.ulcer_index_pct, 1)}}%</div></div>
+        <div class="card"><div class="kl">Closed Lots / Beta</div><div class="kv">${{Number(m.trades || 0).toLocaleString()}}</div><div class="ks">Beta ${{num(m.beta, 2)}} · Corr ${{num(m.corr, 2)}}</div></div>
+      `;
+
+      const chartsHtml = isAlpha ? `
+        <div class="chart-card">
+          <div class="chart-hdr"><span class="chart-t">Cumulative Equity (%) vs Underlying Benchmark</span><span class="chart-sub">Solid: Strategy · Dashed: Buy &amp; Hold</span></div>
+          <div class="chart-box"><canvas id="det-c1"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-hdr"><span class="chart-t">Underwater Drawdown (%)</span><span class="chart-sub">Max DD -${{num(m.max_drawdown_pct, 2)}}% · Ulcer ${{num(m.ulcer_index_pct, 2)}}%</span></div>
+          <div class="chart-box"><canvas id="det-c2"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-hdr"><span class="chart-t">In-Sample vs Out-of-Sample Comparison</span><span class="chart-sub">IS vs OOS Return &amp; Max DD (%)</span></div>
+          <div class="chart-box"><canvas id="det-c3"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-hdr"><span class="chart-t">Strategy vs Buy &amp; Hold Return Profile</span><span class="chart-sub">Excess Return: ${{m.excess_vs_buy_hold_pct >= 0 ? '+' : ''}}${{num(m.excess_vs_buy_hold_pct, 1)}}%</span></div>
+          <div class="chart-box"><canvas id="det-c4"></canvas></div>
+        </div>
+      ` : `
+        <div class="chart-card">
+          <div class="chart-hdr"><span class="chart-t">MTM Equity Return (%) vs ETH Benchmark</span><span class="chart-sub">Solid: Strategy MTM · Dashed: ETH Spot</span></div>
+          <div class="chart-box"><canvas id="det-c1"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-hdr"><span class="chart-t">Accumulated Realized Cashflow (USD)</span><span class="chart-sub">Net +$${{num(m.cashflow_net_usd, 2)}} · Avg +$${{num(m.avg_weekly_cf_usd, 2)}}/wk</span></div>
+          <div class="chart-box"><canvas id="det-c2"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-hdr"><span class="chart-t">Underwater MTM Drawdown (%)</span><span class="chart-sub">Max DD -${{num(m.max_drawdown_pct, 2)}}% · Crash DD ${{m.crash_dd_pct != null ? "-" + num(m.crash_dd_pct, 1) + "%" : "N/A"}}</span></div>
+          <div class="chart-box"><canvas id="det-c3"></canvas></div>
+        </div>
+        <div class="chart-card">
+          <div class="chart-hdr"><span class="chart-t">Inventory Exposure Over Time (ETH)</span><span class="chart-sub">Max ${{num(m.max_open_qty, 3)}} ETH · End ${{num(m.ending_open_qty, 3)}} ETH</span></div>
+          <div class="chart-box"><canvas id="det-c4"></canvas></div>
+        </div>
+      `;
+
+      const mReturnRows = isAlpha ? `
+        <tr><td>Out-of-Sample Return</td><td class="${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 2)}}%</td></tr>
+        <tr><td>In-Sample Return</td><td>${{num(m.is_return_pct, 2)}}%</td></tr>
+        <tr><td>Total Cumulative Return</td><td>${{num(m.total_return_pct, 2)}}%</td></tr>
+        <tr><td>CAGR (Annualized)</td><td>${{num(m.cagr_pct, 2)}}%</td></tr>
+        <tr><td>Buy &amp; Hold Return</td><td>${{num(m.buy_hold_return_pct, 2)}}%</td></tr>
+        <tr><td>Excess vs Buy &amp; Hold</td><td class="${{m.excess_vs_buy_hold_pct >= 0 ? 'pos' : 'neg'}}">${{m.excess_vs_buy_hold_pct >= 0 ? '+' : ''}}${{num(m.excess_vs_buy_hold_pct, 2)}}%</td></tr>
+        <tr><td>Sharpe / Sortino / Calmar</td><td>${{num(m.sharpe_daily_ann, 2)}} / ${{num(m.sortino_daily_ann, 2)}} / ${{num(m.calmar_ratio, 2)}}</td></tr>
+      ` : `
+        <tr><td>Realized Net Cashflow</td><td class="pos">+$${{num(m.cashflow_net_usd, 2)}} (+${{num(m.primary_return_pct, 2)}}%)</td></tr>
+        <tr><td>Cashflow per 30 Days</td><td class="pos">+$${{num(m.cashflow_per_30d_usd, 2)}}</td></tr>
+        <tr><td>Average Weekly Cashflow</td><td class="pos">+$${{num(m.avg_weekly_cf_usd, 2)}} (${{num(m.weekly_positive_cf_pct, 1)}}% +wk)</td></tr>
+        <tr><td>MTM Return (Net Equity)</td><td>${{num(m.total_return_pct, 2)}}%</td></tr>
+        <tr><td>Cashflow ÷ Max DD Ratio</td><td>${{num(m.cashflow_to_dd_ratio, 2)}}x</td></tr>
+        <tr><td>Sharpe / Sortino / Calmar</td><td>${{num(m.sharpe_daily_ann, 2)}} / ${{num(m.sortino_daily_ann, 2)}} / ${{num(m.calmar_ratio, 2)}}</td></tr>
+        <tr><td>Unrealized End / Worst</td><td>$${{num(m.unrealized_end_usd, 2)}} / $${{num(m.worst_unrealized_usd, 2)}}</td></tr>
+      `;
+
+      const mRiskRows = isAlpha ? `
+        <tr><td>Max Drawdown (Full)</td><td class="neg">-${{num(m.max_drawdown_pct, 2)}}%</td></tr>
+        <tr><td>IS Max DD / OOS Max DD</td><td>-${{num(m.is_max_drawdown_pct, 2)}}% / -${{num(m.oos_max_drawdown_pct, 2)}}%</td></tr>
+        <tr><td>Annualized Volatility</td><td>${{num(m.ann_vol_pct, 2)}}%</td></tr>
+        <tr><td>Ulcer Index</td><td>${{num(m.ulcer_index_pct, 2)}}%</td></tr>
+        <tr><td>Equity Smoothness (R²)</td><td>${{num(m.equity_r2, 3)}}</td></tr>
+        <tr><td>PSR vs Zero</td><td>${{num(m.psr_vs_zero, 3)}}</td></tr>
+        <tr><td>Beta / Correlation</td><td>${{num(m.beta, 2)}} / ${{num(m.corr, 2)}}</td></tr>
+      ` : `
+        <tr><td>Max MTM Drawdown</td><td class="neg">-${{num(m.max_drawdown_pct, 2)}}%</td></tr>
+        <tr><td>Crash Stress Max DD</td><td>${{m.crash_dd_pct != null ? "-" + num(m.crash_dd_pct, 2) + "%" : "N/A"}}</td></tr>
+        <tr><td>Liquidation Check</td><td class="${{m.would_liquidate ? 'neg' : 'pos'}}">${{m.would_liquidate ? "LIQUIDATED" : "SURVIVED"}}</td></tr>
+        <tr><td>Annualized Volatility</td><td>${{num(m.ann_vol_pct, 2)}}%</td></tr>
+        <tr><td>Ulcer Index</td><td>${{num(m.ulcer_index_pct, 2)}}%</td></tr>
+        <tr><td>Equity Smoothness (R²)</td><td>${{num(m.equity_r2, 3)}}</td></tr>
+        <tr><td>Beta / Corr vs ETH</td><td>${{num(m.beta, 2)}} / ${{num(m.corr, 2)}}</td></tr>
+      `;
+
+      const mExecRows = isAlpha ? `
+        <tr><td>Total Trades (L / S)</td><td>${{m.trades}} (${{m.long_trades || 0}} / ${{m.short_trades || 0}})</td></tr>
+        <tr><td>Win Rate</td><td>${{num(m.win_rate_pct, 1)}}%</td></tr>
+        <tr><td>Profit Factor</td><td>${{num(m.profit_factor, 2)}}</td></tr>
+        <tr><td>Avg Trade Return</td><td>${{num(m.avg_trade_pct, 3)}}%</td></tr>
+        <tr><td>Avg Hold Duration</td><td>${{num(m.avg_hold_bars, 1)}} bars</td></tr>
+        <tr><td>Market Exposure</td><td>${{num(m.exposure_pct, 1)}}%</td></tr>
+        <tr><td>Window / Timeframe</td><td>${{esc(m.timeframe)}} · ${{num(m.days_covered, 0)}}d</td></tr>
+      ` : `
+        <tr><td>Closed Grid Lots</td><td>${{Number(m.trades || 0).toLocaleString()}}</td></tr>
+        <tr><td>Win Rate (Closed Lots)</td><td class="pos">${{num(m.win_rate_pct, 1)}}%</td></tr>
+        <tr><td>Avg Hold Time</td><td>${{num(m.avg_hold_minutes, 0)}} min</td></tr>
+        <tr><td>Max Capital Utilization</td><td>${{num(m.exposure_pct, 1)}}%</td></tr>
+        <tr><td>Total Turnover</td><td>$${{Number(m.turnover_usd || 0).toLocaleString()}}</td></tr>
+        <tr><td>Total Fees Paid</td><td>$${{num(m.fees_paid, 2)}}</td></tr>
+        <tr><td>Cumulative Funding PnL</td><td>$${{num(m.funding_pnl, 2)}}</td></tr>
+      `;
+
+      const conds = (m.conditions || []).map((c) => `<li>${{esc(c)}}</li>`).join("");
+      const repBtn = m.report_href ? `<a class="btn" href="${{esc(m.report_href)}}" target="_blank" rel="noopener">เปิด Report (.md)</a>` : "";
+
+      $("detail-view").innerHTML = `
+        <div class="detail-bar">
+          <div>
+            <div class="btn-row" style="margin-bottom:6px;">
+              <button type="button" class="btn" id="btn-back-lib">← กลับหน้าห้องสมุดโมเดล</button>
+              ${{catBadge(m)}}
+              <span class="badge ${{g.pass ? 'b-pass' : 'b-fail'}}">${{g.pass ? 'PASS GATE' : 'FAIL: ' + esc(g.reasons.join(', '))}}</span>
+              <span class="mut mono" style="font-size:12px;">Trial #${{m.trial_number}} · ${{esc(winText)}}</span>
+            </div>
+            <div class="detail-title">${{esc(m.title)}}</div>
+            <div class="mut mono" style="font-size:12px;">${{esc(m.model_id)}}</div>
+          </div>
+          <div class="btn-row">
+            ${{prevM ? `<button type="button" class="btn" id="btn-prev-m">← ก่อนหน้า</button>` : ""}}
+            ${{nextM ? `<button type="button" class="btn" id="btn-next-m">ถัดไป →</button>` : ""}}
+            <a class="btn pri" href="${{esc(m.dashboard_href)}}">เปิด 9-Panel วันทดสอบ</a>
+            <a class="btn" href="${{esc(m.top9_href)}}">ดู Top-9</a>
+            ${{repBtn}}
+          </div>
+        </div>
+
+        <section class="kpis-6">${{kpi6}}</section>
+        <section class="chart-grid">${{chartsHtml}}</section>
+
+        <section class="matrix-3">
+          <div class="card"><h2 style="margin-bottom:8px;">Return &amp; Efficiency Matrix</h2><table class="kv-tbl">${{mReturnRows}}</table></div>
+          <div class="card"><h2 style="margin-bottom:8px;">Risk &amp; Stability Matrix</h2><table class="kv-tbl">${{mRiskRows}}</table></div>
+          <div class="card"><h2 style="margin-bottom:8px;">Execution &amp; Cost Matrix</h2><table class="kv-tbl">${{mExecRows}}</table></div>
+        </section>
+
+        <section class="detail-2">
+          <div class="card" style="display:flex;flex-direction:column;gap:12px;">
+            <h2>สเปกกลยุทธ์และเงื่อนไขการทำงาน (Strategy Blueprint)</h2>
+            <div class="sgrid">
+              <div class="sbox"><div class="ml">ระยะเข้า (Entry)</div><div class="sv">${{esc(m.entry_rule || "-")}}</div></div>
+              <div class="sbox"><div class="ml">ระยะออก (Exit / TP)</div><div class="sv">${{esc(m.exit_rule || "-")}}</div></div>
+              <div class="sbox sbox-full"><div class="ml">ขนาดไม้ (Order Size &amp; Cap)</div><div class="sv">${{esc(m.size_rule || "-")}}</div></div>
+              <div class="sbox sbox-full"><div class="ml">วิธีคำนวณ Signal</div><div class="sv">${{esc(m.signal_formula || "-")}}</div></div>
+            </div>
+            ${{m.hypothesis ? `<div class="mbox"><div class="ml">สมมติฐานกลยุทธ์ (Hypothesis)</div><div class="sv" style="font-weight:500;">${{esc(m.hypothesis)}}</div></div>` : ""}}
+            <div>
+              <div class="ml">เงื่อนไขและพารามิเตอร์ฉบับเต็ม</div>
+              <ul class="cond-list">${{conds}}</ul>
+            </div>
+          </div>
+          <div class="card" style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <h2>Spec JSON &amp; Reproducible CLI</h2>
+              <button type="button" class="btn" id="btn-copy-cli" style="padding:5px 10px;font-size:11.5px;">คัดลอก CLI</button>
+            </div>
+            <pre class="code" style="max-height:360px;">${{esc(m.reuse_cmd)}}\n\n${{esc(JSON.stringify(m.spec || {{}}, null, 2))}}</pre>
+          </div>
+        </section>
+      `;
+
+      $("btn-back-lib").onclick = closeModelDetail;
+      if (prevM && $("btn-prev-m")) $("btn-prev-m").onclick = () => openModelDetail(prevM.model_id);
+      if (nextM && $("btn-next-m")) $("btn-next-m").onclick = () => openModelDetail(nextM.model_id);
+      if ($("btn-copy-cli")) {{
+        $("btn-copy-cli").onclick = () => {{
+          try {{ navigator.clipboard.writeText(m.reuse_cmd || ""); $("btn-copy-cli").textContent = "คัดลอกแล้ว"; }} catch (_e) {{}}
+        }};
+      }}
+
+      requestAnimationFrame(() => {{
+        if (isAlpha) {{
+          drawMultiLine($("det-c1"), [
+            {{ pts: m.bench_spark, color: "#94a3b8", width: 1.5, dashed: true }},
+            {{ pts: m.spark, color: col, width: 2.2 }}
+          ], {{ unit: "%", oosRatio: m.oos_ratio, windowLabel: winText }});
+          drawMultiLine($("det-c2"), [
+            {{ pts: m.dd_spark, color: "#ef4444", width: 1.8, fill: "rgba(239,68,68,0.16)", fillToZero: true }}
+          ], {{ unit: "%", oosRatio: m.oos_ratio, windowLabel: "Underwater Drawdown" }});
+          drawCompareBars($("det-c3"), [
+            {{ label: "IS Return%", val: m.is_return_pct, valText: num(m.is_return_pct, 1) + "%", color: "#3b82f6" }},
+            {{ label: "OOS Return%", val: m.primary_return_pct, valText: num(m.primary_return_pct, 1) + "%", color: m.primary_return_pct >= 0 ? "#22c55e" : "#ef4444" }},
+            {{ label: "IS MaxDD%", val: -Math.abs(m.is_max_drawdown_pct || 0), valText: "-" + num(m.is_max_drawdown_pct, 1) + "%", color: "#f59e0b" }},
+            {{ label: "OOS MaxDD%", val: -Math.abs(m.oos_max_drawdown_pct || 0), valText: "-" + num(m.oos_max_drawdown_pct, 1) + "%", color: "#ef4444" }}
+          ]);
+          drawCompareBars($("det-c4"), [
+            {{ label: "Strategy%", val: m.total_return_pct, valText: num(m.total_return_pct, 1) + "%", color: col }},
+            {{ label: "Buy&Hold%", val: m.buy_hold_return_pct, valText: num(m.buy_hold_return_pct, 1) + "%", color: "#94a3b8" }},
+            {{ label: "Excess%", val: m.excess_vs_buy_hold_pct, valText: num(m.excess_vs_buy_hold_pct, 1) + "%", color: m.excess_vs_buy_hold_pct >= 0 ? "#22c55e" : "#ef4444" }},
+            {{ label: "Vol/yr%", val: m.ann_vol_pct, valText: num(m.ann_vol_pct, 1) + "%", color: "#a855f7" }}
+          ]);
+        }} else {{
+          drawMultiLine($("det-c1"), [
+            {{ pts: m.bench_spark, color: "#eab308", width: 1.5, dashed: true }},
+            {{ pts: m.spark, color: "#3b82f6", width: 2.2 }}
+          ], {{ unit: "%", windowLabel: winText }});
+          drawMultiLine($("det-c2"), [
+            {{ pts: m.cf_spark, color: "#22c55e", width: 2.2, fill: "rgba(34,197,94,0.16)", fillToZero: true }}
+          ], {{ unit: "$", windowLabel: "Realized Cashflow (USD)" }});
+          drawMultiLine($("det-c3"), [
+            {{ pts: m.dd_spark, color: "#ef4444", width: 1.8, fill: "rgba(239,68,68,0.16)", fillToZero: true }}
+          ], {{ unit: "%", windowLabel: "MTM Underwater Drawdown" }});
+          drawMultiLine($("det-c4"), [
+            {{ pts: m.inv_spark, color: "#06b6d4", width: 1.9, fill: "rgba(6,182,212,0.16)", fillToZero: true }}
+          ], {{ unit: "ETH", windowLabel: "Open Inventory (ETH)" }});
+        }}
+      }});
     }}
 
     function renderDossier(m) {{
@@ -690,46 +1290,29 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
       }}
       const g = evalGate(m);
       const isAlpha = m.track === "alpha";
-      const sparkColor = m.category === "ALPHA_XAUUSD" ? "#f59e0b" : (m.category === "ALPHA_ETHUSDT" ? "#06b6d4" : (m.category === "ALPHA_NASDAQ" ? "#a855f7" : "#3b82f6"));
+      const col = accentColor(m);
       const metricsHtml = isAlpha ? `
         <div class="mbox"><div class="ml">กำไร OOS</div><div class="mv ${{m.primary_return_pct >= 0 ? 'pos' : 'neg'}}">${{m.primary_return_pct >= 0 ? '+' : ''}}${{num(m.primary_return_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">OOS / IS Sharpe</div><div class="mv">${{num(m.oos_sharpe_ann)}} / ${{num(m.is_sharpe_ann)}}</div></div>
         <div class="mbox"><div class="ml">กำไรรวม / CAGR</div><div class="mv">${{num(m.total_return_pct, 1)}}% / ${{num(m.cagr_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">Max DD</div><div class="mv neg">-${{num(m.max_drawdown_pct, 1)}}%</div></div>
-        <div class="mbox"><div class="ml">ความแกว่งพอร์ต (Vol/ปี)</div><div class="mv">${{num(m.ann_vol_pct, 1)}}%</div></div>
+        <div class="mbox"><div class="ml">ความแกว่ง (Vol/ปี)</div><div class="mv">${{num(m.ann_vol_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">ความนิ่ง R² / Ulcer</div><div class="mv">${{num(m.equity_r2, 2)}} / ${{num(m.ulcer_index_pct, 1)}}%</div></div>
-        <div class="mbox"><div class="ml">จำนวนเทรด / Win%</div><div class="mv">${{m.trades}} (${{num(m.win_rate_pct, 1)}}%)</div></div>
-        <div class="mbox"><div class="ml">Profit Factor</div><div class="mv">${{num(m.profit_factor, 2)}}</div></div>
-        <div class="mbox"><div class="ml">Beta / Corr</div><div class="mv">${{num(m.beta, 2)}} / ${{num(m.corr, 2)}}</div></div>
       ` : `
         <div class="mbox"><div class="ml">Realized Cashflow</div><div class="mv pos">+$${{num(m.cashflow_net_usd, 0)}}</div></div>
         <div class="mbox"><div class="ml">AVG Weekly CF</div><div class="mv pos">+$${{num(m.avg_weekly_cf_usd, 1)}}/wk</div></div>
-        <div class="mbox"><div class="ml">MTM Return / CF÷DD</div><div class="mv">${{num(m.total_return_pct, 1)}}% · ${{num(m.cashflow_to_dd_ratio, 2)}}x</div></div>
+        <div class="mbox"><div class="ml">MTM / CF÷DD</div><div class="mv">${{num(m.total_return_pct, 1)}}% · ${{num(m.cashflow_to_dd_ratio, 2)}}x</div></div>
         <div class="mbox"><div class="ml">Max MTM DD</div><div class="mv neg">-${{num(m.max_drawdown_pct, 1)}}%</div></div>
-        <div class="mbox"><div class="ml">ความแกว่งพอร์ต (Vol/ปี)</div><div class="mv">${{num(m.ann_vol_pct, 1)}}%</div></div>
+        <div class="mbox"><div class="ml">ความแกว่ง (Vol/ปี)</div><div class="mv">${{num(m.ann_vol_pct, 1)}}%</div></div>
         <div class="mbox"><div class="ml">ความนิ่ง R² / Ulcer</div><div class="mv">${{num(m.equity_r2, 2)}} / ${{num(m.ulcer_index_pct, 1)}}%</div></div>
-        <div class="mbox"><div class="ml">Crash Stress DD</div><div class="mv">${{m.crash_dd_pct != null ? num(m.crash_dd_pct, 1) + "%" : "N/A"}}</div></div>
-        <div class="mbox"><div class="ml">Trades (Win%)</div><div class="mv">${{Number(m.trades || 0).toLocaleString()}} (${{num(m.win_rate_pct, 1)}}%)</div></div>
-        <div class="mbox"><div class="ml">Beta / Corr vs ETH</div><div class="mv">${{num(m.beta, 2)}} / ${{num(m.corr, 2)}}</div></div>
       `;
 
-      const conds = (m.conditions || []).map((c) => `<li>${{esc(c)}}</li>`).join("");
-      const hypBlock = m.hypothesis
-        ? `<div class="mbox"><div class="ml">สมมติฐานกลยุทธ์ (Hypothesis)</div><div style="margin-top:3px;font-size:12.5px;">${{esc(m.hypothesis)}}</div></div>`
-        : "";
-      const repBtn = m.report_href
-        ? `<a class="btn" href="${{esc(m.report_href)}}" target="_blank" rel="noopener">📄 เปิด Report (.md)</a>`
-        : "";
-
       const specCards = `
-        <div>
-          <div style="font-weight:700;font-size:13px;margin-bottom:6px;">สรุปสเปกอ่านง่าย (เข้า / ออก / ขนาดไม้ / วิธีคำนวณ Signal)</div>
-          <div class="sgrid">
-            <div class="sbox"><div class="ml">📥 ระยะเข้า (Entry)</div><div class="sv">${{esc(m.entry_rule || "-")}}</div></div>
-            <div class="sbox"><div class="ml">📤 ระยะออก (Exit / TP)</div><div class="sv">${{esc(m.exit_rule || "-")}}</div></div>
-            <div class="sbox sbox-full"><div class="ml">⚖️ ขนาดไม้ (Order Size &amp; Cap)</div><div class="sv">${{esc(m.size_rule || "-")}}</div></div>
-            <div class="sbox sbox-full"><div class="ml">🧮 วิธีคำนวณ Signal</div><div class="sv">${{esc(m.signal_formula || "-")}}</div></div>
-          </div>
+        <div class="sgrid">
+          <div class="sbox"><div class="ml">ระยะเข้า (Entry)</div><div class="sv">${{esc(m.entry_rule || "-")}}</div></div>
+          <div class="sbox"><div class="ml">ระยะออก (Exit / TP)</div><div class="sv">${{esc(m.exit_rule || "-")}}</div></div>
+          <div class="sbox sbox-full"><div class="ml">ขนาดไม้ (Order Size &amp; Cap)</div><div class="sv">${{esc(m.size_rule || "-")}}</div></div>
+          <div class="sbox sbox-full"><div class="ml">วิธีคำนวณ Signal</div><div class="sv">${{esc(m.signal_formula || "-")}}</div></div>
         </div>
       `;
 
@@ -744,28 +1327,24 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         </div>
         <div class="spark-box"><canvas id="lib-spark"></canvas></div>
         <div class="btn-row">
-          <a class="btn pri" href="${{esc(m.dashboard_href)}}">📊 เปิด Dashboard 9-Panel วันทดสอบ</a>
-          <a class="btn" href="${{esc(m.top9_href)}}">🏆 ดู Top-9 9-Panel</a>
-          ${{repBtn}}
+          <button type="button" class="btn pri" id="btn-open-detail" style="flex:1;">เปิด Dashboard ละเอียดรายโมเดล →</button>
+          <a class="btn" href="${{esc(m.dashboard_href)}}">9-Panel วันทดสอบ</a>
         </div>
-        ${{specCards}}
         <div class="mgrid">${{metricsHtml}}</div>
-        ${{hypBlock}}
-        <div>
-          <div style="font-weight:700;font-size:13px;">เงื่อนไขกลยุทธ์และพารามิเตอร์ (Conditions)</div>
-          <ul class="cond-list">${{conds}}</ul>
-        </div>
-        <div>
-          <div class="ml" style="margin-bottom:4px;">Spec JSON &amp; CLI</div>
-          <pre class="code">${{esc(m.reuse_cmd)}}\n\n${{esc(JSON.stringify(m.spec || {{}}, null, 2))}}</pre>
-        </div>
+        ${{specCards}}
       `;
-      requestAnimationFrame(() => drawSpark($("lib-spark"), m.spark, sparkColor));
+      $("btn-open-detail").onclick = () => openModelDetail(m.model_id);
+      requestAnimationFrame(() => {{
+        drawMultiLine($("lib-spark"), [
+          {{ pts: m.bench_spark, color: "rgba(148,163,184,0.45)", width: 1.2, dashed: true }},
+          {{ pts: m.spark, color: col, width: 2 }}
+        ], {{ unit: "%", oosRatio: m.oos_ratio }});
+      }});
     }}
 
     function render() {{
       const q = ST.q.trim().toLowerCase();
-      let list = MODELS.filter((m) => {{
+      const list = MODELS.filter((m) => {{
         if (ST.cat !== "ALL" && m.category !== ST.cat) return false;
         if (q) {{
           const hay = `${{m.model_id}} ${{m.title}} ${{m.family}} ${{m.symbol}} ${{m.timeframe}} ${{m.hypothesis}} ${{m.entry_rule || ""}} ${{m.exit_rule || ""}} ${{m.size_rule || ""}} ${{m.signal_formula || ""}} ${{(m.conditions || []).join(" ")}}`.toLowerCase();
@@ -789,15 +1368,16 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         if (ST.sort === "vol") return a.ann_vol_pct - b.ann_vol_pct;
         return String(b.batch_date).localeCompare(String(a.batch_date)) || (b.trial_number - a.trial_number);
       }});
+      ST.filteredList = list;
 
       const passAll = list.filter((m) => evalGate(m).pass);
       const avgVol = list.length ? list.reduce((s, m) => s + Number(m.ann_vol_pct || 0), 0) / list.length : 0;
       const bestStab = list.reduce((a, m) => (!a || m.equity_r2 > a.equity_r2) ? m : a, null);
       $("kpis").innerHTML = `
-        <div class="card"><div class="kl">โมเดลในห้องสมุด (Alpha ${{DATA.alpha_count}} · Beta ${{DATA.beta_count}})</div><div class="kv">${{DATA.total_models}} โมเดล</div></div>
-        <div class="card"><div class="kl">ผ่าน Gate ปัจจุบัน (ในชุดที่แสดง)</div><div class="kv pos">${{passAll.length}} / ${{list.length}}</div></div>
-        <div class="card"><div class="kl">ความแกว่งพอร์ตเฉลี่ย (Vol/ปี)</div><div class="kv">${{avgVol.toFixed(1)}}%</div></div>
-        <div class="card"><div class="kl">ความนิ่งสูงสุด (Equity R²)</div><div class="kv" style="font-size:15px;">${{bestStab ? num(bestStab.equity_r2, 2) + " · " + esc(bestStab.title) : "–"}}</div></div>
+        <div class="card"><div class="kl">โมเดลในห้องสมุดทั้งหมด</div><div class="kv">${{DATA.total_models.toLocaleString()}}</div><div class="ks">Alpha ${{DATA.alpha_count}} · Beta ${{DATA.beta_count}}</div></div>
+        <div class="card"><div class="kl">ผ่าน Gate ปัจจุบัน</div><div class="kv pos">${{passAll.length}} / ${{list.length}}</div><div class="ks">DD ≤ ${{ST.maxDd}}% · Vol ≤ ${{ST.maxVol}}%</div></div>
+        <div class="card"><div class="kl">ความแกว่งพอร์ตเฉลี่ย (Vol/ปี)</div><div class="kv">${{avgVol.toFixed(1)}}%</div><div class="ks">คำนวณจากชุดที่กรองอยู่</div></div>
+        <div class="card"><div class="kl">ความนิ่งสูงสุด (Equity R²)</div><div class="kv" style="font-size:16px;">${{bestStab ? num(bestStab.equity_r2, 2) : "–"}}</div><div class="ks" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${{bestStab ? esc(bestStab.title) : "–"}}</div></div>
       `;
       $("f-count").textContent = `แสดง ${{list.length}} จาก ${{MODELS.length}} โมเดล`;
 
@@ -815,21 +1395,48 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
           <td class="l"><div class="lib-name" title="${{esc(m.title)}}"><b>${{esc(m.title)}}</b></div><div class="mut mono lib-name" style="font-size:11px;" title="${{esc(m.model_id)}}">${{esc(m.model_id)}}</div></td>
           <td class="mono">${{esc(m.batch_date)}}</td>
           <td class="mono">${{perf}}</td>
-          <td class="mono">-${{num(m.max_drawdown_pct, 1)}}%</td>
+          <td class="mono neg">-${{num(m.max_drawdown_pct, 1)}}%</td>
           <td class="mono">${{num(m.ann_vol_pct, 1)}}%</td>
           <td class="mono">${{num(m.equity_r2, 2)}}</td>
           <td><span class="badge ${{g.pass ? 'b-pass' : 'b-fail'}}">${{g.pass ? 'PASS' : 'FAIL'}}</span></td>
+          <td><button type="button" class="open-mini" data-open="${{esc(m.model_id)}}">Dashboard</button></td>
         </tr>`;
-      }}).join("") || `<tr><td colspan="8" class="l mut" style="padding:18px;">ไม่พบโมเดลที่ตรงกับตัวกรอง</td></tr>`;
+      }}).join("") || `<tr><td colspan="9" class="l mut" style="padding:18px;">ไม่พบโมเดลที่ตรงกับตัวกรอง</td></tr>`;
 
       tbody.querySelectorAll("tr[data-id]").forEach((tr) => {{
-        tr.onclick = () => {{
+        tr.onclick = (ev) => {{
+          if (ev.target && ev.target.closest && ev.target.closest("button[data-open]")) return;
           ST.selectedId = tr.dataset.id;
           tbody.querySelectorAll("tr").forEach((r) => r.classList.toggle("sel", r.dataset.id === ST.selectedId));
           renderDossier(MODELS.find((x) => x.model_id === ST.selectedId));
         }};
+        tr.ondblclick = () => openModelDetail(tr.dataset.id);
+      }});
+      tbody.querySelectorAll("button[data-open]").forEach((btn) => {{
+        btn.onclick = () => openModelDetail(btn.getAttribute("data-open"));
       }});
       renderDossier(list.find((x) => x.model_id === ST.selectedId) || list[0] || null);
+    }}
+
+    function syncFromHash() {{
+      const h = (window.location.hash || "").replace(/^#/, "");
+      const params = new URLSearchParams(h);
+      const mid = params.get("model");
+      const cat = params.get("cat");
+      if (cat && ["ALL", "ALPHA_XAUUSD", "ALPHA_ETHUSDT", "ALPHA_NASDAQ", "BETA_ETH_GRID"].includes(cat)) {{
+        ST.cat = cat;
+        document.querySelectorAll("#cat-pills .pill").forEach((x) => x.classList.toggle("on", x.dataset.cat === cat));
+      }}
+      if (mid && MODELS.some((m) => m.model_id === mid)) {{
+        ST.detailId = mid;
+        ST.selectedId = mid;
+        renderDetailView();
+      }} else {{
+        ST.detailId = "";
+        $("detail-view").classList.add("hidden");
+        $("catalog-view").classList.remove("hidden");
+        render();
+      }}
     }}
 
     document.querySelectorAll("#cat-pills .pill").forEach((b) => {{
@@ -838,6 +1445,9 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
         document.querySelectorAll("#cat-pills .pill").forEach((x) => x.classList.toggle("on", x === b));
         render();
       }};
+    }});
+    $("nav-lib").addEventListener("click", (ev) => {{
+      if (ST.detailId) {{ ev.preventDefault(); closeModelDetail(); }}
     }});
     $("q-search").addEventListener("input", (e) => {{ ST.q = e.target.value; render(); }});
     $("q-sort").addEventListener("change", (e) => {{ ST.sort = e.target.value; render(); }});
@@ -857,14 +1467,18 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     }};
     $("theme-toggle").addEventListener("click", () => {{
       document.body.classList.toggle("light");
-      try {{ localStorage.setItem("am_theme", document.body.classList.contains("light") ? "light" : "dark"); }} catch (_e) {{}}
+      try {{ localStorage.setItem("wt_lab_theme", document.body.classList.contains("light") ? "light" : "dark"); }} catch (_e) {{}}
     }});
-    try {{ if (localStorage.getItem("am_theme") === "light") document.body.classList.add("light"); }} catch (_e) {{}}
+    try {{ if (localStorage.getItem("wt_lab_theme") === "light") document.body.classList.add("light"); }} catch (_e) {{}}
+    window.addEventListener("hashchange", syncFromHash);
     window.addEventListener("resize", () => {{
-      const cur = MODELS.find((x) => x.model_id === ST.selectedId);
-      if (cur) renderDossier(cur);
+      if (ST.detailId) {{ renderDetailView(); }}
+      else {{
+        const cur = MODELS.find((x) => x.model_id === ST.selectedId);
+        if (cur) renderDossier(cur);
+      }}
     }});
-    render();
+    syncFromHash();
   </script>
 </body>
 </html>

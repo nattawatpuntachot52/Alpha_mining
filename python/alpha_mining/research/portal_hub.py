@@ -405,7 +405,7 @@ def collect_unified_portal_payload(
 
 
 def render_unified_portal_html(payload: dict[str, Any]) -> str:
-    """Render an ultra-clean, zero-redundancy Home Portal with 3 direct category cards."""
+    """Render WriteTime Research Lab Home Portal (`index.html`) with Research Matrix & 4 Track Dashboards."""
     safe_json = _safe_inline_json(payload)
     alpha = payload.get("alpha") or {}
     beta = payload.get("beta") or {}
@@ -422,166 +422,301 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Alpha_mining — หน้าหลักสรุปหมวดหมู่ (Alpha &amp; Beta)</title>
+  <title>WriteTime Research Lab — Quantitative Research Portal (Alpha &amp; Beta)</title>
   <style>
     :root {{
-      --bg: #0b1017;
-      --nav: #111824;
-      --card: #131c2a;
-      --surf: #1a2638;
-      --bd: #27364b;
-      --fg: #ecf2f9;
-      --mut: #8fa3bc;
-      --gold: #f59e0b;
-      --gold-soft: rgba(245, 158, 11, 0.14);
+      --bg: #090d14;
+      --nav: #0e141f;
+      --card: #111824;
+      --surf: #162030;
+      --surf-hi: #1c293d;
+      --bd: #223044;
+      --bd-hi: #324663;
+      --fg: #eef3fa;
+      --fg-2: #c5d2e3;
+      --mut: #8b9eb7;
+      --gold: #eab308;
+      --gold-soft: rgba(234, 179, 8, 0.13);
       --cyan: #06b6d4;
-      --cyan-soft: rgba(6, 182, 212, 0.14);
+      --cyan-soft: rgba(6, 182, 212, 0.13);
       --blue: #3b82f6;
       --blue-soft: rgba(59, 130, 246, 0.14);
       --purple: #a855f7;
       --purple-soft: rgba(168, 85, 247, 0.14);
       --ok: #22c55e;
+      --ok-soft: rgba(34, 197, 94, 0.13);
       --warn: #eab308;
+      --err: #ef4444;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans Thai", sans-serif;
     }}
     body.light {{
-      --bg: #f3f6fb;
+      --bg: #f5f7fb;
       --nav: #ffffff;
       --card: #ffffff;
-      --surf: #eef3f9;
-      --bd: #d5dfec;
+      --surf: #f0f4f9;
+      --surf-hi: #e6edf6;
+      --bd: #d7e0ec;
+      --bd-hi: #b8c7dc;
       --fg: #0f172a;
+      --fg-2: #334155;
       --mut: #52637a;
-      --gold: #d97706;
-      --gold-soft: rgba(217, 119, 6, 0.10);
-      --cyan: #0891b2;
-      --cyan-soft: rgba(8, 145, 178, 0.10);
-      --blue: #2563eb;
-      --blue-soft: rgba(37, 99, 235, 0.10);
+      --gold: #b45309;
+      --gold-soft: rgba(180, 83, 9, 0.10);
+      --cyan: #0e7490;
+      --cyan-soft: rgba(14, 116, 144, 0.10);
+      --blue: #1d4ed8;
+      --blue-soft: rgba(29, 78, 216, 0.10);
       --purple: #7e22ce;
       --purple-soft: rgba(126, 34, 206, 0.10);
-      --ok: #16a34a;
-      --warn: #ca8a04;
+      --ok: #15803d;
+      --ok-soft: rgba(21, 128, 61, 0.10);
+      --warn: #a16207;
+      --err: #b91c1c;
     }}
     * {{ box-sizing: border-box; }}
+    html {{ color-scheme: dark; }}
+    body.light {{ color-scheme: light; }}
     body {{
       margin: 0;
       background: var(--bg);
       color: var(--fg);
-      font: 14px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font: 14px/1.55 var(--sans);
+      -webkit-font-smoothing: antialiased;
     }}
+    a {{ color: inherit; }}
+    :focus-visible {{ outline: 2px solid var(--cyan); outline-offset: 2px; border-radius: 6px; }}
+    @media (prefers-reduced-motion: reduce) {{
+      *, *::before, *::after {{ transition: none !important; animation: none !important; }}
+    }}
+
+    /* Top Navigation */
     .topnav {{
       position: sticky; top: 0; z-index: 20;
       background: var(--nav); border-bottom: 1px solid var(--bd);
-      padding: 12px 20px;
+      padding: 12px 24px;
     }}
     .topnav-in {{
-      max-width: 1280px; margin: 0 auto;
-      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px;
+      max-width: 1340px; margin: 0 auto;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
     }}
-    .brand {{ font-size: 16px; font-weight: 800; color: var(--fg); text-decoration: none; }}
-    .menu {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
+    .brand {{
+      display: inline-flex; align-items: center; gap: 10px;
+      text-decoration: none; color: var(--fg);
+    }}
+    .brand-mark {{
+      width: 30px; height: 30px; border-radius: 8px;
+      background: var(--surf-hi); border: 1px solid var(--bd-hi);
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }}
+    .brand-text {{ display: flex; flex-direction: column; line-height: 1.15; }}
+    .brand-name {{ font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }}
+    .brand-tag {{ font-size: 10.5px; font-weight: 600; color: var(--mut); letter-spacing: 0.04em; text-transform: uppercase; }}
+    .menu {{ display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }}
     .m-link {{
-      padding: 7px 14px; border-radius: 999px; border: 1px solid var(--bd);
-      background: var(--surf); color: var(--fg); text-decoration: none;
-      font-size: 13px; font-weight: 700;
+      padding: 7px 13px; border-radius: 8px; border: 1px solid transparent;
+      color: var(--fg-2); text-decoration: none;
+      font-size: 13px; font-weight: 600; transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
     }}
-    .m-link.active {{ background: var(--fg); color: var(--bg); border-color: var(--fg); }}
-    .m-link:hover {{ filter: brightness(1.1); }}
+    .m-link:hover {{ background: var(--surf); border-color: var(--bd); color: var(--fg); }}
+    .m-link.active {{ background: var(--fg); color: var(--bg); border-color: var(--fg); font-weight: 700; }}
     .theme-btn {{
-      cursor: pointer; padding: 7px 12px; border-radius: 999px;
-      border: 1px solid var(--bd); background: transparent; color: var(--mut); font-weight: 700; font-size: 12px;
+      cursor: pointer; padding: 7px 12px; border-radius: 8px;
+      border: 1px solid var(--bd); background: var(--surf); color: var(--fg-2);
+      font-weight: 600; font-size: 12px; transition: border-color 0.15s ease, color 0.15s ease;
     }}
-    .wrap {{ max-width: 1280px; margin: 24px auto 48px; padding: 0 20px; display: flex; flex-direction: column; gap: 22px; }}
-    .intro h1 {{ margin: 0; font-size: 22px; font-weight: 800; }}
-    .intro p {{ margin: 4px 0 0; color: var(--mut); font-size: 14px; }}
-    .cats {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; }}
+    .theme-btn:hover {{ border-color: var(--bd-hi); color: var(--fg); }}
+
+    /* Layout */
+    .wrap {{
+      max-width: 1340px; margin: 24px auto 56px; padding: 0 24px;
+      display: flex; flex-direction: column; gap: 24px;
+    }}
+
+    /* Lab Masthead */
+    .masthead {{
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 18px;
+      padding-bottom: 18px; border-bottom: 1px solid var(--bd);
+    }}
+    .masthead h1 {{
+      margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; text-wrap: balance;
+    }}
+    .masthead p {{
+      margin: 6px 0 0; color: var(--mut); font-size: 14px; max-width: 68ch; text-wrap: pretty;
+    }}
+    .mast-actions {{ display: flex; flex-wrap: wrap; gap: 10px; }}
+    .btn-pri {{
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 16px; border-radius: 9px;
+      background: var(--blue); border: 1px solid var(--blue); color: #ffffff;
+      text-decoration: none; font-size: 13.5px; font-weight: 700;
+      transition: filter 0.15s ease;
+    }}
+    .btn-pri:hover {{ filter: brightness(1.1); }}
+    .btn-sec {{
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 10px 16px; border-radius: 9px;
+      background: var(--surf); border: 1px solid var(--bd); color: var(--fg);
+      text-decoration: none; font-size: 13.5px; font-weight: 700;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }}
+    .btn-sec:hover {{ border-color: var(--bd-hi); background: var(--surf-hi); }}
+
+    /* Top KPI Strip */
+    .kpi-strip {{
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+    }}
+    @media (max-width: 900px) {{ .kpi-strip {{ grid-template-columns: repeat(2, minmax(0, 1fr)); }} }}
+    @media (max-width: 520px) {{ .kpi-strip {{ grid-template-columns: 1fr; }} }}
+    .kpi-box {{
+      background: var(--card); border: 1px solid var(--bd); border-radius: 12px;
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 4px;
+    }}
+    .kpi-l {{ font-size: 12px; color: var(--mut); font-weight: 600; }}
+    .kpi-v {{ font-size: 22px; font-weight: 800; font-family: var(--mono); letter-spacing: -0.02em; }}
+    .kpi-s {{ font-size: 12px; color: var(--mut); font-family: var(--mono); }}
+
+    /* Section Header */
+    .sec-hdr {{
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 10px;
+      margin-bottom: 10px;
+    }}
+    .sec-hdr h2 {{ margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }}
+    .sec-hdr span {{ font-size: 12.5px; color: var(--mut); }}
+
+    /* Research Matrix */
+    .matrix-card {{
+      background: var(--card); border: 1px solid var(--bd); border-radius: 14px; overflow: hidden;
+    }}
+    .tw {{ overflow-x: auto; }}
+    table.mx {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
+    table.mx th, table.mx td {{
+      padding: 11px 14px; border-bottom: 1px solid var(--bd); text-align: right; white-space: nowrap;
+    }}
+    table.mx th {{
+      background: var(--surf); color: var(--mut); font-size: 11.5px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.03em;
+    }}
+    table.mx th.l, table.mx td.l {{ text-align: left; }}
+    table.mx tbody tr:last-child td {{ border-bottom: none; }}
+    table.mx tbody tr:hover {{ background: var(--surf); }}
+    .mx-link {{
+      color: var(--fg); text-decoration: none; font-weight: 700;
+    }}
+    .mx-link:hover {{ color: var(--cyan); text-decoration: underline; }}
+    .mx-actions {{ display: inline-flex; gap: 6px; }}
+    .mx-pill {{
+      padding: 4px 9px; border-radius: 6px; border: 1px solid var(--bd);
+      background: var(--surf); color: var(--fg-2); text-decoration: none;
+      font-size: 11.5px; font-weight: 700; transition: border-color 0.15s ease, color 0.15s ease;
+    }}
+    .mx-pill:hover {{ border-color: var(--cyan); color: var(--cyan); }}
+
+    /* Track Cards Grid */
+    .cats {{ display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: stretch; }}
     @media (max-width: 1020px) {{ .cats {{ grid-template-columns: 1fr; }} }}
     .cat {{
-      background: var(--card); border: 1px solid var(--bd); border-radius: 16px;
+      background: var(--card); border: 1px solid var(--bd); border-radius: 14px;
       padding: 20px; display: flex; flex-direction: column; justify-content: space-between; gap: 16px;
+      transition: border-color 0.15s ease;
     }}
-    .cat.gold {{ border-top: 4px solid var(--gold); }}
-    .cat.cyan {{ border-top: 4px solid var(--cyan); }}
-    .cat.purple {{ border-top: 4px solid var(--purple); }}
-    .cat.blue {{ border-top: 4px solid var(--blue); }}
+    .cat:hover {{ border-color: var(--bd-hi); }}
+    .cat-top {{ display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }}
     .badge {{
-      display: inline-block; padding: 4px 10px; border-radius: 999px;
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 6px;
       font-size: 11px; font-weight: 800; letter-spacing: 0.03em;
     }}
     .badge.gold {{ background: var(--gold-soft); color: var(--gold); }}
     .badge.cyan {{ background: var(--cyan-soft); color: var(--cyan); }}
     .badge.purple {{ background: var(--purple-soft); color: var(--purple); }}
     .badge.blue {{ background: var(--blue-soft); color: var(--blue); }}
-    .cat h2 {{ margin: 8px 0 4px; font-size: 19px; font-weight: 800; }}
+    .cat h3 {{ margin: 10px 0 4px; font-size: 18px; font-weight: 800; letter-spacing: -0.01em; }}
     .cat-sub {{ margin: 0; color: var(--mut); font-size: 13px; }}
     .stat-strip {{
-      display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 12px;
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 14px;
     }}
-    .st {{ background: var(--surf); border-radius: 10px; padding: 10px 12px; }}
-    .st-l {{ color: var(--mut); font-size: 11px; }}
-    .st-v {{ font-size: 17px; font-weight: 800; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; margin-top: 2px; }}
-    .leader-list {{ display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }}
-    .leader-hdr {{ font-size: 12px; font-weight: 700; color: var(--mut); }}
+    .st {{ background: var(--surf); border: 1px solid var(--bd); border-radius: 10px; padding: 10px 12px; }}
+    .st-l {{ color: var(--mut); font-size: 11.5px; font-weight: 600; }}
+    .st-v {{ font-size: 17px; font-weight: 800; font-family: var(--mono); margin-top: 2px; }}
+    .leader-list {{ display: flex; flex-direction: column; gap: 7px; }}
+    .leader-hdr {{ font-size: 12px; font-weight: 700; color: var(--mut); display: flex; justify-content: space-between; }}
     .lrow {{
       background: var(--surf); border: 1px solid var(--bd); border-radius: 10px;
-      padding: 9px 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      text-decoration: none; transition: border-color 0.15s ease, background 0.15s ease;
     }}
-    .l-name {{ font-weight: 700; font-size: 13px; }}
-    .l-sub {{ color: var(--mut); font-size: 11px; }}
-    .l-val {{ text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }}
+    a.lrow:hover {{ border-color: var(--bd-hi); background: var(--surf-hi); }}
+    .l-name {{ font-weight: 700; font-size: 13px; color: var(--fg); }}
+    .l-sub {{ color: var(--mut); font-size: 11.5px; margin-top: 2px; }}
+    .l-val {{ text-align: right; font-family: var(--mono); flex-shrink: 0; }}
     .pos {{ color: var(--ok); font-weight: 800; }}
-    .warn {{ color: var(--warn); font-size: 11px; }}
-    .cta-row {{ display: flex; flex-direction: column; gap: 8px; }}
+    .neg {{ color: var(--err); font-weight: 800; }}
+    .mono {{ font-family: var(--mono); }}
+    .cta-row {{ display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }}
+    @media (max-width: 560px) {{ .cta-row {{ grid-template-columns: 1fr; }} }}
     .cta {{
-      display: block; text-align: center; padding: 12px 16px; border-radius: 11px;
-      text-decoration: none; font-size: 14px; font-weight: 800; transition: filter .15s;
-    }}
-    .cta.sub-cta {{
-      padding: 9px 14px; font-size: 12.5px; font-weight: 700;
-      background: var(--surf); color: var(--fg); border: 1px solid var(--bd);
+      display: flex; align-items: center; justify-content: center; text-align: center;
+      padding: 10px 14px; border-radius: 9px;
+      text-decoration: none; font-size: 13px; font-weight: 700; transition: filter 0.15s ease, border-color 0.15s ease;
     }}
     .cta:hover {{ filter: brightness(1.08); }}
-    .cta.gold {{ background: var(--gold); color: #0b1017; }}
+    .cta.sub-cta {{
+      background: var(--surf); color: var(--fg); border: 1px solid var(--bd);
+    }}
+    .cta.sub-cta:hover {{ border-color: var(--bd-hi); }}
+    .cta.gold {{ background: var(--gold); color: #090d14; }}
     .cta.cyan {{ background: var(--cyan); color: #061318; }}
     .cta.purple {{ background: var(--purple); color: #ffffff; }}
     .cta.blue {{ background: var(--blue); color: #ffffff; }}
+
+    /* Model Library Spotlight & Archive */
+    .lib-banner {{
+      background: var(--card); border: 1px solid var(--bd); border-radius: 14px;
+      padding: 18px 22px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px;
+    }}
+    .lib-banner-l {{ display: flex; flex-direction: column; gap: 4px; max-width: 72ch; }}
+    .lib-banner-t {{ font-size: 16px; font-weight: 800; }}
+    .lib-banner-s {{ font-size: 13px; color: var(--mut); }}
     .history {{
       background: var(--card); border: 1px solid var(--bd); border-radius: 14px;
-      padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 16px 20px; display: flex; flex-direction: column; gap: 12px;
     }}
-    .h-title {{ font-weight: 800; font-size: 14px; }}
-    .h-days {{ display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }}
+    .h-title {{ font-weight: 800; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }}
+    .h-days {{ display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }}
     .h-group {{
       display: inline-flex; align-items: center; gap: 6px;
-      background: var(--surf); border: 1px solid var(--bd); border-radius: 10px; padding: 6px 10px;
-      font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--surf); border: 1px solid var(--bd); border-radius: 8px; padding: 6px 10px;
+      font-size: 12px; font-family: var(--mono);
     }}
     .h-btn {{
-      padding: 3px 8px; border-radius: 6px; text-decoration: none; font-weight: 700; font-size: 11px;
+      padding: 3px 8px; border-radius: 5px; text-decoration: none; font-weight: 700; font-size: 11px;
     }}
     .h-btn.a {{ background: var(--gold-soft); color: var(--gold); }}
     .h-btn.b {{ background: var(--blue-soft); color: var(--blue); }}
-    .lib-banner {{
-      background: var(--card); border: 1px solid var(--bd); border-radius: 14px;
-      padding: 16px 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+    .h-btn:hover {{ filter: brightness(1.12); }}
+    footer.lab-foot {{
+      margin-top: 8px; padding-top: 16px; border-top: 1px solid var(--bd);
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px;
+      font-size: 12px; color: var(--mut);
     }}
-    .lib-banner-l {{ display: flex; flex-direction: column; gap: 4px; }}
-    .lib-banner-t {{ font-size: 16px; font-weight: 800; }}
-    .lib-banner-s {{ font-size: 13px; color: var(--mut); }}
-    .lib-banner-btn {{
-      display: inline-flex; align-items: center; gap: 8px; padding: 10px 16px; border-radius: 10px;
-      background: var(--surf); border: 1px solid var(--bd); color: var(--fg);
-      text-decoration: none; font-weight: 800; font-size: 13px; white-space: nowrap;
-    }}
-    .lib-banner-btn:hover {{ border-color: var(--cyan); color: var(--cyan); }}
   </style>
 </head>
 <body>
-  <!-- Single unified navigation bar (ALPHA TRACK & BETA TRACK direct 1-click links) -->
   <nav class="topnav">
     <div class="topnav-in">
-      <a class="brand" href="index.html">Alpha_mining</a>
+      <a class="brand" href="index.html">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 17 8 11 13 14 21 5"></polyline>
+            <circle cx="21" cy="5" r="2" fill="currentColor" stroke="none"></circle>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">WriteTime Research Lab</span>
+          <span class="brand-tag">Quantitative Strategy &amp; Grid Research</span>
+        </span>
+      </a>
       <div class="menu">
         <a class="m-link active" href="index.html">หน้าหลัก</a>
         <a class="m-link" href="library.html">ห้องสมุดโมเดล</a>
@@ -589,103 +724,164 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
         <a class="m-link" href="{a_base}#sym=ETHUSDT">ALPHA · ETH</a>
         <a class="m-link" href="{a_base}#sym=NASDAQ">ALPHA · NASDAQ</a>
         <a class="m-link" href="{b_base}">BETA · ETH Grid</a>
-        <button id="theme-toggle" type="button" class="theme-btn">สลับสีพื้นหลัง</button>
+        <button id="theme-toggle" type="button" class="theme-btn">สลับโหมดสี</button>
       </div>
     </div>
   </nav>
 
   <main class="wrap">
-    <div class="intro">
-      <h1>เลือกหมวดที่ต้องการดูผลทดสอบ</h1>
-      <p id="intro-sub">แยกเป็น 4 หมวดชัดเจน ไม่ซ้ำซ้อน — กดปุ่มในกล่องเพื่อเข้าดูกราฟ 9 ช่องของหมวดนั้นได้ทันที</p>
-    </div>
+    <header class="masthead">
+      <div>
+        <h1>WriteTime Research Lab</h1>
+        <p id="intro-sub">ศูนย์รวมงานวิจัยกลยุทธ์เชิงปริมาณ แยกสาย Alpha (จับทิศทาง XAUUSD / ETH / NASDAQ) และ Beta (ETH Grid Cashflow) พร้อมตาราง Matrix สรุปผลงานและ Dashboard รายโมเดลแบบละเอียด</p>
+      </div>
+      <div class="mast-actions">
+        <a class="btn-pri" href="library.html">เปิดห้องสมุดโมเดล &amp; Dashboard รายตัว →</a>
+        <a class="btn-sec" href="{b_base}">เข้าดู BETA 9-Panel ล่าสุด</a>
+      </div>
+    </header>
 
-    <section class="cats">
-      <!-- 1. ALPHA TRACK: XAUUSD -->
-      <article class="cat gold">
-        <div>
-          <span class="badge gold">หมวด 1 · ALPHA TRACK (XAUUSD)</span>
-          <h2>ทองคำ — จับทิศทาง (XAUUSD)</h2>
-          <p class="cat-sub">ทดสอบทุก Timeframe (M5–D1) · วันละ 40 โมเดล (4 รอบ)</p>
-          <div class="stat-strip" id="stat-xau"></div>
-        </div>
-        <div class="leader-list">
-          <div class="leader-hdr">โมเดลเด่น (เรียงตามผลงานนอกกลุ่มตัวอย่าง OOS)</div>
-          <div id="list-xau" class="leader-list"></div>
-        </div>
-        <div class="cta-row">
-          <a class="cta gold" href="{a_base}#sym=XAUUSD">เข้าดูกราฟ ALPHA ทองคำ →</a>
-          <a class="cta sub-cta" href="{a_base}#sym=XAUUSD&amp;tab=ranking">ดูอันดับ Top 9 แบบ 9-Panel →</a>
-        </div>
-      </article>
+    <section class="kpi-strip" id="lab-kpis"></section>
 
-      <!-- 2. ALPHA TRACK: ETHUSDT -->
-      <article class="cat cyan">
-        <div>
-          <span class="badge cyan">หมวด 2 · ALPHA TRACK (ETHUSDT)</span>
-          <h2>คริปโต — จับทิศทาง (ETHUSDT)</h2>
-          <p class="cat-sub">ทดสอบทุก Timeframe (M5–D1) · วันละ 40 โมเดล (4 รอบ)</p>
-          <div class="stat-strip" id="stat-eth"></div>
+    <section>
+      <div class="sec-hdr">
+        <h2>Research Performance Matrix</h2>
+        <span>ตารางเปรียบเทียบผลงานทุกหมวดวิจัย — คลิกชื่อโมเดลเพื่อเปิด Dashboard รายละเอียดได้ทันที</span>
+      </div>
+      <div class="matrix-card">
+        <div class="tw">
+          <table class="mx">
+            <thead>
+              <tr>
+                <th class="l">หมวดวิจัย (Track)</th>
+                <th class="l">สินทรัพย์ / โครงสร้าง</th>
+                <th>ทดสอบสะสม</th>
+                <th>ผ่านเกณฑ์</th>
+                <th class="l">ผู้นำอันดับ 1 (คลิกดู Dashboard)</th>
+                <th>ผลงานเด่น</th>
+                <th>Sharpe / CF÷DD</th>
+                <th>Max DD</th>
+                <th>ทางลัด</th>
+              </tr>
+            </thead>
+            <tbody id="matrix-body"></tbody>
+          </table>
         </div>
-        <div class="leader-list">
-          <div class="leader-hdr">โมเดลเด่น (เรียงตามผลงานนอกกลุ่มตัวอย่าง OOS)</div>
-          <div id="list-eth" class="leader-list"></div>
-        </div>
-        <div class="cta-row">
-          <a class="cta cyan" href="{a_base}#sym=ETHUSDT">เข้าดูกราฟ ALPHA คริปโต →</a>
-          <a class="cta sub-cta" href="{a_base}#sym=ETHUSDT&amp;tab=ranking">ดูอันดับ Top 9 แบบ 9-Panel →</a>
-        </div>
-      </article>
+      </div>
+    </section>
 
-      <!-- 3. ALPHA TRACK: NASDAQ -->
-      <article class="cat purple">
-        <div>
-          <span class="badge purple">หมวด 3 · ALPHA TRACK (NASDAQ)</span>
-          <h2>ดัชนีหุ้นสหรัฐฯ — จับทิศทาง (NASDAQ / QQQUSDT)</h2>
-          <p class="cat-sub">ทดสอบทุก Timeframe (M5–D1) · วันละ 40 โมเดล (4 รอบ)</p>
-          <div class="stat-strip" id="stat-nas"></div>
-        </div>
-        <div class="leader-list">
-          <div class="leader-hdr">โมเดลเด่น (เรียงตามผลงานนอกกลุ่มตัวอย่าง OOS)</div>
-          <div id="list-nas" class="leader-list"></div>
-        </div>
-        <div class="cta-row">
-          <a class="cta purple" href="{a_base}#sym=NASDAQ">เข้าดูกราฟ ALPHA NASDAQ →</a>
-          <a class="cta sub-cta" href="{a_base}#sym=NASDAQ&amp;tab=ranking">ดูอันดับ Top 9 แบบ 9-Panel →</a>
-        </div>
-      </article>
+    <section>
+      <div class="sec-hdr">
+        <h2>Research Tracks &amp; Top Leaders</h2>
+        <span>คลิกที่รายชื่อโมเดลเด่นเพื่อเจาะลึก Dashboard รายตัว หรือเปิดกราฟ 9-Panel ของแต่ละหมวด</span>
+      </div>
+      <div class="cats">
+        <!-- 1. ALPHA TRACK: XAUUSD -->
+        <article class="cat">
+          <div>
+            <div class="cat-top">
+              <span class="badge gold">ALPHA TRACK · XAUUSD</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 4 รอบ/วัน</span>
+            </div>
+            <h3>ทองคำ — จับทิศทาง (XAUUSD)</h3>
+            <p class="cat-sub">กลยุทธ์จับทิศทางและกลับตัวบนทองคำ ทดสอบ Out-of-Sample แบบ Walk-Forward</p>
+            <div class="stat-strip" id="stat-xau"></div>
+          </div>
+          <div class="leader-list">
+            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม OOS)</span><span>คลิกเพื่อดู Dashboard</span></div>
+            <div id="list-xau" class="leader-list"></div>
+          </div>
+          <div class="cta-row">
+            <a class="cta gold" href="{a_base}#sym=XAUUSD">เข้าดูกราฟ ALPHA ทองคำ →</a>
+            <a class="cta sub-cta" href="{a_base}#sym=XAUUSD&amp;tab=ranking">ดูอันดับ Top 9 แบบ 9-Panel →</a>
+          </div>
+        </article>
 
-      <!-- 4. BETA TRACK: ETH GRID -->
-      <article class="cat blue">
-        <div>
-          <span class="badge blue">หมวด 4 · BETA TRACK (GRID CASHFLOW)</span>
-          <h2>ETH Grid — สร้างกระแสเงินสด</h2>
-          <p class="cat-sub">LGB154 โซน 5000→500 (1,000 วัน) · วันละ 40 โมเดล (4 รอบ)</p>
-          <div class="stat-strip" id="stat-beta"></div>
-        </div>
-        <div class="leader-list">
-          <div class="leader-hdr">3 อันดับทำกระแสเงินสดสูงสุด (DD ≤ 40%)</div>
-          <div id="list-beta" class="leader-list"></div>
-        </div>
-        <div class="cta-row">
-          <a class="cta blue" href="{b_base}">เข้าดูกราฟ BETA Grid →</a>
-          <a class="cta sub-cta" href="{b_base}#mode=top9">ดูอันดับ Top 9 แบบ 9-Panel →</a>
-        </div>
-      </article>
+        <!-- 2. ALPHA TRACK: ETHUSDT -->
+        <article class="cat">
+          <div>
+            <div class="cat-top">
+              <span class="badge cyan">ALPHA TRACK · ETHUSDT</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 4 รอบ/วัน</span>
+            </div>
+            <h3>คริปโต — จับทิศทาง (ETHUSDT)</h3>
+            <p class="cat-sub">โมเดลจับโมเมนตัมและฟิสิกส์ราคาบน ETHUSDT พร้อมวัดความนิ่ง Equity R²</p>
+            <div class="stat-strip" id="stat-eth"></div>
+          </div>
+          <div class="leader-list">
+            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม OOS)</span><span>คลิกเพื่อดู Dashboard</span></div>
+            <div id="list-eth" class="leader-list"></div>
+          </div>
+          <div class="cta-row">
+            <a class="cta cyan" href="{a_base}#sym=ETHUSDT">เข้าดูกราฟ ALPHA คริปโต →</a>
+            <a class="cta sub-cta" href="{a_base}#sym=ETHUSDT&amp;tab=ranking">ดูอันดับ Top 9 แบบ 9-Panel →</a>
+          </div>
+        </article>
+
+        <!-- 3. ALPHA TRACK: NASDAQ -->
+        <article class="cat">
+          <div>
+            <div class="cat-top">
+              <span class="badge purple">ALPHA TRACK · NASDAQ</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 4 รอบ/วัน</span>
+            </div>
+            <h3>ดัชนีหุ้นสหรัฐฯ — จับทิศทาง (NASDAQ)</h3>
+            <p class="cat-sub">ทดสอบกลยุทธ์บนดัชนี NASDAQ (QQQUSDT proxy) แยก IS/OOS ชัดเจน</p>
+            <div class="stat-strip" id="stat-nas"></div>
+          </div>
+          <div class="leader-list">
+            <div class="leader-hdr"><span>โมเดลเด่น (เรียงตาม OOS)</span><span>คลิกเพื่อดู Dashboard</span></div>
+            <div id="list-nas" class="leader-list"></div>
+          </div>
+          <div class="cta-row">
+            <a class="cta purple" href="{a_base}#sym=NASDAQ">เข้าดูกราฟ ALPHA NASDAQ →</a>
+            <a class="cta sub-cta" href="{a_base}#sym=NASDAQ&amp;tab=ranking">ดูอันดับ Top 9 แบบ 9-Panel →</a>
+          </div>
+        </article>
+
+        <!-- 4. BETA TRACK: ETH GRID -->
+        <article class="cat">
+          <div>
+            <div class="cat-top">
+              <span class="badge blue">BETA TRACK · ETH GRID</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">LGB154 · 1,000 วัน</span>
+            </div>
+            <h3>ETH Grid — สร้างกระแสเงินสด</h3>
+            <p class="cat-sub">ระบบกริดโซน 5000→500 วัด Realized Cashflow, Crash Stress และอัตราส่วน CF÷DD</p>
+            <div class="stat-strip" id="stat-beta"></div>
+          </div>
+          <div class="leader-list">
+            <div class="leader-hdr"><span>3 อันดับกระแสเงินสดสูงสุด (DD ≤ 40%)</span><span>คลิกเพื่อดู Dashboard</span></div>
+            <div id="list-beta" class="leader-list"></div>
+          </div>
+          <div class="cta-row">
+            <a class="cta blue" href="{b_base}">เข้าดูกราฟ BETA Grid →</a>
+            <a class="cta sub-cta" href="{b_base}#mode=top9">ดูอันดับ Top 9 แบบ 9-Panel →</a>
+          </div>
+        </article>
+      </div>
     </section>
 
     <section class="lib-banner">
       <div class="lib-banner-l">
-        <div class="lib-banner-t">ห้องสมุดโมเดล (Model Library · Report &amp; Strategy Conditions)</div>
-        <div class="lib-banner-s">ค้นหาและเปิดดูผลทดสอบครบทุกตัวของ Alpha + Beta พร้อมค่าความแกว่งพอร์ต (Vol / Ulcer / R²) เงื่อนไขกลยุทธ์ และลิงก์ไปกราฟ 9 ช่อง</div>
+        <div class="lib-banner-t">ห้องสมุดโมเดล &amp; Dashboard รายโมเดล (Model Library)</div>
+        <div class="lib-banner-s">เจาะลึกโมเดลทุกตัวใน WriteTime Research Lab แบบเจาะจง — ดูกราฟ Equity vs Benchmark, Drawdown, Cashflow/Inventory, ตารางผลตอบแทนรายเดือน, IS vs OOS และเงื่อนไขสเปกครบชุด</div>
       </div>
-      <a class="lib-banner-btn" href="library.html">เปิดห้องสมุดโมเดลทั้งหมด →</a>
+      <a class="btn-pri" href="library.html">เปิดห้องสมุดโมเดลทั้งหมด →</a>
     </section>
 
     <section class="history">
-      <div class="h-title">ดูผลย้อนหลังตามวันที่:</div>
+      <div class="h-title">
+        <span>ประวัติผลทดสอบรายวัน (Daily Research Archive)</span>
+        <span class="mono" style="font-size:12px;color:var(--mut);" id="hist-meta"></span>
+      </div>
       <div class="h-days" id="history-row"></div>
     </section>
+
+    <footer class="lab-foot">
+      <span>WriteTime Research Lab · Offline-First Quantitative Research Portal</span>
+      <span class="mono" id="gen-ts"></span>
+    </footer>
     <div style="display:none"><a href="{a_pref}/index.html">alpha</a><a href="{b_pref}/index.html">beta</a></div>
   </main>
 
@@ -693,13 +889,121 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     const DATA = {safe_json};
     const $ = (id) => document.getElementById(id);
     const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}}[c]));
+    const A_BASE = {json.dumps(a_base)};
+    const B_BASE = {json.dumps(b_base)};
+
+    function modelHref(mid) {{
+      return mid ? ("library.html#model=" + encodeURIComponent(mid)) : "library.html";
+    }}
+
+    function renderLabKpis() {{
+      const a = DATA.alpha || {{}};
+      const b = DATA.beta || {{}};
+      const totalModels = Number(a.total_models || 0) + Number(b.total_models || 0);
+      const totalQual = Number(a.qualified_count || 0) + Number(b.qualified_count || 0);
+      const days = Math.max(Number(a.total_days || 0), Number(b.total_days || 0));
+      $("lab-kpis").innerHTML = `
+        <div class="kpi-box">
+          <div class="kpi-l">โมเดลวิจัยสะสมทั้งหมด</div>
+          <div class="kpi-v">${{totalModels.toLocaleString()}}</div>
+          <div class="kpi-s">Alpha ${{Number(a.total_models || 0)}} · Beta ${{Number(b.total_models || 0)}}</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-l">ผ่านเกณฑ์คัดกรอง (Qualified)</div>
+          <div class="kpi-v pos">${{totalQual.toLocaleString()}}</div>
+          <div class="kpi-s">Alpha ${{Number(a.qualified_count || 0)}} · Beta ${{Number(b.qualified_count || 0)}}</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-l">รอบวันทดสอบสะสม</div>
+          <div class="kpi-v">${{days}} วัน</div>
+          <div class="kpi-s">Alpha ${{a.total_days || 0}}d · Beta ${{b.total_days || 0}}d</div>
+        </div>
+        <div class="kpi-box">
+          <div class="kpi-l">อัปเดตแบตช์ล่าสุด</div>
+          <div class="kpi-v" style="font-size:18px;">${{esc(DATA.latest_date || "-")}}</div>
+          <div class="kpi-s">Alpha ${{esc(a.latest_date || "-")}} · Beta ${{esc(b.latest_date || "-")}}</div>
+        </div>
+      `;
+      if ($("gen-ts")) $("gen-ts").textContent = "Generated UTC: " + (DATA.generated_at_utc || "-");
+    }}
+
+    function renderMatrix() {{
+      const a = DATA.alpha || {{}};
+      const b = DATA.beta || {{}};
+      const rows = [
+        {{
+          badge: `<span class="badge gold">ALPHA · XAU</span>`,
+          asset: "XAUUSD (Directional M5–D1)",
+          total: (a.xau && a.xau.total) || 0,
+          qual: (a.xau && a.xau.qualified) || 0,
+          top: (a.xau && a.xau.leaders && a.xau.leaders[0]) || null,
+          isBeta: false,
+          dashHref: A_BASE + "#sym=XAUUSD",
+          libHref: "library.html#cat=ALPHA_XAUUSD"
+        }},
+        {{
+          badge: `<span class="badge cyan">ALPHA · ETH</span>`,
+          asset: "ETHUSDT (Directional M5–D1)",
+          total: (a.eth && a.eth.total) || 0,
+          qual: (a.eth && a.eth.qualified) || 0,
+          top: (a.eth && a.eth.leaders && a.eth.leaders[0]) || null,
+          isBeta: false,
+          dashHref: A_BASE + "#sym=ETHUSDT",
+          libHref: "library.html#cat=ALPHA_ETHUSDT"
+        }},
+        {{
+          badge: `<span class="badge purple">ALPHA · NASDAQ</span>`,
+          asset: "NASDAQ / QQQUSDT (M5–D1)",
+          total: (a.nas && a.nas.total) || 0,
+          qual: (a.nas && a.nas.qualified) || 0,
+          top: (a.nas && a.nas.leaders && a.nas.leaders[0]) || null,
+          isBeta: false,
+          dashHref: A_BASE + "#sym=NASDAQ",
+          libHref: "library.html#cat=ALPHA_NASDAQ"
+        }},
+        {{
+          badge: `<span class="badge blue">BETA · Grid</span>`,
+          asset: "ETHUSDT Grid Cashflow (LGB154)",
+          total: b.total_models || 0,
+          qual: b.qualified_count || 0,
+          top: (b.leaders && b.leaders[0]) || null,
+          isBeta: true,
+          dashHref: B_BASE,
+          libHref: "library.html#cat=BETA_ETH_GRID"
+        }}
+      ];
+      $("matrix-body").innerHTML = rows.map((row) => {{
+        const t = row.top;
+        const topCell = t
+          ? `<a class="mx-link" href="${{modelHref(t.model_id)}}">${{esc(t.title)}}</a>`
+          : `<span style="color:var(--mut);">กำลังสะสมผล</span>`;
+        const perfCell = !t ? "–" : (row.isBeta
+          ? `<span class="pos">+$${{Number(t.cashflow_net_usd || 0).toFixed(0)}}</span>`
+          : `<span class="${{t.oos_return_pct >= 0 ? 'pos' : 'neg'}}">${{t.oos_return_pct >= 0 ? '+' : ''}}${{Number(t.oos_return_pct || 0).toFixed(1)}}% OOS</span>`);
+        const ratioCell = !t ? "–" : (row.isBeta
+          ? `${{Number(t.cashflow_to_dd_ratio || 0).toFixed(2)}}x CF/DD`
+          : `Sharpe ${{Number(t.oos_sharpe_ann || 0).toFixed(2)}}`);
+        const ddCell = !t ? "–" : `<span class="neg">-${{Number(t.max_drawdown_pct || 0).toFixed(1)}}%</span>`;
+        return `<tr>
+          <td class="l">${{row.badge}}</td>
+          <td class="l" style="color:var(--fg-2);">${{esc(row.asset)}}</td>
+          <td class="mono">${{row.total}}</td>
+          <td class="mono pos">${{row.qual}}</td>
+          <td class="l">${{topCell}}</td>
+          <td class="mono">${{perfCell}}</td>
+          <td class="mono">${{ratioCell}}</td>
+          <td class="mono">${{ddCell}}</td>
+          <td><span class="mx-actions"><a class="mx-pill" href="${{esc(row.dashHref)}}">9-Panel</a><a class="mx-pill" href="${{esc(row.libHref)}}">Library</a></span></td>
+        </tr>`;
+      }}).join("");
+    }}
 
     function renderAlphaCard(boxStat, boxList, block) {{
       const total = (block && block.total) || 0;
       const qual = (block && block.qualified) || 0;
       $(boxStat).innerHTML = `
         <div class="st"><div class="st-l">ทดสอบสะสม</div><div class="st-v">${{total}} โมเดล</div></div>
-        <div class="st"><div class="st-l">ผ่านเกณฑ์ทั้งหมด</div><div class="st-v">${{qual}} โมเดล</div></div>
+        <div class="st"><div class="st-l">ผ่านเกณฑ์ทั้งหมด</div><div class="st-v pos">${{qual}} โมเดล</div></div>
       `;
       const rows = (block && block.leaders) || [];
       if (!rows.length) {{
@@ -707,16 +1011,16 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
         return;
       }}
       $(boxList).innerHTML = rows.map((r, idx) => `
-        <div class="lrow">
+        <a class="lrow" href="${{modelHref(r.model_id)}}">
           <div>
             <div class="l-name">#${{idx + 1}} ${{esc(r.title)}}</div>
             <div class="l-sub">${{esc(r.direction_label)}} · ${{r.qualified ? "ผ่านเกณฑ์" : "รอคุม DD (" + r.max_drawdown_pct + "%)"}}</div>
           </div>
           <div class="l-val">
-            <div class="pos">${{r.oos_return_pct >= 0 ? "+" : ""}}${{r.oos_return_pct.toFixed(1)}}% OOS</div>
+            <div class="${{r.oos_return_pct >= 0 ? 'pos' : 'neg'}}">${{r.oos_return_pct >= 0 ? "+" : ""}}${{r.oos_return_pct.toFixed(1)}}% OOS</div>
             <div class="l-sub">Sharpe ${{r.oos_sharpe_ann.toFixed(2)}} · DD ${{r.max_drawdown_pct.toFixed(1)}}%</div>
           </div>
-        </div>
+        </a>
       `).join("");
     }}
 
@@ -724,7 +1028,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       const b = DATA.beta || {{}};
       $("stat-beta").innerHTML = `
         <div class="st"><div class="st-l">ทดสอบสะสม</div><div class="st-v">${{b.total_models || 0}} โมเดล</div></div>
-        <div class="st"><div class="st-l">ผ่านเกณฑ์ (DD ≤ 40%)</div><div class="st-v">${{b.qualified_count || 0}} โมเดล</div></div>
+        <div class="st"><div class="st-l">ผ่านเกณฑ์ (DD ≤ 40%)</div><div class="st-v pos">${{b.qualified_count || 0}} โมเดล</div></div>
       `;
       const rows = b.leaders || [];
       if (!rows.length) {{
@@ -732,7 +1036,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
         return;
       }}
       $("list-beta").innerHTML = rows.map((r) => `
-        <div class="lrow">
+        <a class="lrow" href="${{modelHref(r.model_id)}}">
           <div>
             <div class="l-name">#${{r.rank}} ${{esc(r.title)}}</div>
             <div class="l-sub">เฉลี่ย +$${{r.avg_weekly_cf_usd.toFixed(1)}}/สัปดาห์ · CF/DD ${{r.cashflow_to_dd_ratio.toFixed(2)}}x</div>
@@ -741,7 +1045,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
             <div class="pos">+$${{r.cashflow_net_usd.toFixed(0)}}</div>
             <div class="l-sub">DD ${{r.max_drawdown_pct.toFixed(1)}}%</div>
           </div>
-        </div>
+        </a>
       `).join("");
     }}
 
@@ -749,6 +1053,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       const aPref = (DATA.alpha && DATA.alpha.prefix) || "alpha";
       const bPref = (DATA.beta && DATA.beta.prefix) || "beta";
       const hist = DATA.history || [];
+      if ($("hist-meta")) $("hist-meta").textContent = hist.length ? ("ล่าสุด " + hist.length + " วัน") : "";
       $("history-row").innerHTML = hist.map((h) => `
         <span class="h-group">
           <b>${{esc(h.date)}}</b>
@@ -760,10 +1065,12 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
 
     $("theme-toggle").addEventListener("click", () => {{
       document.body.classList.toggle("light");
-      try {{ localStorage.setItem("am_theme", document.body.classList.contains("light") ? "light" : "dark"); }} catch (_e) {{}}
+      try {{ localStorage.setItem("wt_lab_theme", document.body.classList.contains("light") ? "light" : "dark"); }} catch (_e) {{}}
     }});
-    try {{ if (localStorage.getItem("am_theme") === "light") document.body.classList.add("light"); }} catch (_e) {{}}
+    try {{ if (localStorage.getItem("wt_lab_theme") === "light") document.body.classList.add("light"); }} catch (_e) {{}}
 
+    renderLabKpis();
+    renderMatrix();
     renderAlphaCard("stat-xau", "list-xau", DATA.alpha && DATA.alpha.xau);
     renderAlphaCard("stat-eth", "list-eth", DATA.alpha && DATA.alpha.eth);
     renderAlphaCard("stat-nas", "list-nas", DATA.alpha && DATA.alpha.nas);

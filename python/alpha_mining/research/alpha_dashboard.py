@@ -676,7 +676,7 @@ def render_dashboard_html(
         "ranking": ranking_slim,
         "available_dates": dates,
     }
-    title = f"Alpha_mining — Alpha Mining 9-Panel Dashboard ({html.escape(batch_date)})"
+    title = f"WriteTime Research Lab — Alpha 9-Panel Dashboard ({html.escape(batch_date)})"
     return _DASHBOARD_TEMPLATE.replace("__TITLE__", title).replace("__PAYLOAD__", _safe_inline_json(payload))
 
 
@@ -739,7 +739,7 @@ def render_portal_index_html(
     latest_link = f'<a class="btn" href="daily/{e(latest)}/dashboard.html">Open latest ({e(latest)})</a>' if latest else ""
     return f"""<!DOCTYPE html>
 <html lang="th"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Alpha_mining — Alpha Mining Hub</title>
+<title>WriteTime Research Lab — Alpha Research Hub</title>
 <style>
 body{{margin:0;padding:22px;background:#0b1017;color:#e6edf6;font:13px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}}
 .w{{max-width:1200px;margin:0 auto}}h1{{font-size:20px;margin:0 0 4px}}.m{{color:#8ea0b8}}
@@ -751,8 +751,8 @@ a.btn.alpha-cta{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}
 .pp{{display:inline-flex;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #263244;background:#192331;color:#e6edf6;margin-left:6px}}
 .pp.a-on{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}.pp.b-go{{color:#60a5fa;border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.12)}}
 </style></head><body><div class="w">
-<nav class="pbar"><b style="font-size:14px">Alpha_mining · Central Portal</b><div><a class="pp" href="{e(central_hub_href)}">Central Hub (ฐานกลาง)</a><a class="pp a-on" href="index.html">ALPHA Track · XAUUSD + ETH + NASDAQ</a><a class="pp b-go" href="{e(beta_hub_href)}">BETA Track · ETH Grid</a></div></nav>
-<h1>ALPHA TRACK — Alpha Mining Hub (XAUUSD + ETHUSDT + NASDAQ)</h1>
+<nav class="pbar"><b style="font-size:14px">WriteTime Research Lab · Central Portal</b><div><a class="pp" href="{e(central_hub_href)}">หน้าหลัก (WriteTime Lab)</a><a class="pp a-on" href="index.html">ALPHA Track · XAUUSD + ETH + NASDAQ</a><a class="pp b-go" href="{e(beta_hub_href)}">BETA Track · ETH Grid</a></div></nav>
+<h1>WriteTime Research Lab — ALPHA TRACK Hub (XAUUSD + ETHUSDT + NASDAQ)</h1>
 <div class="m">Generated {e(str(ranking_board.get('generated_at_utc', '')))} · {len(days)} day(s) · {int(ranking_board.get('total_models', 0))} models · N_trials={int(ranking_board.get('total_trials', 0))} · 120 models/day across XAUUSD, ETHUSDT &amp; NASDAQ</div>
 <div style="margin-top:12px">{latest_link.replace('class="btn"', 'class="btn alpha-cta"')}<a class="btn" href="{e(central_hub_href)}">กลับฐานกลาง (Central Hub)</a><a class="btn" href="{e(beta_hub_href)}">สลับไป BETA Hub</a></div>
 <div class="card"><b>Cumulative Top-{top_n}</b> <span class="m">(OOS Sharpe DESC, Max DD ASC; DSR≈ = multiple-testing haircut)</span>
