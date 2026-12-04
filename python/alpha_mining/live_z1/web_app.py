@@ -291,7 +291,7 @@ class Z1WebController:
                 "analytics": analytics,
                 "owned_open_orders": [],
                 "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys()),
-                "lots": self.ledger.list_lots()[:60],
+                "lots": self.ledger.list_lots()[:250],
                 "matched_trades": self.ledger.list_matched_trades(limit=120),
                 "fifo_accounting": self.ledger.accounting(),
                 "events": self.ledger.recent_events(limit=60),
@@ -540,12 +540,11 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         <div class="canvas-box"><canvas id="chartWeekly"></canvas></div>
       </div>
       <div class="card">
-        <div class="panel-hdr"><span class="panel-title">02 / Accumulated Realized CF</span><span id="subAccCf" class="panel-sub">USDC · FIFO cashflow</span></div>
+        <div class="panel-hdr"><span class="panel-title">02 / Accumulated Realized CF</span><span id="subAccCf" class="panel-sub">USDC · Closed Profit Only</span></div>
         <div class="canvas-box"><canvas id="chartAccCf"></canvas></div>
       </div>
       <div class="card">
-        <div class="panel-hdr"><span class="panel-title">03 / Equity Returns vs ETH Benchmark</span><span id="subEqEth" class="panel-sub">% Bot (Sky) vs ETH (Amber)</span></div>
-        <p id="historyNote" class="sub">Waiting for retained performance history</p>
+        <div class="panel-hdr"><span class="panel-title">03 / Equity Returns vs ETH Benchmark</span><span id="subEqEth" class="panel-sub">% Bot (Sky) vs ETH (Amber) · 750 USDC</span></div>
         <div class="canvas-box"><canvas id="chartEqEth"></canvas></div>
       </div>
       <div class="card">
@@ -579,33 +578,42 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="tabMatched" class="tab-btn active" type="button">บัญชี FIFO · Entry / Exit</button>
-          <button id="tabLots" class="tab-btn" type="button">สถานะไม้ &amp; Limit GTX TP (Lots)</button>
-          <button id="tabEvents" class="tab-btn" type="button">บันทึกเหตุการณ์ (Event Log)</button>
+          <button id="tabActive" class="tab-btn active" type="button">Active Order</button>
+          <button id="tabOrdering" class="tab-btn" type="button">Ordering</button>
+          <button id="tabHistory" class="tab-btn" type="button">History</button>
+          <button id="tabEvents" class="tab-btn" type="button">Event Log</button>
         </div>
-        <span id="ledgerBadge" class="badge">0 FIFO Entries</span>
+        <span id="ledgerBadge" class="badge">0 Active · 0 Ordering · 0 Closed</span>
       </div>
 
-      <div id="paneMatched" style="overflow-x:auto;">
-        <p id="accountingNote" class="sub"></p>
-        <table>
-          <thead>
-            <tr><th>Entry time / Model</th><th>Entry Client Order ID</th><th>Entry price</th><th>Entry ETH</th><th>Exit time / Client Order ID</th><th>Exit price</th><th>Exit ETH / Remaining</th><th>Matched fees</th><th>Realized cashflow (USDC)</th><th>Status / Evidence</th></tr>
-          </thead>
-          <tbody id="matchedBody"></tbody>
-        </table>
-      </div>
-
-      <div id="paneLots" class="hidden" style="overflow-x:auto;">
+      <div id="paneActive" style="overflow-x:auto;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-          <span class="sub">ไม้ที่เข้าคิว "ปิด Limit (&gt;ทุน)" จะเปลี่ยน TP เป็น Limit GTX ใกล้ Ask (ไม่ขายขาดทุน) และลงบัญชีอัตโนมัติ</span>
+          <span class="sub">ไม้ที่ถือครองอยู่จริงในพอร์ต (HOLDING / OPEN_TP) · คลิก "ปิด Limit (&gt;ทุน)" เพื่อตั้งขายชิด Ask เหนือทุน</span>
           <button id="btnEarlyExitRecovered" class="btn" type="button">ปิด Limit ไม้เกิน/กู้คืน (&gt;ทุน)</button>
         </div>
         <table>
           <thead>
-            <tr><th>Lot</th><th>Status</th><th>Entry Price</th><th>Qty (ETH)</th><th>TP (GTX)</th><th>Unrealized / Realized PnL</th><th>Buy / Sell Client IDs</th><th>Action</th></tr>
+            <tr><th>Lot</th><th>Entry Time</th><th>Model</th><th>Entry Price</th><th>Qty (ETH)</th><th>TP (GTX)</th><th>Unrealized / Realized PnL</th><th>Buy / Sell Client Order ID</th><th>Action</th></tr>
           </thead>
-          <tbody id="lotsBody"></tbody>
+          <tbody id="activeBody"></tbody>
+        </table>
+      </div>
+
+      <div id="paneOrdering" class="hidden" style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Side</th><th>Order Price</th><th>Qty (ETH)</th><th>Notional (USDC)</th><th>Type / TIF</th><th>Status</th><th>Client Order ID</th></tr>
+          </thead>
+          <tbody id="orderingBody"></tbody>
+        </table>
+      </div>
+
+      <div id="paneHistory" class="hidden" style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Lot</th><th>Entry Time</th><th>Exit Time</th><th>Model</th><th>Entry Price</th><th>Exit Price</th><th>Qty (ETH)</th><th>Fees</th><th>Realized Cashflow (USDC)</th><th>Buy / Sell Client Order ID</th></tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
         </table>
       </div>
 
@@ -619,7 +627,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
 <script>
 (function () {
   var CSRF_TOKEN = __Z1_CSRF_TOKEN__;
-  var activeTab = "matched";
+  var activeTab = "active";
   function $(id) { return document.getElementById(id); }
   function esc(v) {
     return String(v == null ? "" : v)
@@ -632,6 +640,11 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     var x = Number(n);
     if (!isFinite(x)) return "-";
     return x.toFixed(d == null ? 2 : d);
+  }
+  function fmtTs(v) {
+    var s = String(v == null ? "" : v).trim();
+    if (!s) return "-";
+    return s.replace(/\\.\\d+/, "").replace("T", " ").replace(/Z$/, "");
   }
   function showErr(elId, msg) {
     var el = $(elId);
@@ -775,11 +788,13 @@ def render_dashboard_html(csrf_token: str = "") -> str:
 
   function renderTabs(name) {
     activeTab = name;
-    $("tabMatched").classList.toggle("active", name === "matched");
-    $("tabLots").classList.toggle("active", name === "lots");
+    $("tabActive").classList.toggle("active", name === "active");
+    $("tabOrdering").classList.toggle("active", name === "ordering");
+    $("tabHistory").classList.toggle("active", name === "history");
     $("tabEvents").classList.toggle("active", name === "events");
-    $("paneMatched").classList.toggle("hidden", name !== "matched");
-    $("paneLots").classList.toggle("hidden", name !== "lots");
+    $("paneActive").classList.toggle("hidden", name !== "active");
+    $("paneOrdering").classList.toggle("hidden", name !== "ordering");
+    $("paneHistory").classList.toggle("hidden", name !== "history");
     $("paneEvents").classList.toggle("hidden", name !== "events");
   }
 
@@ -870,10 +885,6 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     );
 
     var eqSeries = ana.equity_vs_eth_series || [];
-    var anchor = (ana.performance_baseline || {}).benchmark_anchor || {};
-    var coverage = eqSeries.length ? eqSeries[0].ts + " to " + eqSeries[eqSeries.length - 1].ts : "No retained observations";
-    $("historyNote").textContent = coverage + " · Initial capital " + fmt(ana.capital_base_usd, 2) +
-      " USDC · ETH anchor " + (anchor.ts_utc || "pending") + ". " + (ana.history_note || "");
     drawLineSeries(
       "chartEqEth",
       [
@@ -889,7 +900,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         { color: "#38bdf8", points: eqSeries.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) }; }) },
         { color: "#a78bfa", dashed: true, points: eqSeries.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) + Number(p.pending_buy_usd || 0) }; }) }
       ],
-      "Initial capital: $" + fmt(ana.capital_base_usd, 0) + " · ETH anchor: " + (((ana.performance_baseline || {}).benchmark_anchor || {}).ts_utc || "pending")
+      "Capital Base: $" + fmt(ana.capital_base_usd, 0)
     );
 
     var vol = ana.executed_volume || {};
@@ -905,7 +916,9 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     );
 
     $("kpiRealBeta").textContent = fmt(betaInfo.realized_beta_vs_eth, 3);
-    $("kpiSamples").textContent = (betaInfo.sample_count || 0) + " snapshots";
+    $("kpiSamples").textContent = betaInfo.inception_date
+      ? ("Since " + betaInfo.inception_date + " (" + (betaInfo.day_count || 0) + "d · " + (betaInfo.sample_count || 0) + " pts)")
+      : ((betaInfo.sample_count || 0) + " snapshots");
     $("kpiInstBeta").textContent = fmt(betaInfo.instant_exposure_beta, 3);
     $("kpiCorr").textContent = "Corr vs ETH: " + fmt(betaInfo.corr_vs_eth, 3);
     $("kpiVolFees").textContent =
@@ -913,75 +926,100 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       " | Fees: $" + fmt(vol.total_fees_usdc, 4) +
       " | Maker Fills: " + (vol.maker_trade_count || 0) + "/" + (vol.matched_trade_count || 0);
 
-    var accounting = s.fifo_accounting || {};
-    var matched = accounting.rows || [];
-    $("ledgerBadge").textContent = matched.length + " FIFO Entries";
-    $("accountingNote").textContent = (accounting.cashflow_basis || "") + ". " + (accounting.warnings || []).join(" ");
-    var mHtml = "";
-    for (var m = matched.length - 1; m >= 0; m--) {
-      var tr = matched[m];
-      var cf = Number(tr.realized_cashflow || 0);
-      var exits = (tr.exits || []).map(function (exit) { return esc(exit.ts) + "<br>" + esc(exit.client_order_id || exit.trade_id); }).join("<br>");
-      var fees = Number(tr.entry_fee || 0) * Number(tr.exit_qty || 0) / Number(tr.entry_qty || 1) + Number(tr.exit_fees || 0);
-      mHtml += "<tr>" +
-        "<td>" + esc(tr.entry_time) + "<br>" + esc(tr.model) + "</td>" +
-        "<td>" + esc(tr.entry_client_id || tr.entry_trade_id) + "</td>" +
-        "<td>" + fmt(tr.entry_price, 2) + "</td><td>" + fmt(tr.entry_qty, 4) + "</td>" +
-        "<td>" + (exits || "—") + "</td><td>" + (tr.exit_price == null ? "—" : fmt(tr.exit_price, 2)) + "</td>" +
-        "<td>" + fmt(tr.exit_qty, 4) + " / " + fmt(tr.remaining_qty, 4) + "</td>" +
-        "<td>" + fmt(fees, 5) + "</td>" +
-        '<td class="' + (cf >= 0 ? "pos" : "neg") + '">' + fmt(cf, 4) + "</td>" +
-        "<td>" + esc(tr.status) + "<br>" + esc(tr.quality) + "</td></tr>";
-    }
-    $("matchedBody").innerHTML = mHtml || '<tr><td colspan="10">ยังไม่มีข้อมูลซื้อสำหรับบัญชี FIFO</td></tr>';
-
     var lots = s.lots || [];
     var earlySet = {};
     (s.early_exit_lots || []).forEach(function (lid) { earlySet[String(lid)] = true; });
     var markPx = Number(tel.mark_price || tel.last_price || 0);
-    var rowsHtml = "";
-    for (var i = 0; i < lots.length; i++) {
-      var l = lots[i];
-      var avgE = Number(l.avg_entry_price || 0);
-      var fillQ = Number(l.filled_buy_qty || 0);
-      var entry = avgE > 0 ? fmt(avgE, 2) : fmt(l.target_buy_price, 2);
-      var qty = fillQ > 0 ? fmt(fillQ, 3) : fmt(l.target_qty, 3);
-      var tp = l.tp_price ? fmt(l.tp_price, 2) : "-";
-      var pnlCell = "<td>-</td>";
-      if (l.status === "CLOSED") {
-        var rp = Number(l.realized_pnl_usd || 0);
-        pnlCell = '<td class="' + (rp >= 0 ? "pos" : "neg") + '">rPnL ' + (rp >= 0 ? "+" : "") + fmt(rp, 4) + "</td>";
-      } else if ((l.status === "HOLDING" || l.status === "OPEN_TP") && markPx > 0 && avgE > 0) {
-        var remQ = Math.max(0, fillQ - Number(l.filled_sell_qty || 0));
-        var up = (markPx - avgE) * remQ;
-        pnlCell = '<td class="' + (up >= 0 ? "pos" : "neg") + '">uPnL ' + (up >= 0 ? "+" : "") + fmt(up, 4) + "</td>";
-      }
-      var actCell = "<td>-</td>";
-      if (l.status === "HOLDING" || l.status === "OPEN_TP") {
-        if (earlySet[String(l.lot_id)]) {
-          actCell = '<td><span class="badge fast">LIMIT EXIT (&gt;ทุน)</span></td>';
-        } else {
-          actCell = '<td><button class="btn" style="padding:4px 9px;font-size:11px;" data-early-lot="' + esc(l.lot_id) + '">ปิด Limit (&gt;ทุน)</button></td>';
-        }
-      }
-      rowsHtml += "<tr>" +
-        "<td>#" + esc(l.lot_id) + "</td>" +
-        "<td>" + esc(l.status) + "</td>" +
-        "<td>" + esc(entry) + "</td>" +
-        "<td>" + esc(qty) + "</td>" +
+
+    var activeLots = lots.filter(function (l) { return l.status === "HOLDING" || l.status === "OPEN_TP"; });
+    var closedLots = lots.filter(function (l) { return l.status === "CLOSED"; });
+    var openOrders = s.owned_open_orders || [];
+    $("ledgerBadge").textContent = activeLots.length + " Active · " + openOrders.length + " Ordering · " + closedLots.length + " History";
+
+    // Tab 1: Active Order (open positions held in portfolio)
+    var activeHtml = "";
+    for (var a = 0; a < activeLots.length; a++) {
+      var al = activeLots[a];
+      var avgE = Number(al.avg_entry_price || 0);
+      var fillQ = Number(al.filled_buy_qty || 0);
+      var remQ = Math.max(0, fillQ - Number(al.filled_sell_qty || 0));
+      var tp = al.tp_price ? fmt(al.tp_price, 2) : "-";
+      var up = (markPx > 0 && avgE > 0) ? (markPx - avgE) * remQ : 0;
+      var actCell = earlySet[String(al.lot_id)]
+        ? '<td><span class="badge fast">LIMIT EXIT (&gt;ทุน)</span></td>'
+        : '<td><button class="btn" style="padding:4px 9px;font-size:11px;" data-early-lot="' + esc(al.lot_id) + '">ปิด Limit (&gt;ทุน)</button></td>';
+      activeHtml += "<tr>" +
+        "<td>#" + esc(al.lot_id) + "</td>" +
+        "<td>" + esc(fmtTs(al.created_utc)) + "</td>" +
+        "<td>" + esc(al.model_spec || "B-206") + "</td>" +
+        "<td>" + fmt(avgE, 2) + "</td>" +
+        "<td>" + fmt(remQ, 3) + "</td>" +
         "<td>" + esc(tp) + "</td>" +
-        pnlCell +
-        "<td>" + esc(l.client_buy_id) + (l.client_sell_id ? (" / " + esc(l.client_sell_id)) : "") + "</td>" +
+        '<td class="' + (up >= 0 ? "pos" : "neg") + '">' + (up >= 0 ? "+" : "") + fmt(up, 4) + "</td>" +
+        "<td>" + esc(al.client_buy_id) + (al.client_sell_id ? (" / " + esc(al.client_sell_id)) : "") + "</td>" +
         actCell +
         "</tr>";
     }
-    $("lotsBody").innerHTML = rowsHtml || '<tr><td colspan="8" style="color:var(--muted);">ยังไม่มีรายการไม้ของ Z1</td></tr>';
+    $("activeBody").innerHTML = activeHtml || '<tr><td colspan="9" style="color:var(--muted);">ยังไม่มีสถานะถือครองอยู่ (Active Order)</td></tr>';
 
+    // Tab 2: Ordering (resting limit orders waiting to match on exchange)
+    var ordSorted = openOrders.slice().sort(function (x, y) {
+      if (x.side !== y.side) return x.side === "BUY" ? -1 : 1;
+      return Number(x.price || 0) - Number(y.price || 0);
+    });
+    var ordHtml = "";
+    for (var o = 0; o < ordSorted.length; o++) {
+      var ord = ordSorted[o];
+      var side = String(ord.side || "").toUpperCase();
+      var opx = Number(ord.price || 0);
+      var oq = Number(ord.origQty || 0);
+      ordHtml += "<tr>" +
+        '<td class="' + (side === "BUY" ? "pos" : "neg") + '"><b>' + esc(side) + "</b></td>" +
+        "<td>" + fmt(opx, 2) + "</td>" +
+        "<td>" + fmt(oq, 3) + "</td>" +
+        "<td>$" + fmt(opx * oq, 2) + "</td>" +
+        "<td>" + esc((ord.type || "LIMIT") + " " + (ord.timeInForce || "GTX")) + "</td>" +
+        "<td>" + esc(ord.status || "NEW") + "</td>" +
+        "<td>" + esc(ord.clientOrderId || ord.orderId) + "</td>" +
+        "</tr>";
+    }
+    $("orderingBody").innerHTML = ordHtml || '<tr><td colspan="7" style="color:var(--muted);">ไม่มีคำสั่งรอ Match บนกระดาน</td></tr>';
+
+    // Tab 3: History (single row per closed trade, timestamps to seconds only, positive Realized CF)
+    var histHtml = "";
+    for (var h = 0; h < closedLots.length; h++) {
+      var cl = closedLots[h];
+      var rcfLot = Number(cl.realized_pnl_usd || 0);
+      var feesLot = Number(cl.buy_fee_usd || 0) + Number(cl.sell_fee_usd || 0);
+      var qLot = Number(cl.filled_sell_qty || cl.filled_buy_qty || 0);
+      histHtml += "<tr>" +
+        "<td>#" + esc(cl.lot_id) + "</td>" +
+        "<td>" + esc(fmtTs(cl.created_utc)) + "</td>" +
+        "<td>" + esc(fmtTs(cl.updated_utc)) + "</td>" +
+        "<td>" + esc(cl.model_spec || "B-206") + "</td>" +
+        "<td>" + fmt(cl.avg_entry_price, 2) + "</td>" +
+        "<td>" + fmt(cl.avg_exit_price, 2) + "</td>" +
+        "<td>" + fmt(qLot, 3) + "</td>" +
+        "<td>" + fmt(feesLot, 5) + "</td>" +
+        '<td class="' + (rcfLot >= 0 ? "pos" : "neg") + '"><b>' + (rcfLot >= 0 ? "+" : "") + fmt(rcfLot, 4) + "</b></td>" +
+        "<td>" + esc(cl.client_buy_id) + (cl.client_sell_id ? (" / " + esc(cl.client_sell_id)) : "") + "</td>" +
+        "</tr>";
+    }
+    $("historyBody").innerHTML = histHtml || '<tr><td colspan="10" style="color:var(--muted);">ยังไม่มีรายการที่ปิดกำไรแล้ว (History)</td></tr>';
+
+    // Tab 4: Event Log (clean readable formatting with level colors & seconds-only timestamp)
     var evs = s.events || [];
     var evHtml = "";
     for (var j = 0; j < evs.length; j++) {
       var ev = evs[j];
-      evHtml += '<div class="log-item"><span style="color:var(--muted);">[' + esc(ev.ts_utc) + ']</span> <b>' + esc(ev.code) + '</b>: ' + esc(ev.message) + '</div>';
+      var lvl = String(ev.level || "INFO").toUpperCase();
+      var lvlColor = lvl === "ERROR" ? "#f87171" : (lvl === "WARN" ? "#fbbf24" : "#38bdf8");
+      evHtml += '<div class="log-item" style="display:flex;gap:10px;align-items:baseline;padding:6px 4px;line-height:1.45;">' +
+        '<span style="color:var(--muted);flex:0 0 auto;">' + esc(fmtTs(ev.ts_utc)) + "</span>" +
+        '<span style="color:' + lvlColor + ';font-weight:700;min-width:44px;flex:0 0 auto;">' + esc(lvl) + "</span>" +
+        '<span style="color:#e2e8f0;font-weight:700;min-width:145px;flex:0 0 auto;">' + esc(ev.code) + "</span>" +
+        '<span style="color:#cbd5e1;white-space:normal;">' + esc(ev.message) + "</span>" +
+        "</div>";
     }
     $("eventLog").innerHTML = evHtml || '<div class="sub">ยังไม่มีบันทึกเหตุการณ์</div>';
   }
@@ -1043,7 +1081,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       })).state);
     } catch (e) { showErr("dashErr", e.message); }
   });
-  $("lotsBody").addEventListener("click", async function (ev) {
+  $("activeBody").addEventListener("click", async function (ev) {
     var btn = ev.target && ev.target.closest ? ev.target.closest("button[data-early-lot]") : null;
     if (!btn) return;
     var lid = Number(btn.getAttribute("data-early-lot"));
@@ -1069,8 +1107,9 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     } catch (e) { showErr("dashErr", e.message); }
   });
 
-  $("tabMatched").addEventListener("click", function () { renderTabs("matched"); });
-  $("tabLots").addEventListener("click", function () { renderTabs("lots"); });
+  $("tabActive").addEventListener("click", function () { renderTabs("active"); });
+  $("tabOrdering").addEventListener("click", function () { renderTabs("ordering"); });
+  $("tabHistory").addEventListener("click", function () { renderTabs("history"); });
   $("tabEvents").addEventListener("click", function () { renderTabs("events"); });
 
   refreshState();

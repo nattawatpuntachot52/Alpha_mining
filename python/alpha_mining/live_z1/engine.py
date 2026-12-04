@@ -1260,7 +1260,7 @@ class Z1GridEngine:
                 "analytics": analytics,
                 "owned_open_orders": list(self._telemetry.owned_open_orders),
                 "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys()),
-                "lots": self.ledger.list_lots()[:60],
+                "lots": self.ledger.list_lots()[:250],
                 "matched_trades": self.ledger.list_matched_trades(limit=120),
                 "fifo_accounting": self.ledger.accounting(),
                 "events": self.ledger.recent_events(limit=60),

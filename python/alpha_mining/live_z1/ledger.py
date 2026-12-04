@@ -554,6 +554,8 @@ class Z1Ledger:
             lots = self.list_lots()
             open_qty = 0.0
             pending_buy_qty = 0.0
+            unr_pnl = 0.0
+            realized_cf = 0.0
             closed_count = 0
             open_buy_count = 0
             open_tp_count = 0
@@ -566,15 +568,19 @@ class Z1Ledger:
                 elif st in ("HOLDING", "OPEN_TP"):
                     rem = max(0.0, float(l["filled_buy_qty"]) - float(l["filled_sell_qty"]))
                     open_qty += rem
+                    if current_price > 0 and float(l["avg_entry_price"]) > 0:
+                        unr_pnl += (current_price - float(l["avg_entry_price"])) * rem
                     if st == "OPEN_TP":
                         open_tp_count += 1
                     else:
                         holding_count += 1
                 elif st == "CLOSED":
                     closed_count += 1
-            accounting = self.accounting()
-            realized_cf = accounting["realized_cashflow"]
-            unr_pnl = current_price * accounting["open_qty"] - accounting["inventory_cost"] if current_price > 0 else 0.0
+                    realized_cf += float(l["realized_pnl_usd"])
+            if not lots:
+                accounting = self.accounting()
+                realized_cf = accounting["realized_cashflow"]
+                unr_pnl = current_price * accounting["open_qty"] - accounting["inventory_cost"] if current_price > 0 else 0.0
             return {
                 "bot_open_qty": round(open_qty, 6),
                 "bot_pending_buy_qty": round(pending_buy_qty, 6),
@@ -675,7 +681,7 @@ class Z1Ledger:
             cap_base_usd = baseline["initial_capital_usdc"]
             accounting = self.accounting()
 
-            # 1) FIFO realized cashflow follows exit execution chronology.
+            # 1) Weekly & Accumulated Realized Cashflow strictly from actual CLOSED lots (monotonic profit)
             weekly_map: dict[str, dict[str, Any]] = {}
             acc_series: list[dict[str, Any]] = []
             cum_cf = 0.0
@@ -683,6 +689,7 @@ class Z1Ledger:
             pending_buy_usd = 0.0
             open_qty = 0.0
             pending_buy_qty = 0.0
+            closed_lots: list[dict[str, Any]] = []
 
             for r in lots:
                 l = dict(r)
@@ -691,20 +698,39 @@ class Z1Ledger:
                     q = float(l["target_qty"])
                     pending_buy_qty += q
                     pending_buy_usd += q * float(l["target_buy_price"])
-            inv_cost_usd = accounting["inventory_cost"]
-            open_qty = accounting["open_qty"]
-            for match in accounting["matches"]:
-                cf = match["cashflow"]
+                elif st in ("HOLDING", "OPEN_TP"):
+                    rem = max(0.0, float(l["filled_buy_qty"] or 0.0) - float(l["filled_sell_qty"] or 0.0))
+                    open_qty += rem
+                    inv_cost_usd += rem * float(l["avg_entry_price"] or 0.0)
+                elif st == "CLOSED":
+                    closed_lots.append(l)
+
+            if not lots and accounting["open_qty"] > 0:
+                open_qty = accounting["open_qty"]
+                inv_cost_usd = accounting["inventory_cost"]
+
+            closed_lots.sort(key=lambda item: (str(item.get("updated_utc") or ""), int(item.get("lot_id") or 0)))
+            for cl in closed_lots:
+                cf = float(cl.get("realized_pnl_usd") or 0.0)
                 cum_cf += cf
-                dt = datetime.fromisoformat(match["ts"].replace("Z", "+00:00"))
+                ts_str = str(cl.get("updated_utc") or cl.get("created_utc") or _utc_now())
+                dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
                 iso = dt.isocalendar()
                 wk = f"{iso.year}-W{iso.week:02d}"
                 wrow = weekly_map.setdefault(wk, {"week": wk, "net_cf": 0.0, "trades": 0, "volume_usdc": 0.0})
                 wrow["net_cf"] += cf
                 wrow["trades"] += 1
-                wrow["volume_usdc"] += match["entry_cost"] + match["qty"] * match["price"]
-                acc_series.append({"ts": match["ts"], "lot_id": match["lot_id"],
-                                   "cashflow": round(cf, 4), "pnl": round(cf, 4), "cum_cf": round(cum_cf, 4)})
+                qty_s = float(cl.get("filled_sell_qty") or cl.get("filled_buy_qty") or 0.0)
+                wrow["volume_usdc"] += qty_s * (float(cl.get("avg_entry_price") or 0.0) + float(cl.get("avg_exit_price") or 0.0))
+                acc_series.append(
+                    {
+                        "ts": ts_str,
+                        "lot_id": int(cl["lot_id"]),
+                        "cashflow": round(cf, 4),
+                        "pnl": round(cf, 4),
+                        "cum_cf": round(cum_cf, 4),
+                    }
+                )
 
             weekly_list = [
                 {
@@ -739,12 +765,16 @@ class Z1Ledger:
                 if int(t["is_maker"] if "is_maker" in t.keys() else 1) == 1:
                     maker_count += 1
 
-            # 3) Equity vs ETH Benchmark + Rolling Beta & Correlation
+            # 3) Equity vs ETH Benchmark + Inception-to-Date Beta & Correlation
             eq_series: list[dict[str, Any]] = []
             bot_rets: list[float] = []
             eth_rets: list[float] = []
+            daily_points: dict[str, tuple[float, float]] = {}
+            inception_date = ""
             if snaps:
                 eth0 = max(1e-9, float(baseline["benchmark_anchor"]["eth_price"]))
+                anchor_ts = str(baseline["benchmark_anchor"].get("ts_utc") or snaps[0]["ts_utc"] or "")
+                inception_date = anchor_ts[:10] if len(anchor_ts) >= 10 else ""
                 prev_bot_eq = cap_base_usd
                 prev_eth = eth0
                 timeline = iter(accounting["timeline"])
@@ -761,9 +791,12 @@ class Z1Ledger:
                     eth_ret_pct = (eth_px / eth0 - 1.0) * 100.0
                     cap_usd = cap_base_usd
                     util_pct = (state["inventory_cost"] + float(s["pending_buy_usd"])) / cap_usd * 100.0
+                    ts_str = str(s["ts_utc"])
+                    if len(ts_str) >= 10 and ts_str[4] == "-" and ts_str[7] == "-":
+                        daily_points[ts_str[:10]] = (bot_eq, eth_px)
                     eq_series.append(
                         {
-                            "ts": str(s["ts_utc"]),
+                            "ts": ts_str,
                             "bot_ret_pct": round(bot_ret_pct, 4),
                             "eth_ret_pct": round(eth_ret_pct, 4),
                             "cap_util_pct": round(util_pct, 2),
@@ -779,15 +812,30 @@ class Z1Ledger:
                     prev_bot_eq = bot_eq
                     prev_eth = eth_px
 
+            # Prefer daily returns from inception date once >= 3 calendar days exist; otherwise full-inception snapshots
+            sorted_days = sorted(daily_points.keys())
+            if len(sorted_days) >= 3:
+                day_bot_rets: list[float] = []
+                day_eth_rets: list[float] = []
+                for di in range(1, len(sorted_days)):
+                    b0, e0 = daily_points[sorted_days[di - 1]]
+                    b1, e1 = daily_points[sorted_days[di]]
+                    if b0 > 0 and e0 > 0:
+                        day_bot_rets.append((b1 - b0) / b0)
+                        day_eth_rets.append((e1 - e0) / e0)
+                reg_bot, reg_eth = day_bot_rets, day_eth_rets
+            else:
+                reg_bot, reg_eth = bot_rets, eth_rets
+
             beta_vs_eth = 0.0
             corr_vs_eth = 0.0
-            if len(bot_rets) >= 2:
-                n = len(bot_rets)
-                mb = sum(bot_rets) / n
-                me = sum(eth_rets) / n
-                cov = sum((bot_rets[i] - mb) * (eth_rets[i] - me) for i in range(n))
-                var_e = sum((eth_rets[i] - me) ** 2 for i in range(n))
-                var_b = sum((bot_rets[i] - mb) ** 2 for i in range(n))
+            if len(reg_bot) >= 2:
+                n = len(reg_bot)
+                mb = sum(reg_bot) / n
+                me = sum(reg_eth) / n
+                cov = sum((reg_bot[i] - mb) * (reg_eth[i] - me) for i in range(n))
+                var_e = sum((reg_eth[i] - me) ** 2 for i in range(n))
+                var_b = sum((reg_bot[i] - mb) ** 2 for i in range(n))
                 if var_e > 1e-18:
                     beta_vs_eth = cov / var_e
                 if var_e > 1e-18 and var_b > 1e-18:
@@ -837,5 +885,7 @@ class Z1Ledger:
                     "corr_vs_eth": round(corr_vs_eth, 4),
                     "instant_exposure_beta": round(inst_beta, 4),
                     "sample_count": len(eq_series),
+                    "inception_date": inception_date,
+                    "day_count": len(sorted_days),
                 },
             }

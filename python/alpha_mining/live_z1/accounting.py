@@ -17,6 +17,7 @@ def timestamp_ms(value: str) -> int:
 def utc_timestamp(value: int) -> str:
     return (
         datetime.fromtimestamp(value / 1000, timezone.utc)
+        .replace(microsecond=0)
         .isoformat()
         .replace("+00:00", "Z")
     )
