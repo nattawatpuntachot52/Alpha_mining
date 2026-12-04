@@ -134,8 +134,9 @@ class Z1WebController:
             base_order_qty=float(payload.get("base_order_qty") if payload.get("base_order_qty") is not None else 0.012),
             auto_min_notional=self._parse_bool(payload.get("auto_min_notional"), True),
             min_notional_usdc=float(payload.get("min_notional_usdc") if payload.get("min_notional_usdc") is not None else 20.5),
+            tp_mode=str(payload.get("tp_mode") or "net_dyn").strip().lower(),
             tp_net_pct=float(payload.get("tp_net_pct") if payload.get("tp_net_pct") is not None else 1.5),
-            tp_fee_buffer_pct=float(payload.get("tp_fee_buffer_pct") if payload.get("tp_fee_buffer_pct") is not None else 0.04),
+            tp_fee_buffer_pct=float(payload.get("tp_fee_buffer_pct") if payload.get("tp_fee_buffer_pct") is not None else 0.05),
             time_in_force=str(payload.get("time_in_force") or "GTX").strip().upper(),
             poll_interval_sec=float(payload.get("poll_interval_sec") if payload.get("poll_interval_sec") is not None else 0.5),
         )
@@ -202,10 +203,14 @@ class Z1WebController:
             use_min = self._parse_bool(payload.get("auto_min_notional"), self._engine.config.auto_min_notional)
             raw_base = payload.get("base_order_qty")
             raw_not = payload.get("min_notional_usdc")
+            raw_tp_mode = payload.get("tp_mode")
+            raw_tp_net = payload.get("tp_net_pct")
             self._engine.set_sizing(
                 auto_min_notional=use_min,
                 base_order_qty=None if raw_base is None else float(raw_base),
                 min_notional_usdc=None if raw_not is None else float(raw_not),
+                tp_mode=None if raw_tp_mode is None else str(raw_tp_mode),
+                tp_net_pct=None if raw_tp_net is None else float(raw_tp_net),
             )
             self._last_config = self._engine.config
             return self.get_state()
@@ -483,11 +488,18 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         <div class="field"><label>Zone High</label><input id="zoneHigh" type="number" step="1" value="2000"></div>
         <div class="field"><label>Max Bot Cap (ETH)</label><input id="maxOpenQty" type="number" step="0.01" value="0.20"></div>
       </div>
-      <div class="grid-4">
+      <div class="grid-5">
         <div class="field"><label>Base Lot (ETH)</label><input id="baseOrderQty" type="number" step="0.001" value="0.012"></div>
         <div class="field"><label>Min Notional (USDC)</label><input id="minNotional" type="number" step="0.5" value="20.5"></div>
-        <div class="field"><label>TP Net Target (%)</label><input id="tpNetPct" type="number" step="0.1" value="1.5"></div>
-        <div class="field"><label>Maker Buffer (%)</label><input id="tpBufferPct" type="number" step="0.01" value="0.04"></div>
+        <div class="field">
+          <label>โหมด TP (TP Policy)</label>
+          <select id="tpMode">
+            <option value="net_dyn" selected>Dynamic TP (B-206 net_dyn)</option>
+            <option value="fixed">Fixed TP (%)</option>
+          </select>
+        </div>
+        <div class="field"><label>Fixed TP Target (%)</label><input id="tpNetPct" type="number" step="0.1" value="1.5"></div>
+        <div class="field"><label>Maker Buffer (%)</label><input id="tpBufferPct" type="number" step="0.01" value="0.05"></div>
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:8px;">
         <button id="loginBtn" type="submit" class="btn btn-primary">เชื่อมต่อ API และเข้าสู่ Dashboard</button>
@@ -529,7 +541,13 @@ def render_dashboard_html(csrf_token: str = "") -> str:
           <option value="false">Base Lot (ETH)</option>
         </select>
         <input id="liveSizeVal" type="number" step="0.001" style="width:92px;padding:6px 8px;border-radius:9px;border:1px solid var(--border);background:#0d131d;color:var(--text);font-family:var(--mono);font-size:12px;">
-        <button id="btnSaveSizing" class="btn" style="padding:6px 10px;font-size:12px;" type="button">บันทึกขนาดไม้</button>
+        <span style="color:var(--muted);margin-left:4px;">TP:</span>
+        <select id="liveTpMode" class="speed-sel">
+          <option value="net_dyn">Dynamic (net_dyn)</option>
+          <option value="fixed">Fixed (%)</option>
+        </select>
+        <input id="liveTpPct" type="number" step="0.1" style="width:68px;padding:6px 8px;border-radius:9px;border:1px solid var(--border);background:#0d131d;color:var(--text);font-family:var(--mono);font-size:12px;">
+        <button id="btnSaveSizing" class="btn" style="padding:6px 10px;font-size:12px;" type="button">บันทึกค่า</button>
         <span style="color:var(--muted);margin-left:6px;">Loop:</span>
         <select id="liveSpeedSel" class="speed-sel">
           <option value="0.25">0.25s Ultra Fast</option>
@@ -854,16 +872,25 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       $("liveSizeVal").step = useMin ? "0.5" : "0.001";
       $("liveSizeVal").value = useMin ? String(cfg.min_notional_usdc != null ? cfg.min_notional_usdc : 20.5) : String(cfg.base_order_qty != null ? cfg.base_order_qty : 0.012);
     }
+    if ($("liveTpMode") && $("liveTpPct") && document.activeElement !== $("liveTpMode") && document.activeElement !== $("liveTpPct")) {
+      var curTpMode = String(cfg.tp_mode || "net_dyn");
+      $("liveTpMode").value = curTpMode;
+      $("liveTpPct").value = String(cfg.tp_net_pct != null ? cfg.tp_net_pct : 1.5);
+      $("liveTpPct").disabled = curTpMode === "net_dyn";
+      $("liveTpPct").style.opacity = curTpMode === "net_dyn" ? "0.45" : "1";
+    }
     $("spdPoll").textContent = "Fast Poll: " + fmt(tel.fast_poll_ms, 1) + " ms";
     $("spdLoop").textContent = "Loop Total: " + fmt(tel.last_loop_ms, 1) + " ms";
     $("spdSend").textContent = "Send Limit: " + fmt(tel.last_order_send_ms, 1) + " ms (avg " + fmt(tel.avg_order_send_ms, 1) + " ms)";
     $("spdCancel").textContent = "Cancel Order: " + fmt(tel.last_order_cancel_ms, 1) + " ms (avg " + fmt(tel.avg_order_cancel_ms, 1) + " ms)";
 
+    var tpLabel = (cfg.tp_mode === "fixed" ? "Fixed " : "Dyn ") + fmt(tel.effective_tp_pct, 2) + "%";
     $("marketLine").textContent =
       "Zone: " + fmt(cfg.zone_low, 0) + "-" + fmt(cfg.zone_high, 0) +
       " | Mark: " + fmt(tel.mark_price, 2) +
       " | Bid/Ask: " + fmt(tel.best_bid, 2) + "/" + fmt(tel.best_ask, 2) +
-      " | Signal: " + (cfg.signal_spec || "-") +
+      " | Spacing: " + fmt(tel.spacing_pct, 2) + "%" +
+      " | TP: " + tpLabel +
       " | Next Qty: " + fmt(tel.next_order_qty, 3) + " ETH" +
       " | Gate: " + (tel.entry_gate_reason || "-");
 
@@ -1073,6 +1100,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         max_open_qty: Number($("maxOpenQty").value),
         base_order_qty: Number($("baseOrderQty").value),
         min_notional_usdc: Number($("minNotional").value),
+        tp_mode: $("tpMode").value,
         tp_net_pct: Number($("tpNetPct").value),
         tp_fee_buffer_pct: Number($("tpBufferPct").value)
       };
@@ -1131,8 +1159,12 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     $("baseOrderQty").disabled = useMin;
     $("minNotional").style.opacity = useMin ? "1" : "0.45";
     $("baseOrderQty").style.opacity = useMin ? "0.45" : "1";
+    var dynTp = $("tpMode").value === "net_dyn";
+    $("tpNetPct").disabled = dynTp;
+    $("tpNetPct").style.opacity = dynTp ? "0.45" : "1";
   }
   $("autoMinNotional").addEventListener("change", syncLoginSizingFields);
+  $("tpMode").addEventListener("change", syncLoginSizingFields);
   syncLoginSizingFields();
 
   $("liveSizeMode").addEventListener("change", function () {
@@ -1140,11 +1172,20 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     $("liveSizeVal").step = useMin ? "0.5" : "0.001";
     $("liveSizeVal").value = useMin ? "20.5" : "0.012";
   });
+  $("liveTpMode").addEventListener("change", function () {
+    var dynTp = $("liveTpMode").value === "net_dyn";
+    $("liveTpPct").disabled = dynTp;
+    $("liveTpPct").style.opacity = dynTp ? "0.45" : "1";
+  });
   $("btnSaveSizing").addEventListener("click", async function () {
     try {
       var useMin = $("liveSizeMode").value === "true";
       var val = Number($("liveSizeVal").value);
-      var body = useMin ? { auto_min_notional: true, min_notional_usdc: val } : { auto_min_notional: false, base_order_qty: val };
+      var tpMode = $("liveTpMode").value;
+      var tpPct = Number($("liveTpPct").value);
+      var body = useMin
+        ? { auto_min_notional: true, min_notional_usdc: val, tp_mode: tpMode, tp_net_pct: tpPct }
+        : { auto_min_notional: false, base_order_qty: val, tp_mode: tpMode, tp_net_pct: tpPct };
       renderState(await api("/api/sizing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },

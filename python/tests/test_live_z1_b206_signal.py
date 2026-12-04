@@ -35,12 +35,13 @@ class LiveZ1B206SignalTests(unittest.TestCase):
         spec = json.loads((model_dir / "spec.json").read_text(encoding="utf-8"))
         config = Z1BotConfig().to_dict()
         self.assertEqual(config.pop("signal_spec"), spec["signal_name"])
+        self.assertEqual(config.pop("spacing_spec"), spec["spacing_spec"])
+        self.assertEqual(config.pop("tp_mode"), spec["tp_mode_label"])
         self.assertEqual(config, {
             "symbol": "ETHUSDC", "zone_high": 2000.0, "zone_low": 1000.0,
             "max_open_qty": 0.20, "base_order_qty": 0.012,
             "auto_min_notional": True, "min_notional_usdc": 20.5,
-            "spacing_spec": "inv_step_0.2_3.5_2.0_0.1_2.0",
-            "tp_net_pct": 1.5, "tp_fee_buffer_pct": 0.04,
+            "tp_net_pct": 1.5, "tp_fee_buffer_pct": 0.05,
             "time_in_force": "GTX", "client_prefix": "Z1B218",
             "poll_interval_sec": 0.5, "account_refresh_sec": 4.0,
         })
@@ -67,7 +68,8 @@ class LiveZ1B206SignalTests(unittest.TestCase):
         self.assertEqual(state["config"]["signal_spec"], "tf5m:spring_hooke_45_-0.5_0.6")
         for key, value in overrides.items():
             self.assertEqual(state["config"][key], value, key)
-        self.assertEqual(state["config"]["spacing_spec"], "inv_step_0.2_3.5_2.0_0.1_2.0")
+        self.assertEqual(state["config"]["spacing_spec"], "atr_60_4.5_0.35_1.40")
+        self.assertEqual(state["config"]["tp_mode"], "net_dyn")
         self.assertEqual(state["config"]["client_prefix"], "Z1B218")
         self.assertEqual(state["account_type"], "STANDARD")
         self.assertFalse(state["telemetry"]["running"])
@@ -127,6 +129,38 @@ class LiveZ1B206SignalTests(unittest.TestCase):
         self.assertEqual(observed, {-1, 0, 1})
         self.assertTrue(differs_from_15m)
         self.assertEqual(exchange.calls, [])
+
+    def test_b206_net_dyn_tp_uses_atr_spacing_and_live_switches_to_fixed(self) -> None:
+        exchange = MockBinanceExchange(bid=1590.0, ask=1591.0, mark=1590.5)
+        client = BinanceUmClient(
+            api_key="test_api_key", api_secret="test_secret_key", transport=exchange.transport,
+        )
+        ledger = Z1Ledger(self.tmp_dir / "dyn_tp.db")
+        self.addCleanup(ledger.close)
+        engine = Z1GridEngine(config=Z1BotConfig(), client=client, ledger=ledger)
+        self.addCleanup(engine.close)
+        engine.warmup()
+        engine.start()
+
+        lot_id = ledger.create_buy_lot(
+            client_buy_id="Z1B218_B206_E1590_1_BUY", buy_order_id="100", price=1590.0, qty=0.013,
+            model_spec="tf5m:spring_hooke_45_-0.5_0.6",
+        )
+        ledger.mark_buy_filled(lot_id, filled_qty=0.013, avg_price=1590.0, buy_fee_usd=0.005, status="HOLDING")
+        snap = engine.tick_once()
+        lot = ledger.get_lot(lot_id)
+        self.assertEqual(lot["status"], "OPEN_TP")
+        tp_dyn = float(lot["tp_price"])
+        # Dynamic net_dyn TP is strictly net-profitable (>1590 + fees) and tighter than fixed 1.5% (1614.65)
+        self.assertGreater(tp_dyn, 1590.0 * 1.0025)
+        self.assertLess(tp_dyn, 1590.0 * 1.013)
+        self.assertGreaterEqual(snap["telemetry"]["effective_tp_pct"], 0.20)
+        self.assertLessEqual(snap["telemetry"]["effective_tp_pct"], 1.20)
+
+        # Live switch to fixed TP without restart
+        res = engine.set_sizing(auto_min_notional=True, min_notional_usdc=20.5, tp_mode="fixed", tp_net_pct=1.8)
+        self.assertEqual(res["tp_mode"], "fixed")
+        self.assertAlmostEqual(res["effective_tp_pct"], 1.8, places=4)
 
 
 if __name__ == "__main__":

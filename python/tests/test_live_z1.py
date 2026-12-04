@@ -402,7 +402,7 @@ class LiveZ1Tests(unittest.TestCase):
         tp_cid = holding["client_sell_id"]
         self.assertTrue(tp_cid.startswith("Z1B218_"))
         self.assertTrue(tp_cid.endswith(f"_TP{buy_lot['lot_id']}"))
-        self.assertGreater(float(holding["tp_price"]), 1590.0 * 1.015)
+        self.assertGreater(float(holding["tp_price"]), 1590.0 * 1.0025)
 
         # Simulate full process restart against the exact same SQLite ledger
         ledger.close()
@@ -1062,7 +1062,7 @@ class LiveZ1Tests(unittest.TestCase):
         client = self._make_client(ex)
         ledger = Z1Ledger(self.tmp_dir / "early_exit.db")
         engine = Z1GridEngine(
-            config=Z1BotConfig(),
+            config=Z1BotConfig(tp_mode="fixed"),
             client=client,
             ledger=ledger,
             clock_ms_fn=lambda: 1_900_000_000_000,
