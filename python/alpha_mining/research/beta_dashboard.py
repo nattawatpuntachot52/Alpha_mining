@@ -312,7 +312,7 @@ def render_dashboard_html(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Alpha_mining — Beta Mining 9-Panel Dashboard ({safe_date})</title>
+  <title>WriteTime Research Lab — Beta 9-Panel Dashboard ({safe_date})</title>
   <style>
     :root {{
       --bm-bg: #0b1017;
@@ -534,7 +534,7 @@ def render_dashboard_html(
     </nav>
     <header class="header">
       <div>
-        <h1 class="title">Alpha_mining — Beta Mining 9-Panel Research Dashboard ({safe_date})</h1>
+        <h1 class="title">WriteTime Research Lab — Beta 9-Panel Research Dashboard ({safe_date})</h1>
         <p id="hdr-sub" class="subtitle"></p>
       </div>
       <div class="tabs">
@@ -3104,7 +3104,7 @@ def render_portal_index_html(
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Alpha_mining — Beta Mining Daily Archive Hub</title>
+  <title>WriteTime Research Lab — Beta Daily Archive Hub</title>
   <style>
     :root {{
       --bm-bg: #0b1017;
@@ -3212,7 +3212,7 @@ def render_portal_index_html(
 <body>
   <div class="wrap">
     <nav class="portal-bar" aria-label="Unified Research Portal Navigation">
-      <a class="portal-brand" href="../index.html">Alpha_mining · Central Portal</a>
+      <a class="portal-brand" href="../index.html">WriteTime Research Lab · Central Portal</a>
       <div class="portal-pills">
         <a class="pp" href="../index.html">Central Hub (ฐานกลาง)</a>
         <a class="pp a-go" href="../alpha/index.html">ALPHA Track · XAUUSD + ETH</a>
