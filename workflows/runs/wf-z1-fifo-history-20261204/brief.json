@@ -1,0 +1,95 @@
+{
+  "contract_version": "1.0",
+  "brief_id": "brief-z1-fifo-history-20261204",
+  "title": "FIFO accounting, traceable order IDs and inception dashboard history",
+  "public_summary": "Pair managed entries/exits in FIFO rows, calculate realized cashflow from matched costs and fees, retain lifetime history with owner capital 750 USDC, and label new order IDs by model and entry/exit intent.",
+  "domain": "trading_system",
+  "target_evidence_status": "reproducible",
+  "inputs": [
+    "Owner explicitly requests FIFO entry/exit same row, realized cashflow rather than exchange PnL, model/entry/exit client IDs and lifetime charts",
+    "Owner explicitly sets actual initial capital to 750 USDC",
+    "Current Z1 code and tests; legacy history has incomplete fill linkage/timestamps"
+  ],
+  "outputs": [
+    "Derived FIFO accounting with fee allocation, partial exits and data-quality provenance",
+    "Lifetime charts, fixed persisted 750 USDC capital and fixed ETH benchmark anchor",
+    "Backwards-compatible model/price client IDs and per-entry provenance",
+    "Offline regression/migration/UI evidence and reviewed PR"
+  ],
+  "variables": [
+    "partial fills and chronology",
+    "legacy fill coverage",
+    "initial capital and inception benchmark",
+    "snapshot count and chart sampling",
+    "client ID length and ownership"
+  ],
+  "constraints": [
+    "Preserve operational lots, trading signal, spacing, sizing, TP rules, risk settings and legacy order ownership",
+    "No live process changes, exchange transactions, credential access or runtime ledger mutations; use mock/temporary copies",
+    "FIFO accounting is a derived view, not reassignment of TP execution lots",
+    "Cashflow = matched sale proceeds minus FIFO entry cost minus proportional entry/exit fees; disclose before funding",
+    "No fabricated missing trades/times/price history; explicit legacy estimates and unmatched evidence",
+    "Initial capital 750 USDC persisted; cap/zone changes must not rescale returns",
+    "Retain all raw snapshots, sample display only across full span; no rolling rebase",
+    "Preserve existing ID namespace and legacy IDs; new IDs <=36 supported characters, model plus entry/exit intent price and unique sequence; retain orphan TP linkage"
+  ],
+  "assumptions": [
+    "Funded capital is fixed 750 USDC for this bot; no deposit/withdraw history was supplied",
+    "Legacy missing model metadata is UNKNOWN, not inferred as B206 from current signal",
+    "Earliest available snapshot is historical chart coverage; earlier missing mark prices are not reconstructed without evidence"
+  ],
+  "unknowns": [],
+  "block_on_unresolved_unknowns": true,
+  "quant_checks": {
+    "cost_model_assumptions": [
+      "Use recorded fill fees; no exchange account-level realizedPnL for isolated FIFO cashflow",
+      "Funding is unavailable and explicitly excluded"
+    ],
+    "leakage_controls": [
+      "Accounting uses executed fills only; intent price in IDs is not represented as actual execution price"
+    ],
+    "multiple_testing_plan": "No strategy search or parameter change",
+    "oos_validation_plan": "Deterministic accounting fixtures, copied-DB migration preservation, restart, boundary and UI tests; no live trading validation",
+    "target_proof_level": "correctness"
+  },
+  "acceptance_criteria": [
+    "FIFO partial sell consumes oldest eligible managed entry regardless of execution lot; quantities/fees/cashflow reconcile and duplicates/restart do not duplicate",
+    "Incomplete legacy evidence is visibly marked and never silently double counted",
+    "Cumulative CF uses exit chronology; net equity uses the same FIFO cost basis and realized CF",
+    "All raw snapshots persist beyond 5000; full-time graph spans earliest/latest beyond 720; baseline survives restart and cap/zone edits",
+    "Capital fixed750 and benchmark anchored persistently; legacy early coverage honestly labeled",
+    "New and legacy IDs retain management and orphan recovery; model provenance and <=36 constraint tested",
+    "Existing Z1 lifecycle tests, independent review, UI verification and required CI pass"
+  ],
+  "governance": {
+    "solver_actor": "/root/inspect_fifo_accounting + /root/inspect_history_ids + UI engineer",
+    "verifier_actor": "/root",
+    "reviewer_actor": "independent reviewer",
+    "auditor_actor": "/root"
+  },
+  "authority": {
+    "contract_version": "1.0",
+    "authority_id": "auth-z1-fifo-history-20261204",
+    "granted_by": "owner",
+    "objective": "Implement requested FIFO accounting and lifetime dashboard with 750 USDC initial capital",
+    "scope": [
+      "python/alpha_mining/live_z1/",
+      "python/tests/test_live_z1.py",
+      "python/tests/test_live_z1_b206_signal.py",
+      "python/tests/test_live_z1_accounting.py",
+      "python/tests/test_live_z1_order_ids.py",
+      "python/tests/test_live_z1_dashboard.py",
+      "workflows/runs/wf-z1-fifo-history-20261204/"
+    ],
+    "constraints": [
+      "No live trades/process changes/runtime DB mutation",
+      "No unrelated governance/research modifications"
+    ]
+  },
+  "budget": {
+    "contract_version": "1.0",
+    "max_repair_attempts": 3,
+    "max_events": 30
+  },
+  "created_at": "2026-12-03T17:45:00Z"
+}

@@ -8,11 +8,15 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 import json
+import hashlib
+import re
 import math
 from pathlib import Path
 import sqlite3
 import threading
 from typing import Any
+
+from .accounting import fifo_accounting
 
 
 def _utc_now() -> str:
@@ -114,16 +118,75 @@ class Z1Ledger:
             ):
                 if col_name not in existing_cols:
                     self._conn.execute(f"ALTER TABLE seen_trades ADD COLUMN {col_name} {col_ddl}")
+            lot_columns = {str(r["name"]) for r in self._conn.execute("PRAGMA table_info(lots)")}
+            if "model_spec" not in lot_columns:
+                self._conn.execute("ALTER TABLE lots ADD COLUMN model_spec TEXT DEFAULT ''")
+            self._conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('initial_capital_usdc', '750')")
             self._conn.execute("INSERT OR IGNORE INTO meta(key, value) VALUES('next_seq', '1')")
             self._conn.commit()
 
-    def next_client_id(self, suffix: str) -> str:
+    @staticmethod
+    def model_tag(model_spec: str) -> str:
+        if model_spec.startswith("ID:"):
+            return model_spec[3:]
+        if model_spec == "tf5m:spring_hooke_45_-0.5_0.6":
+            return "B206"
+        if not model_spec or model_spec == "UNKNOWN":
+            return "UNK"
+        return "S" + hashlib.sha256(model_spec.encode()).hexdigest()[:4]
+
+    def model_from_client_id(self, client_id: str) -> str:
+        match = re.match(re.escape(self.bot_prefix) + r"_([A-Za-z0-9]+)_[EX][0-9]", client_id)
+        if match is None or match.group(1) == "UNK":
+            return ""
+        tag = match.group(1)
+        if tag == "B206":
+            return "tf5m:spring_hooke_45_-0.5_0.6"
+        return self.get_meta("model_spec_" + tag, "ID:" + tag)
+
+    def next_client_id(self, suffix: str, *, model_spec: str = "", price: Any = None) -> str:
         with self._lock:
             row = self._conn.execute("SELECT value FROM meta WHERE key='next_seq'").fetchone()
             seq = int(row["value"]) if row else 1
+            if price is None:
+                client_id = f"{self.bot_prefix}_{seq:06d}_{suffix}"
+            else:
+                price_text = format(price, "f")
+                if "." in price_text:
+                    price_text = price_text.rstrip("0").rstrip(".")
+                intent = "E" if suffix == "BUY" else "X"
+                client_id = f"{self.bot_prefix}_{self.model_tag(model_spec)}_{intent}{price_text}_{seq:x}_{suffix}"
+            if len(client_id) > 36 or re.fullmatch(r"[.A-Za-z0-9_:/-]+", client_id) is None:
+                raise ValueError("Descriptive client order ID exceeds exchange format limits")
+            if model_spec:
+                self._conn.execute(
+                    "INSERT OR IGNORE INTO meta(key, value) VALUES(?, ?)",
+                    ("model_spec_" + self.model_tag(model_spec), model_spec),
+                )
             self._conn.execute("UPDATE meta SET value=? WHERE key='next_seq'", (str(seq + 1),))
             self._conn.commit()
-            return f"{self.bot_prefix}_{seq:06d}_{suffix}"
+            return client_id
+
+    def accounting(self) -> dict[str, Any]:
+        with self._lock:
+            lots = self.list_lots()
+            trades = [dict(row) for row in self._conn.execute("SELECT * FROM seen_trades")]
+            return fifo_accounting(lots, trades)
+
+    def performance_baseline(self) -> dict[str, Any]:
+        with self._lock:
+            anchor = self.get_meta("benchmark_anchor", "")
+            if not anchor:
+                first = self._conn.execute(
+                    "SELECT ts_ms, ts_utc, eth_price FROM equity_snapshots WHERE eth_price > 0 ORDER BY ts_ms, snap_id LIMIT 1"
+                ).fetchone()
+                if first:
+                    anchor = json.dumps(dict(first))
+                    self.set_meta("benchmark_anchor", anchor)
+            return {
+                "initial_capital_usdc": float(self.get_meta("initial_capital_usdc", "750")),
+                "benchmark_anchor": json.loads(anchor) if anchor else None,
+            }
 
     def get_meta(self, key: str, default: str = "") -> str:
         with self._lock:
@@ -195,6 +258,7 @@ class Z1Ledger:
         buy_order_id: str,
         price: float,
         qty: float,
+        model_spec: str = "",
     ) -> int:
         now = _utc_now()
         with self._lock:
@@ -202,10 +266,10 @@ class Z1Ledger:
                 """
                 INSERT INTO lots(
                     client_buy_id, buy_order_id, target_buy_price, target_qty,
-                    status, created_utc, updated_utc
-                ) VALUES(?,?,?,?, 'OPEN_BUY', ?, ?)
+                    status, created_utc, updated_utc, model_spec
+                ) VALUES(?,?,?,?, 'OPEN_BUY', ?, ?, ?)
                 """,
-                (client_buy_id, str(buy_order_id), float(price), float(qty), now, now),
+                (client_buy_id, str(buy_order_id), float(price), float(qty), now, now, model_spec),
             )
             self._conn.commit()
             return int(cur.lastrowid)
@@ -234,10 +298,11 @@ class Z1Ledger:
                 """
                 INSERT OR IGNORE INTO lots(
                     client_buy_id, buy_order_id, target_buy_price, target_qty,
-                    status, created_utc, updated_utc
-                ) VALUES(?,?,?,?, 'OPEN_BUY', ?, ?)
+                    status, created_utc, updated_utc, model_spec
+                ) VALUES(?,?,?,?, 'OPEN_BUY', ?, ?, ?)
                 """,
-                (str(client_buy_id), str(buy_order_id), float(price), float(qty), now, now),
+                (str(client_buy_id), str(buy_order_id), float(price), float(qty), now, now,
+                 self.model_from_client_id(client_buy_id)),
             )
             self._conn.commit()
             return int(cur.lastrowid) if cur.rowcount > 0 else None
@@ -489,8 +554,6 @@ class Z1Ledger:
             lots = self.list_lots()
             open_qty = 0.0
             pending_buy_qty = 0.0
-            unr_pnl = 0.0
-            realized_cf = 0.0
             closed_count = 0
             open_buy_count = 0
             open_tp_count = 0
@@ -503,15 +566,15 @@ class Z1Ledger:
                 elif st in ("HOLDING", "OPEN_TP"):
                     rem = max(0.0, float(l["filled_buy_qty"]) - float(l["filled_sell_qty"]))
                     open_qty += rem
-                    if current_price > 0 and float(l["avg_entry_price"]) > 0:
-                        unr_pnl += (current_price - float(l["avg_entry_price"])) * rem
                     if st == "OPEN_TP":
                         open_tp_count += 1
                     else:
                         holding_count += 1
                 elif st == "CLOSED":
                     closed_count += 1
-                    realized_cf += float(l["realized_pnl_usd"])
+            accounting = self.accounting()
+            realized_cf = accounting["realized_cashflow"]
+            unr_pnl = current_price * accounting["open_qty"] - accounting["inventory_cost"] if current_price > 0 else 0.0
             return {
                 "bot_open_qty": round(open_qty, 6),
                 "bot_pending_buy_qty": round(pending_buy_qty, 6),
@@ -535,7 +598,7 @@ class Z1Ledger:
         min_interval_ms: int = 30_000,
         force: bool = False,
     ) -> bool:
-        """Record periodic MTM + ETH benchmark + capital utilization point for rolling analytics."""
+        """Record periodic MTM + ETH benchmark + capital utilization point for lifetime analytics."""
         if eth_price <= 0 or not math.isfinite(eth_price):
             return False
         with self._lock:
@@ -550,29 +613,20 @@ class Z1Ledger:
                     return False
 
             lots = self.list_lots()
-            open_qty = 0.0
             pending_buy_qty = 0.0
-            inv_cost_usd = 0.0
             pending_buy_usd = 0.0
-            unr_pnl = 0.0
-            realized_cf = 0.0
-            for l in lots:
-                st = l["status"]
-                if st == "OPEN_BUY":
-                    q = float(l["target_qty"])
-                    pending_buy_qty += q
-                    pending_buy_usd += q * float(l["target_buy_price"])
-                elif st in ("HOLDING", "OPEN_TP"):
-                    rem = max(0.0, float(l["filled_buy_qty"]) - float(l["filled_sell_qty"]))
-                    entry = float(l["avg_entry_price"] or 0.0)
-                    open_qty += rem
-                    inv_cost_usd += rem * entry
-                    if entry > 0:
-                        unr_pnl += (eth_price - entry) * rem
-                elif st == "CLOSED":
-                    realized_cf += float(l["realized_pnl_usd"])
+            for lot in lots:
+                if lot["status"] == "OPEN_BUY":
+                    qty = float(lot["target_qty"])
+                    pending_buy_qty += qty
+                    pending_buy_usd += qty * float(lot["target_buy_price"])
 
-            cap_usd = max(1.0, float(max_open_qty) * ((float(zone_low) + float(zone_high)) / 2.0))
+            accounting = self.accounting()
+            realized_cf = accounting["realized_cashflow"]
+            open_qty = accounting["open_qty"]
+            inv_cost_usd = accounting["inventory_cost"]
+            unr_pnl = eth_price * open_qty - inv_cost_usd
+            cap_usd = float(self.get_meta("initial_capital_usdc", "750"))
             ts_utc = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
             self._conn.execute(
                 """
@@ -595,10 +649,8 @@ class Z1Ledger:
                     cap_usd,
                 ),
             )
-            self._conn.execute(
-                "DELETE FROM equity_snapshots WHERE snap_id NOT IN (SELECT snap_id FROM equity_snapshots ORDER BY ts_ms DESC, snap_id DESC LIMIT 5000)"
-            )
             self._conn.commit()
+            self.performance_baseline()
             return True
 
     def analytics(
@@ -615,15 +667,15 @@ class Z1Ledger:
             trades = self._conn.execute("SELECT * FROM seen_trades ORDER BY rowid ASC").fetchall()
             snaps = self._conn.execute(
                 """
-                SELECT * FROM (
-                    SELECT * FROM equity_snapshots ORDER BY ts_ms DESC, snap_id DESC LIMIT 720
-                ) ORDER BY ts_ms ASC, snap_id ASC
+                SELECT * FROM equity_snapshots ORDER BY ts_ms ASC, snap_id ASC
                 """
             ).fetchall()
 
-            cap_base_usd = max(1.0, float(max_open_qty) * ((float(zone_low) + float(zone_high)) / 2.0))
+            baseline = self.performance_baseline()
+            cap_base_usd = baseline["initial_capital_usdc"]
+            accounting = self.accounting()
 
-            # 1) Weekly & Accumulated Realized CF from real CLOSED lots
+            # 1) FIFO realized cashflow follows exit execution chronology.
             weekly_map: dict[str, dict[str, Any]] = {}
             acc_series: list[dict[str, Any]] = []
             cum_cf = 0.0
@@ -639,35 +691,20 @@ class Z1Ledger:
                     q = float(l["target_qty"])
                     pending_buy_qty += q
                     pending_buy_usd += q * float(l["target_buy_price"])
-                elif st in ("HOLDING", "OPEN_TP"):
-                    rem = max(0.0, float(l["filled_buy_qty"]) - float(l["filled_sell_qty"]))
-                    open_qty += rem
-                    inv_cost_usd += rem * float(l["avg_entry_price"] or 0.0)
-                elif st == "CLOSED":
-                    pnl = float(l["realized_pnl_usd"] or 0.0)
-                    cum_cf += pnl
-                    ts_str = str(l["updated_utc"] or _utc_now())
-                    try:
-                        dt = datetime.fromisoformat(ts_str.replace("Z", "+00:00"))
-                        iso = dt.isocalendar()
-                        wk = f"{iso.year}-W{iso.week:02d}"
-                    except ValueError:
-                        wk = ts_str[:10]
-                    wrow = weekly_map.setdefault(wk, {"week": wk, "net_cf": 0.0, "trades": 0, "volume_usdc": 0.0})
-                    wrow["net_cf"] += pnl
-                    wrow["trades"] += 1
-                    wrow["volume_usdc"] += (
-                        float(l["filled_buy_qty"] or 0.0) * float(l["avg_entry_price"] or 0.0)
-                        + float(l["filled_sell_qty"] or 0.0) * float(l["avg_exit_price"] or 0.0)
-                    )
-                    acc_series.append(
-                        {
-                            "ts": ts_str,
-                            "lot_id": int(l["lot_id"]),
-                            "pnl": round(pnl, 4),
-                            "cum_cf": round(cum_cf, 4),
-                        }
-                    )
+            inv_cost_usd = accounting["inventory_cost"]
+            open_qty = accounting["open_qty"]
+            for match in accounting["matches"]:
+                cf = match["cashflow"]
+                cum_cf += cf
+                dt = datetime.fromisoformat(match["ts"].replace("Z", "+00:00"))
+                iso = dt.isocalendar()
+                wk = f"{iso.year}-W{iso.week:02d}"
+                wrow = weekly_map.setdefault(wk, {"week": wk, "net_cf": 0.0, "trades": 0, "volume_usdc": 0.0})
+                wrow["net_cf"] += cf
+                wrow["trades"] += 1
+                wrow["volume_usdc"] += match["entry_cost"] + match["qty"] * match["price"]
+                acc_series.append({"ts": match["ts"], "lot_id": match["lot_id"],
+                                   "cashflow": round(cf, 4), "pnl": round(cf, 4), "cum_cf": round(cum_cf, 4)})
 
             weekly_list = [
                 {
@@ -707,25 +744,32 @@ class Z1Ledger:
             bot_rets: list[float] = []
             eth_rets: list[float] = []
             if snaps:
-                eth0 = max(1e-9, float(snaps[0]["eth_price"]))
-                prev_bot_eq = cap_base_usd + float(snaps[0]["bot_equity_delta"])
+                eth0 = max(1e-9, float(baseline["benchmark_anchor"]["eth_price"]))
+                prev_bot_eq = cap_base_usd
                 prev_eth = eth0
+                timeline = iter(accounting["timeline"])
+                next_state = next(timeline, None)
+                state = {"realized_cashflow": 0.0, "open_qty": 0.0, "inventory_cost": 0.0}
                 for idx, s in enumerate(snaps):
                     eth_px = float(s["eth_price"])
-                    bot_eq = cap_base_usd + float(s["bot_equity_delta"])
+                    while next_state is not None and next_state["ts_ms"] <= int(s["ts_ms"]):
+                        state = next_state
+                        next_state = next(timeline, None)
+                    equity_delta = state["realized_cashflow"] + state["open_qty"] * eth_px - state["inventory_cost"]
+                    bot_eq = cap_base_usd + equity_delta
                     bot_ret_pct = (bot_eq / cap_base_usd - 1.0) * 100.0
                     eth_ret_pct = (eth_px / eth0 - 1.0) * 100.0
-                    cap_usd = max(1.0, float(s["cap_usd"]))
-                    util_pct = (float(s["inventory_cost_usd"]) + float(s["pending_buy_usd"])) / cap_usd * 100.0
+                    cap_usd = cap_base_usd
+                    util_pct = (state["inventory_cost"] + float(s["pending_buy_usd"])) / cap_usd * 100.0
                     eq_series.append(
                         {
                             "ts": str(s["ts_utc"]),
                             "bot_ret_pct": round(bot_ret_pct, 4),
                             "eth_ret_pct": round(eth_ret_pct, 4),
                             "cap_util_pct": round(util_pct, 2),
-                            "inventory_cost_usd": round(float(s["inventory_cost_usd"]), 2),
+                            "inventory_cost_usd": round(state["inventory_cost"], 2),
                             "pending_buy_usd": round(float(s["pending_buy_usd"]), 2),
-                            "open_qty": round(float(s["open_qty"]), 4),
+                            "open_qty": round(state["open_qty"], 4),
                             "eth_price": round(eth_px, 2),
                         }
                     )
@@ -753,12 +797,20 @@ class Z1Ledger:
             qty_util_pct = ((open_qty + pending_buy_qty) / max(1e-9, float(max_open_qty))) * 100.0
             cost_util_pct = ((inv_cost_usd + pending_buy_usd) / cap_base_usd) * 100.0
 
+            displayed_equity = eq_series
+            if len(eq_series) > 720:
+                indices = sorted({round(index * (len(eq_series) - 1) / 719) for index in range(720)})
+                displayed_equity = [eq_series[index] for index in indices]
+
             return {
                 "capital_base_usd": round(cap_base_usd, 2),
+                "performance_baseline": baseline,
+                "history_note": "All retained prices with FIFO equity from available fill evidence. Legacy estimates are identified in accounting warnings. Earlier deleted prices cannot be reconstructed.",
+                "accounting_warnings": accounting["warnings"],
                 "weekly_realized_cf": weekly_list,
                 "weekly_mean_cf": weekly_mean_cf,
                 "accumulated_cf_series": acc_series,
-                "equity_vs_eth_series": eq_series,
+                "equity_vs_eth_series": displayed_equity,
                 "capital_utilization": {
                     "inventory_cost_usd": round(inv_cost_usd, 2),
                     "pending_buy_usd": round(pending_buy_usd, 2),

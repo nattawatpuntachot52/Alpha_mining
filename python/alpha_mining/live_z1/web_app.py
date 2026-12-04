@@ -293,6 +293,7 @@ class Z1WebController:
                 "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys()),
                 "lots": self.ledger.list_lots()[:60],
                 "matched_trades": self.ledger.list_matched_trades(limit=120),
+                "fifo_accounting": self.ledger.accounting(),
                 "events": self.ledger.recent_events(limit=60),
             }
 
@@ -539,11 +540,12 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         <div class="canvas-box"><canvas id="chartWeekly"></canvas></div>
       </div>
       <div class="card">
-        <div class="panel-hdr"><span class="panel-title">02 / Accumulated Realized CF</span><span id="subAccCf" class="panel-sub">USDC · Matched Profit</span></div>
+        <div class="panel-hdr"><span class="panel-title">02 / Accumulated Realized CF</span><span id="subAccCf" class="panel-sub">USDC · FIFO cashflow</span></div>
         <div class="canvas-box"><canvas id="chartAccCf"></canvas></div>
       </div>
       <div class="card">
         <div class="panel-hdr"><span class="panel-title">03 / Equity Returns vs ETH Benchmark</span><span id="subEqEth" class="panel-sub">% Bot (Sky) vs ETH (Amber)</span></div>
+        <p id="historyNote" class="sub">Waiting for retained performance history</p>
         <div class="canvas-box"><canvas id="chartEqEth"></canvas></div>
       </div>
       <div class="card">
@@ -577,17 +579,18 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="tabMatched" class="tab-btn active" type="button">ระบบบัญชี Match จริง (Exchange Fills)</button>
+          <button id="tabMatched" class="tab-btn active" type="button">บัญชี FIFO · Entry / Exit</button>
           <button id="tabLots" class="tab-btn" type="button">สถานะไม้ &amp; Limit GTX TP (Lots)</button>
           <button id="tabEvents" class="tab-btn" type="button">บันทึกเหตุการณ์ (Event Log)</button>
         </div>
-        <span id="ledgerBadge" class="badge">0 Matched Fills</span>
+        <span id="ledgerBadge" class="badge">0 FIFO Entries</span>
       </div>
 
       <div id="paneMatched" style="overflow-x:auto;">
+        <p id="accountingNote" class="sub"></p>
         <table>
           <thead>
-            <tr><th>Trade ID</th><th>Client Order ID</th><th>Lot</th><th>Side</th><th>Qty (ETH)</th><th>Match Price</th><th>Turnover (USDC)</th><th>Fee (USDC)</th><th>Role</th><th>Realized PnL</th></tr>
+            <tr><th>Entry time / Model</th><th>Entry Client Order ID</th><th>Entry price</th><th>Entry ETH</th><th>Exit time / Client Order ID</th><th>Exit price</th><th>Exit ETH / Remaining</th><th>Matched fees</th><th>Realized cashflow (USDC)</th><th>Status / Evidence</th></tr>
           </thead>
           <tbody id="matchedBody"></tbody>
         </table>
@@ -845,7 +848,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       (bot.holding_lots || 0) + " · TP: " + (bot.open_tp_orders || 0);
 
     var betaInfo = ana.beta || {};
-    $("botRealized").textContent = (rcf >= 0 ? "+" : "") + fmt(rcf, 2) + " USDC (" + (bot.closed_trades || 0) + " fills)";
+    $("botRealized").textContent = (rcf >= 0 ? "+" : "") + fmt(rcf, 2) + " USDC (" + (bot.closed_trades || 0) + " closed lots)";
     $("botRealized").className = "metric-val " + (rcf >= 0 ? "pos" : "neg");
     $("botBetaLine").textContent = "Beta: " + fmt(betaInfo.realized_beta_vs_eth, 3) + " | Signal: " + (tel.signal_label || "-") + " · " + fmt(tel.spacing_pct, 2) + "%";
 
@@ -867,6 +870,10 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     );
 
     var eqSeries = ana.equity_vs_eth_series || [];
+    var anchor = (ana.performance_baseline || {}).benchmark_anchor || {};
+    var coverage = eqSeries.length ? eqSeries[0].ts + " to " + eqSeries[eqSeries.length - 1].ts : "No retained observations";
+    $("historyNote").textContent = coverage + " · Initial capital " + fmt(ana.capital_base_usd, 2) +
+      " USDC · ETH anchor " + (anchor.ts_utc || "pending") + ". " + (ana.history_note || "");
     drawLineSeries(
       "chartEqEth",
       [
@@ -882,7 +889,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         { color: "#38bdf8", points: eqSeries.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) }; }) },
         { color: "#a78bfa", dashed: true, points: eqSeries.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) + Number(p.pending_buy_usd || 0) }; }) }
       ],
-      "Capital Base: $" + fmt(ana.capital_base_usd, 0)
+      "Initial capital: $" + fmt(ana.capital_base_usd, 0) + " · ETH anchor: " + (((ana.performance_baseline || {}).benchmark_anchor || {}).ts_utc || "pending")
     );
 
     var vol = ana.executed_volume || {};
@@ -906,28 +913,27 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       " | Fees: $" + fmt(vol.total_fees_usdc, 4) +
       " | Maker Fills: " + (vol.maker_trade_count || 0) + "/" + (vol.matched_trade_count || 0);
 
-    // Matched Real Trades Ledger
-    var matched = s.matched_trades || [];
-    $("ledgerBadge").textContent = matched.length + " Matched Fills · " + (s.lots || []).length + " Lots";
+    var accounting = s.fifo_accounting || {};
+    var matched = accounting.rows || [];
+    $("ledgerBadge").textContent = matched.length + " FIFO Entries";
+    $("accountingNote").textContent = (accounting.cashflow_basis || "") + ". " + (accounting.warnings || []).join(" ");
     var mHtml = "";
-    for (var m = 0; m < matched.length; m++) {
+    for (var m = matched.length - 1; m >= 0; m--) {
       var tr = matched[m];
-      var side = String(tr.side || "");
-      var pnlVal = Number(tr.realized_pnl || 0);
+      var cf = Number(tr.realized_cashflow || 0);
+      var exits = (tr.exits || []).map(function (exit) { return esc(exit.ts) + "<br>" + esc(exit.client_order_id || exit.trade_id); }).join("<br>");
+      var fees = Number(tr.entry_fee || 0) * Number(tr.exit_qty || 0) / Number(tr.entry_qty || 1) + Number(tr.exit_fees || 0);
       mHtml += "<tr>" +
-        "<td>" + esc(tr.trade_id) + "</td>" +
-        "<td>" + esc(tr.client_order_id || tr.order_id) + "</td>" +
-        "<td>#" + esc(tr.lot_id || "-") + "</td>" +
-        '<td class="' + (side === "BUY" ? "pos" : "neg") + '">' + esc(side) + "</td>" +
-        "<td>" + fmt(tr.qty, 3) + "</td>" +
-        "<td>" + fmt(tr.price, 2) + "</td>" +
-        "<td>" + fmt(tr.quote_qty, 2) + "</td>" +
-        "<td>" + fmt(tr.commission, 5) + "</td>" +
-        "<td>" + (Number(tr.is_maker) === 1 ? "MAKER" : "TAKER") + "</td>" +
-        '<td class="' + (pnlVal >= 0 ? "pos" : "neg") + '">' + fmt(pnlVal, 4) + "</td>" +
-        "</tr>";
+        "<td>" + esc(tr.entry_time) + "<br>" + esc(tr.model) + "</td>" +
+        "<td>" + esc(tr.entry_client_id || tr.entry_trade_id) + "</td>" +
+        "<td>" + fmt(tr.entry_price, 2) + "</td><td>" + fmt(tr.entry_qty, 4) + "</td>" +
+        "<td>" + (exits || "—") + "</td><td>" + (tr.exit_price == null ? "—" : fmt(tr.exit_price, 2)) + "</td>" +
+        "<td>" + fmt(tr.exit_qty, 4) + " / " + fmt(tr.remaining_qty, 4) + "</td>" +
+        "<td>" + fmt(fees, 5) + "</td>" +
+        '<td class="' + (cf >= 0 ? "pos" : "neg") + '">' + fmt(cf, 4) + "</td>" +
+        "<td>" + esc(tr.status) + "<br>" + esc(tr.quality) + "</td></tr>";
     }
-    $("matchedBody").innerHTML = mHtml || '<tr><td colspan="10" style="color:var(--muted);">ยังไม่มีรายการจับคู่ซื้อขายจริง (Match) บน Exchange</td></tr>';
+    $("matchedBody").innerHTML = mHtml || '<tr><td colspan="10">ยังไม่มีข้อมูลซื้อสำหรับบัญชี FIFO</td></tr>';
 
     var lots = s.lots || [];
     var earlySet = {};

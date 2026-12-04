@@ -849,7 +849,7 @@ class LiveZ1Tests(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("--allow-remote", proc.stderr)
 
-        # 3) equity_snapshots analytics must return the LATEST 720 points (never frozen on first 720)
+        # 3) equity_snapshots analytics must sample the entire retained history, preserving both endpoints
         ledger = Z1Ledger(self.tmp_dir / "latest_snaps.db")
         base_ms = 1_900_000_000_000
         for i in range(750):
@@ -864,7 +864,7 @@ class LiveZ1Tests(unittest.TestCase):
         ana = ledger.analytics(current_price=1749.0, max_open_qty=0.20, zone_low=1000.0, zone_high=2000.0)
         eq_series = ana["equity_vs_eth_series"]
         self.assertEqual(len(eq_series), 720)
-        self.assertAlmostEqual(float(eq_series[0]["eth_price"]), 1030.0, places=2)
+        self.assertAlmostEqual(float(eq_series[0]["eth_price"]), 1000.0, places=2)
         self.assertAlmostEqual(float(eq_series[-1]["eth_price"]), 1749.0, places=2)
         ledger.close()
 

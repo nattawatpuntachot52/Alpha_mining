@@ -847,7 +847,7 @@ class Z1GridEngine:
             if tp_price > upper_bound or tp_price < lower_bound:
                 deferred += 1
                 continue
-            cid = self.ledger.next_client_id(f"TP{lot_id}")
+            cid = self.ledger.next_client_id(f"TP{lot_id}", model_spec=str(lot.get("model_spec") or ""), price=tp_price)
             # Persist TP intent before exchange POST so timeout/crash cannot trigger duplicate sells.
             self.ledger.attach_tp_order(
                 lot_id,
@@ -1042,13 +1042,14 @@ class Z1GridEngine:
                 self._telemetry.entry_gate_reason = f"SPACING_LOCK ({spacing_pct:.2f}% near {entry_p:.2f})"
                 return
 
-        cid = self.ledger.next_client_id("BUY")
+        cid = self.ledger.next_client_id("BUY", model_spec=self.config.signal_spec, price=target_buy)
         # Persist BUY intent before exchange POST so timeout/crash cannot cause duplicate orders.
         lot_id = self.ledger.create_buy_lot(
             client_buy_id=cid,
             buy_order_id="",
             price=float(target_buy),
             qty=float(order_qty),
+            model_spec=self.config.signal_spec,
         )
         try:
             resp = self._place_order_timed(
@@ -1261,5 +1262,6 @@ class Z1GridEngine:
                 "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys()),
                 "lots": self.ledger.list_lots()[:60],
                 "matched_trades": self.ledger.list_matched_trades(limit=120),
+                "fifo_accounting": self.ledger.accounting(),
                 "events": self.ledger.recent_events(limit=60),
             }
