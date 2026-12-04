@@ -195,6 +195,21 @@ class Z1WebController:
             self._last_config = self._engine.config
             return self.get_state()
 
+    def set_sizing(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            if self._engine is None:
+                raise PermissionError("ยังไม่ได้เข้าสู่ระบบค่ะ")
+            use_min = self._parse_bool(payload.get("auto_min_notional"), self._engine.config.auto_min_notional)
+            raw_base = payload.get("base_order_qty")
+            raw_not = payload.get("min_notional_usdc")
+            self._engine.set_sizing(
+                auto_min_notional=use_min,
+                base_order_qty=None if raw_base is None else float(raw_base),
+                min_notional_usdc=None if raw_not is None else float(raw_not),
+            )
+            self._last_config = self._engine.config
+            return self.get_state()
+
     def cancel_owned(self) -> dict[str, Any]:
         with self._lock:
             if self._engine is None:
@@ -444,10 +459,10 @@ def render_dashboard_html(csrf_token: str = "") -> str:
           </select>
         </div>
         <div class="field">
-          <label>ขนาดไม้ (Min Notional 20 USDC)</label>
+          <label>โหมดขนาดไม้ (Order Sizing Mode)</label>
           <select id="autoMinNotional">
-            <option value="true">Auto Min 20.5 USDC (แนะนำ)</option>
-            <option value="false">Fixed Base Qty (0.012 ETH)</option>
+            <option value="true">Min Notional (USDC)</option>
+            <option value="false">Base Lot (ETH)</option>
           </select>
         </div>
         <div class="field">
@@ -507,8 +522,15 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         <span id="spdSend">Send Limit: - ms (avg - ms)</span>
         <span id="spdCancel">Cancel Order: - ms (avg - ms)</span>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="color:var(--muted);">Loop Interval:</span>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="color:var(--muted);">ขนาดไม้:</span>
+        <select id="liveSizeMode" class="speed-sel">
+          <option value="true">Min Notional (USDC)</option>
+          <option value="false">Base Lot (ETH)</option>
+        </select>
+        <input id="liveSizeVal" type="number" step="0.001" style="width:92px;padding:6px 8px;border-radius:9px;border:1px solid var(--border);background:#0d131d;color:var(--text);font-family:var(--mono);font-size:12px;">
+        <button id="btnSaveSizing" class="btn" style="padding:6px 10px;font-size:12px;" type="button">บันทึกขนาดไม้</button>
+        <span style="color:var(--muted);margin-left:6px;">Loop:</span>
         <select id="liveSpeedSel" class="speed-sel">
           <option value="0.25">0.25s Ultra Fast</option>
           <option value="0.5">0.50s Fast</option>
@@ -826,6 +848,12 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       var spdStr = String(cfg.poll_interval_sec);
       if (["0.25", "0.5", "1", "2"].indexOf(spdStr) >= 0) $("liveSpeedSel").value = spdStr;
     }
+    if ($("liveSizeMode") && $("liveSizeVal") && document.activeElement !== $("liveSizeVal") && document.activeElement !== $("liveSizeMode")) {
+      var useMin = !!cfg.auto_min_notional;
+      $("liveSizeMode").value = useMin ? "true" : "false";
+      $("liveSizeVal").step = useMin ? "0.5" : "0.001";
+      $("liveSizeVal").value = useMin ? String(cfg.min_notional_usdc != null ? cfg.min_notional_usdc : 20.5) : String(cfg.base_order_qty != null ? cfg.base_order_qty : 0.012);
+    }
     $("spdPoll").textContent = "Fast Poll: " + fmt(tel.fast_poll_ms, 1) + " ms";
     $("spdLoop").textContent = "Loop Total: " + fmt(tel.last_loop_ms, 1) + " ms";
     $("spdSend").textContent = "Send Limit: " + fmt(tel.last_order_send_ms, 1) + " ms (avg " + fmt(tel.avg_order_send_ms, 1) + " ms)";
@@ -1097,6 +1125,34 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   $("btnLogout").addEventListener("click", async function () {
     try { renderState(await api("/api/logout", { method: "POST" })); } catch (e) { showErr("dashErr", e.message); }
   });
+  function syncLoginSizingFields() {
+    var useMin = $("autoMinNotional").value === "true";
+    $("minNotional").disabled = !useMin;
+    $("baseOrderQty").disabled = useMin;
+    $("minNotional").style.opacity = useMin ? "1" : "0.45";
+    $("baseOrderQty").style.opacity = useMin ? "0.45" : "1";
+  }
+  $("autoMinNotional").addEventListener("change", syncLoginSizingFields);
+  syncLoginSizingFields();
+
+  $("liveSizeMode").addEventListener("change", function () {
+    var useMin = $("liveSizeMode").value === "true";
+    $("liveSizeVal").step = useMin ? "0.5" : "0.001";
+    $("liveSizeVal").value = useMin ? "20.5" : "0.012";
+  });
+  $("btnSaveSizing").addEventListener("click", async function () {
+    try {
+      var useMin = $("liveSizeMode").value === "true";
+      var val = Number($("liveSizeVal").value);
+      var body = useMin ? { auto_min_notional: true, min_notional_usdc: val } : { auto_min_notional: false, base_order_qty: val };
+      renderState(await api("/api/sizing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }));
+    } catch (e) { showErr("dashErr", e.message); }
+  });
+
   $("liveSpeedSel").addEventListener("change", async function () {
     try {
       renderState(await api("/api/speed", {
@@ -1239,6 +1295,10 @@ class _Z1RequestHandler(BaseHTTPRequestHandler):
             if path == "/api/speed":
                 payload = self._read_json_body()
                 self._send_json(HTTPStatus.OK, self.controller.set_speed(payload))
+                return
+            if path == "/api/sizing":
+                payload = self._read_json_body()
+                self._send_json(HTTPStatus.OK, self.controller.set_sizing(payload))
                 return
             if path == "/api/cancel-owned":
                 self._send_json(HTTPStatus.OK, self.controller.cancel_owned())

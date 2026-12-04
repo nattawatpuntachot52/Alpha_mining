@@ -327,11 +327,17 @@ class LiveZ1Tests(unittest.TestCase):
         )
         self.assertEqual(Z1BotConfig().base_order_qty, 0.012)
         for px in (Decimal("1000"), Decimal("1350"), Decimal("1600"), Decimal("1999")):
-            qty = compute_safe_order_qty(price=px, filters=filters, auto_min_notional=True)
+            qty = compute_safe_order_qty(price=px, filters=filters, auto_min_notional=True, min_notional_usdc=Decimal("20.5"))
             self.assertGreaterEqual(qty * px, Decimal("20.5"))
-            self.assertGreaterEqual(qty, Decimal("0.012"))
-        fixed = compute_safe_order_qty(price=Decimal("1200"), filters=filters, auto_min_notional=False)
-        self.assertEqual(fixed, Decimal("0.012"))
+            self.assertEqual(qty, filters.round_qty_up(Decimal("20.5") / px))
+        # Min Notional mode strictly follows entered min_notional_usdc (not forced up by base_qty)
+        self.assertEqual(
+            compute_safe_order_qty(price=Decimal("2000"), filters=filters, base_qty=Decimal("0.050"), min_notional_usdc=Decimal("20.5"), auto_min_notional=True),
+            Decimal("0.011"),
+        )
+        # Base Lot mode strictly follows entered base_qty
+        fixed = compute_safe_order_qty(price=Decimal("1200"), filters=filters, base_qty=Decimal("0.015"), auto_min_notional=False)
+        self.assertEqual(fixed, Decimal("0.015"))
 
     def test_account_mode_routing_and_hedge_vs_one_way_params(self) -> None:
         ex_std = MockBinanceExchange(account_type="STANDARD", dual_side=True)
@@ -555,6 +561,19 @@ class LiveZ1Tests(unittest.TestCase):
             st_spd, state_spd = _req("POST", "/api/speed", {"poll_interval_sec": 0.25})
             self.assertEqual(st_spd, 200)
             self.assertEqual(state_spd["config"]["poll_interval_sec"], 0.25)
+
+            # Live sizing switch: Base Lot (0.018 ETH) -> Min Notional (30 USDC)
+            st_sz1, state_sz1 = _req("POST", "/api/sizing", {"auto_min_notional": False, "base_order_qty": 0.018})
+            self.assertEqual(st_sz1, 200)
+            self.assertFalse(state_sz1["config"]["auto_min_notional"])
+            self.assertAlmostEqual(state_sz1["config"]["base_order_qty"], 0.018, places=6)
+            self.assertAlmostEqual(state_sz1["telemetry"]["next_order_qty"], 0.018, places=6)
+
+            st_sz2, state_sz2 = _req("POST", "/api/sizing", {"auto_min_notional": True, "min_notional_usdc": 30.0})
+            self.assertEqual(st_sz2, 200)
+            self.assertTrue(state_sz2["config"]["auto_min_notional"])
+            self.assertAlmostEqual(state_sz2["config"]["min_notional_usdc"], 30.0, places=4)
+            self.assertAlmostEqual(state_sz2["telemetry"]["next_order_qty"], 0.019, places=6)
 
             st_stop, state_stop = _req("POST", "/api/stop")
             self.assertEqual(st_stop, 200)

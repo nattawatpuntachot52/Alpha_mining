@@ -179,6 +179,50 @@ class Z1GridEngine:
             self.ledger.log_event("SPEED_SET", f"Fast loop interval set to {val:.2f}s")
             return val
 
+    def set_sizing(
+        self,
+        *,
+        auto_min_notional: bool,
+        base_order_qty: float | None = None,
+        min_notional_usdc: float | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            use_min_notional = bool(auto_min_notional)
+            new_base = self.config.base_order_qty if base_order_qty is None else float(base_order_qty)
+            new_notional = self.config.min_notional_usdc if min_notional_usdc is None else float(min_notional_usdc)
+            if not math.isfinite(new_base) or new_base <= 0.0:
+                raise ValueError("base_order_qty must be positive and finite")
+            if not math.isfinite(new_notional) or (use_min_notional and new_notional <= 0.0) or new_notional < 0.0:
+                raise ValueError("min_notional_usdc must be positive and finite")
+            self.config.auto_min_notional = use_min_notional
+            self.config.base_order_qty = new_base
+            self.config.min_notional_usdc = new_notional
+            ref_px = self._telemetry.best_bid or self._telemetry.mark_price or self._telemetry.last_price
+            if self._filters is not None and ref_px > 0:
+                self._telemetry.next_order_qty = float(
+                    compute_safe_order_qty(
+                        price=Decimal(str(ref_px)),
+                        filters=self._filters,
+                        base_qty=Decimal(str(new_base)),
+                        min_notional_usdc=Decimal(str(new_notional)),
+                        auto_min_notional=use_min_notional,
+                    )
+                )
+            else:
+                self._telemetry.next_order_qty = new_base
+            mode_desc = (
+                f"Min Notional ({new_notional:.2f} USDC)"
+                if use_min_notional
+                else f"Base Lot ({new_base:.4f} ETH)"
+            )
+            self.ledger.log_event("SIZING_SET", f"Order sizing set to {mode_desc} -> next_qty={self._telemetry.next_order_qty:.4f} ETH")
+            return {
+                "auto_min_notional": self.config.auto_min_notional,
+                "base_order_qty": self.config.base_order_qty,
+                "min_notional_usdc": self.config.min_notional_usdc,
+                "next_order_qty": self._telemetry.next_order_qty,
+            }
+
     def set_last_error(self, message: str) -> None:
         with self._lock:
             self._telemetry.last_error = str(message)
