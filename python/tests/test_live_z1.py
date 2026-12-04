@@ -273,6 +273,8 @@ class MockBinanceExchange:
                     return 400, json.dumps({"code": -5022, "msg": "Post Only order will be rejected."})
                 self.next_order_id += 1
                 cid = flat["newClientOrderId"]
+                if re.fullmatch(r"[A-Za-z0-9_-]{1,36}", cid) is None:
+                    return 400, json.dumps({"code": -4015, "msg": "Client order id is not valid."})
                 order = {
                     "symbol": "ETHUSDC",
                     "orderId": self.next_order_id,

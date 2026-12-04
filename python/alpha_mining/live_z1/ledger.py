@@ -154,9 +154,10 @@ class Z1Ledger:
                 price_text = format(price, "f")
                 if "." in price_text:
                     price_text = price_text.rstrip("0").rstrip(".")
+                price_text = price_text.replace(".", "p")
                 intent = "E" if suffix == "BUY" else "X"
                 client_id = f"{self.bot_prefix}_{self.model_tag(model_spec)}_{intent}{price_text}_{seq:x}_{suffix}"
-            if len(client_id) > 36 or re.fullmatch(r"[.A-Za-z0-9_:/-]+", client_id) is None:
+            if len(client_id) > 36 or re.fullmatch(r"[A-Za-z0-9_-]{1,36}", client_id) is None:
                 raise ValueError("Descriptive client order ID exceeds exchange format limits")
             if model_spec:
                 self._conn.execute(

@@ -136,8 +136,10 @@ class FifoAccountingTests(unittest.TestCase):
             model_spec=self.ledger.get_lot(lot)["model_spec"],
             price=Decimal("1700.10"),
         )
-        self.assertIn("_B206_E1670.93_", entry)
-        self.assertIn("_B206_X1700.1_", exit_id)
+        self.assertIn("_B206_E1670p93_", entry)
+        self.assertIn("_B206_X1700p1_", exit_id)
+        self.assertIsNotNone(re.fullmatch(r"[A-Za-z0-9_-]{1,36}", entry))
+        self.assertIsNotNone(re.fullmatch(r"[A-Za-z0-9_-]{1,36}", exit_id))
         self.assertEqual(int(re.search(r"_TP(\d+)$", exit_id).group(1)), lot)
         self.assertLessEqual(len(exit_id), 36)
         self.assertLessEqual(len(entry), 36)
