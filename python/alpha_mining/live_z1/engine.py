@@ -25,6 +25,7 @@ from ..strategy.lgb154 import (
 )
 from .exchange_client import BinanceApiError, BinanceUmClient, SymbolFilters, compute_safe_order_qty
 from .ledger import Z1Ledger
+from .margin_guardian import MarginGuardian
 
 
 @dataclass
@@ -163,6 +164,7 @@ class Z1GridEngine:
         self._signal: SignalProvider = create_signal_provider(config.signal_spec)
         self._spacing: SpacingProvider = create_spacing_provider(config.spacing_spec)
         self._tp_policy: DynamicTpPolicy = create_tp_policy("net_dyn")
+        self.guardian = MarginGuardian(client=client, ledger=ledger)
         self._filters: SymbolFilters | None = None
         self._running = False
         self._warmed_up = False
@@ -1209,6 +1211,10 @@ class Z1GridEngine:
             if f_acct is not None:
                 self._telemetry.account = f_acct.result()
                 self._last_account_mono = now_mono
+                if self.guardian.config.enabled:
+                    self.guardian.evaluate_and_act(self._telemetry.account)
+                else:
+                    self.guardian.refresh_options_balance(force=False)
 
             self._warmed_up = True
             self._telemetry.warmed_up = True
@@ -1364,6 +1370,7 @@ class Z1GridEngine:
                 "analytics": analytics,
                 "owned_open_orders": list(self._telemetry.owned_open_orders),
                 "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys()),
+                "margin_guardian": self.guardian.snapshot(),
                 "lots": self.ledger.list_lots()[:250],
                 "matched_trades": self.ledger.list_matched_trades(limit=120),
                 "fifo_accounting": self.ledger.accounting(),

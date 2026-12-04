@@ -104,6 +104,21 @@ class Z1Ledger:
                     code TEXT NOT NULL,
                     message TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS guardian_transfers (
+                    transfer_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts_utc TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    route TEXT NOT NULL,
+                    asset TEXT NOT NULL,
+                    amount REAL NOT NULL,
+                    trigger_reason TEXT NOT NULL,
+                    uni_mmr REAL DEFAULT 0.0,
+                    available_before REAL DEFAULT 0.0,
+                    tran_id_1 TEXT DEFAULT '',
+                    tran_id_2 TEXT DEFAULT '',
+                    status TEXT NOT NULL,
+                    error TEXT DEFAULT ''
+                );
                 """
             )
             existing_cols = {
@@ -251,6 +266,68 @@ class Z1Ledger:
                 "DELETE FROM events WHERE event_id NOT IN (SELECT event_id FROM events ORDER BY event_id DESC LIMIT 250)"
             )
             self._conn.commit()
+
+    def record_guardian_transfer(
+        self,
+        *,
+        mode: str,
+        route: str,
+        asset: str,
+        amount: float,
+        trigger_reason: str,
+        uni_mmr: float = 0.0,
+        available_before: float = 0.0,
+        tran_id_1: str = "",
+        tran_id_2: str = "",
+        status: str = "OK",
+        error: str = "",
+    ) -> int:
+        now = _utc_now()
+        with self._lock:
+            cur = self._conn.execute(
+                """
+                INSERT INTO guardian_transfers(
+                    ts_utc, mode, route, asset, amount, trigger_reason,
+                    uni_mmr, available_before, tran_id_1, tran_id_2, status, error
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    now,
+                    mode,
+                    route,
+                    asset,
+                    float(amount),
+                    trigger_reason,
+                    float(uni_mmr),
+                    float(available_before),
+                    str(tran_id_1),
+                    str(tran_id_2),
+                    status,
+                    str(error),
+                ),
+            )
+            self._conn.commit()
+            return int(cur.lastrowid)
+
+    def guardian_daily_total_usd(self, utc_date_prefix: str) -> float:
+        with self._lock:
+            row = self._conn.execute(
+                """
+                SELECT COALESCE(SUM(amount), 0.0) AS total
+                FROM guardian_transfers
+                WHERE mode='LIVE' AND status IN ('OK', 'HOP2_PENDING') AND ts_utc LIKE ?
+                """,
+                (f"{utc_date_prefix}%",),
+            ).fetchone()
+            return float(row["total"]) if row is not None else 0.0
+
+    def list_guardian_transfers(self, limit: int = 25) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM guardian_transfers ORDER BY transfer_id DESC LIMIT ?",
+                (int(limit),),
+            ).fetchall()
+            return [dict(r) for r in rows]
 
     def create_buy_lot(
         self,
