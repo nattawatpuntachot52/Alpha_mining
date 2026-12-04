@@ -134,8 +134,9 @@ class Z1WebController:
             base_order_qty=float(payload.get("base_order_qty") if payload.get("base_order_qty") is not None else 0.012),
             auto_min_notional=self._parse_bool(payload.get("auto_min_notional"), True),
             min_notional_usdc=float(payload.get("min_notional_usdc") if payload.get("min_notional_usdc") is not None else 20.5),
+            tp_mode=str(payload.get("tp_mode") or "net_dyn").strip().lower(),
             tp_net_pct=float(payload.get("tp_net_pct") if payload.get("tp_net_pct") is not None else 1.5),
-            tp_fee_buffer_pct=float(payload.get("tp_fee_buffer_pct") if payload.get("tp_fee_buffer_pct") is not None else 0.04),
+            tp_fee_buffer_pct=float(payload.get("tp_fee_buffer_pct") if payload.get("tp_fee_buffer_pct") is not None else 0.05),
             time_in_force=str(payload.get("time_in_force") or "GTX").strip().upper(),
             poll_interval_sec=float(payload.get("poll_interval_sec") if payload.get("poll_interval_sec") is not None else 0.5),
         )
@@ -192,6 +193,25 @@ class Z1WebController:
             raw_sec = payload.get("poll_interval_sec")
             sec = 0.5 if raw_sec is None else float(raw_sec)
             self._engine.set_poll_interval(sec)
+            self._last_config = self._engine.config
+            return self.get_state()
+
+    def set_sizing(self, payload: dict[str, Any]) -> dict[str, Any]:
+        with self._lock:
+            if self._engine is None:
+                raise PermissionError("ยังไม่ได้เข้าสู่ระบบค่ะ")
+            use_min = self._parse_bool(payload.get("auto_min_notional"), self._engine.config.auto_min_notional)
+            raw_base = payload.get("base_order_qty")
+            raw_not = payload.get("min_notional_usdc")
+            raw_tp_mode = payload.get("tp_mode")
+            raw_tp_net = payload.get("tp_net_pct")
+            self._engine.set_sizing(
+                auto_min_notional=use_min,
+                base_order_qty=None if raw_base is None else float(raw_base),
+                min_notional_usdc=None if raw_not is None else float(raw_not),
+                tp_mode=None if raw_tp_mode is None else str(raw_tp_mode),
+                tp_net_pct=None if raw_tp_net is None else float(raw_tp_net),
+            )
             self._last_config = self._engine.config
             return self.get_state()
 
@@ -291,8 +311,9 @@ class Z1WebController:
                 "analytics": analytics,
                 "owned_open_orders": [],
                 "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys()),
-                "lots": self.ledger.list_lots()[:60],
+                "lots": self.ledger.list_lots()[:250],
                 "matched_trades": self.ledger.list_matched_trades(limit=120),
+                "fifo_accounting": self.ledger.accounting(),
                 "events": self.ledger.recent_events(limit=60),
             }
 
@@ -443,10 +464,10 @@ def render_dashboard_html(csrf_token: str = "") -> str:
           </select>
         </div>
         <div class="field">
-          <label>ขนาดไม้ (Min Notional 20 USDC)</label>
+          <label>โหมดขนาดไม้ (Order Sizing Mode)</label>
           <select id="autoMinNotional">
-            <option value="true">Auto Min 20.5 USDC (แนะนำ)</option>
-            <option value="false">Fixed Base Qty (0.012 ETH)</option>
+            <option value="true">Min Notional (USDC)</option>
+            <option value="false">Base Lot (ETH)</option>
           </select>
         </div>
         <div class="field">
@@ -467,11 +488,18 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         <div class="field"><label>Zone High</label><input id="zoneHigh" type="number" step="1" value="2000"></div>
         <div class="field"><label>Max Bot Cap (ETH)</label><input id="maxOpenQty" type="number" step="0.01" value="0.20"></div>
       </div>
-      <div class="grid-4">
+      <div class="grid-5">
         <div class="field"><label>Base Lot (ETH)</label><input id="baseOrderQty" type="number" step="0.001" value="0.012"></div>
         <div class="field"><label>Min Notional (USDC)</label><input id="minNotional" type="number" step="0.5" value="20.5"></div>
-        <div class="field"><label>TP Net Target (%)</label><input id="tpNetPct" type="number" step="0.1" value="1.5"></div>
-        <div class="field"><label>Maker Buffer (%)</label><input id="tpBufferPct" type="number" step="0.01" value="0.04"></div>
+        <div class="field">
+          <label>โหมด TP (TP Policy)</label>
+          <select id="tpMode">
+            <option value="net_dyn" selected>Dynamic TP (B-206 net_dyn)</option>
+            <option value="fixed">Fixed TP (%)</option>
+          </select>
+        </div>
+        <div class="field"><label>Fixed TP Target (%)</label><input id="tpNetPct" type="number" step="0.1" value="1.5"></div>
+        <div class="field"><label>Maker Buffer (%)</label><input id="tpBufferPct" type="number" step="0.01" value="0.05"></div>
       </div>
       <div style="display:flex;justify-content:flex-end;margin-top:8px;">
         <button id="loginBtn" type="submit" class="btn btn-primary">เชื่อมต่อ API และเข้าสู่ Dashboard</button>
@@ -506,8 +534,21 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         <span id="spdSend">Send Limit: - ms (avg - ms)</span>
         <span id="spdCancel">Cancel Order: - ms (avg - ms)</span>
       </div>
-      <div style="display:flex;align-items:center;gap:8px;">
-        <span style="color:var(--muted);">Loop Interval:</span>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span style="color:var(--muted);">ขนาดไม้:</span>
+        <select id="liveSizeMode" class="speed-sel">
+          <option value="true">Min Notional (USDC)</option>
+          <option value="false">Base Lot (ETH)</option>
+        </select>
+        <input id="liveSizeVal" type="number" step="0.001" style="width:92px;padding:6px 8px;border-radius:9px;border:1px solid var(--border);background:#0d131d;color:var(--text);font-family:var(--mono);font-size:12px;">
+        <span style="color:var(--muted);margin-left:4px;">TP:</span>
+        <select id="liveTpMode" class="speed-sel">
+          <option value="net_dyn">Dynamic (net_dyn)</option>
+          <option value="fixed">Fixed (%)</option>
+        </select>
+        <input id="liveTpPct" type="number" step="0.1" style="width:68px;padding:6px 8px;border-radius:9px;border:1px solid var(--border);background:#0d131d;color:var(--text);font-family:var(--mono);font-size:12px;">
+        <button id="btnSaveSizing" class="btn" style="padding:6px 10px;font-size:12px;" type="button">บันทึกค่า</button>
+        <span style="color:var(--muted);margin-left:6px;">Loop:</span>
         <select id="liveSpeedSel" class="speed-sel">
           <option value="0.25">0.25s Ultra Fast</option>
           <option value="0.5">0.50s Fast</option>
@@ -539,11 +580,11 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         <div class="canvas-box"><canvas id="chartWeekly"></canvas></div>
       </div>
       <div class="card">
-        <div class="panel-hdr"><span class="panel-title">02 / Accumulated Realized CF</span><span id="subAccCf" class="panel-sub">USDC · Matched Profit</span></div>
+        <div class="panel-hdr"><span class="panel-title">02 / Accumulated Realized CF</span><span id="subAccCf" class="panel-sub">USDC · Closed Profit Only</span></div>
         <div class="canvas-box"><canvas id="chartAccCf"></canvas></div>
       </div>
       <div class="card">
-        <div class="panel-hdr"><span class="panel-title">03 / Equity Returns vs ETH Benchmark</span><span id="subEqEth" class="panel-sub">% Bot (Sky) vs ETH (Amber)</span></div>
+        <div class="panel-hdr"><span class="panel-title">03 / Equity Returns vs ETH Benchmark</span><span id="subEqEth" class="panel-sub">% Bot (Sky) vs ETH (Amber) · 750 USDC</span></div>
         <div class="canvas-box"><canvas id="chartEqEth"></canvas></div>
       </div>
       <div class="card">
@@ -577,32 +618,42 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     <div class="card">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button id="tabMatched" class="tab-btn active" type="button">ระบบบัญชี Match จริง (Exchange Fills)</button>
-          <button id="tabLots" class="tab-btn" type="button">สถานะไม้ &amp; Limit GTX TP (Lots)</button>
-          <button id="tabEvents" class="tab-btn" type="button">บันทึกเหตุการณ์ (Event Log)</button>
+          <button id="tabActive" class="tab-btn active" type="button">Active Order</button>
+          <button id="tabOrdering" class="tab-btn" type="button">Ordering</button>
+          <button id="tabHistory" class="tab-btn" type="button">History</button>
+          <button id="tabEvents" class="tab-btn" type="button">Event Log</button>
         </div>
-        <span id="ledgerBadge" class="badge">0 Matched Fills</span>
+        <span id="ledgerBadge" class="badge">0 Active · 0 Ordering · 0 Closed</span>
       </div>
 
-      <div id="paneMatched" style="overflow-x:auto;">
-        <table>
-          <thead>
-            <tr><th>Trade ID</th><th>Client Order ID</th><th>Lot</th><th>Side</th><th>Qty (ETH)</th><th>Match Price</th><th>Turnover (USDC)</th><th>Fee (USDC)</th><th>Role</th><th>Realized PnL</th></tr>
-          </thead>
-          <tbody id="matchedBody"></tbody>
-        </table>
-      </div>
-
-      <div id="paneLots" class="hidden" style="overflow-x:auto;">
+      <div id="paneActive" style="overflow-x:auto;">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-          <span class="sub">ไม้ที่เข้าคิว "ปิด Limit (&gt;ทุน)" จะเปลี่ยน TP เป็น Limit GTX ใกล้ Ask (ไม่ขายขาดทุน) และลงบัญชีอัตโนมัติ</span>
+          <span class="sub">ไม้ที่ถือครองอยู่จริงในพอร์ต (HOLDING / OPEN_TP) · คลิก "ปิด Limit (&gt;ทุน)" เพื่อตั้งขายชิด Ask เหนือทุน</span>
           <button id="btnEarlyExitRecovered" class="btn" type="button">ปิด Limit ไม้เกิน/กู้คืน (&gt;ทุน)</button>
         </div>
         <table>
           <thead>
-            <tr><th>Lot</th><th>Status</th><th>Entry Price</th><th>Qty (ETH)</th><th>TP (GTX)</th><th>Unrealized / Realized PnL</th><th>Buy / Sell Client IDs</th><th>Action</th></tr>
+            <tr><th>Lot</th><th>Entry Time</th><th>Model</th><th>Entry Price</th><th>Qty (ETH)</th><th>TP (GTX)</th><th>Unrealized / Realized PnL</th><th>Buy / Sell Client Order ID</th><th>Action</th></tr>
           </thead>
-          <tbody id="lotsBody"></tbody>
+          <tbody id="activeBody"></tbody>
+        </table>
+      </div>
+
+      <div id="paneOrdering" class="hidden" style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Side</th><th>Order Price</th><th>Qty (ETH)</th><th>Notional (USDC)</th><th>Type / TIF</th><th>Status</th><th>Client Order ID</th></tr>
+          </thead>
+          <tbody id="orderingBody"></tbody>
+        </table>
+      </div>
+
+      <div id="paneHistory" class="hidden" style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr><th>Lot</th><th>Entry Time</th><th>Exit Time</th><th>Model</th><th>Entry Price</th><th>Exit Price</th><th>Qty (ETH)</th><th>Fees</th><th>Realized Cashflow (USDC)</th><th>Buy / Sell Client Order ID</th></tr>
+          </thead>
+          <tbody id="historyBody"></tbody>
         </table>
       </div>
 
@@ -616,7 +667,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
 <script>
 (function () {
   var CSRF_TOKEN = __Z1_CSRF_TOKEN__;
-  var activeTab = "matched";
+  var activeTab = "active";
   function $(id) { return document.getElementById(id); }
   function esc(v) {
     return String(v == null ? "" : v)
@@ -629,6 +680,11 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     var x = Number(n);
     if (!isFinite(x)) return "-";
     return x.toFixed(d == null ? 2 : d);
+  }
+  function fmtTs(v) {
+    var s = String(v == null ? "" : v).trim();
+    if (!s) return "-";
+    return s.replace(/\\.\\d+/, "").replace("T", " ").replace(/Z$/, "");
   }
   function showErr(elId, msg) {
     var el = $(elId);
@@ -772,11 +828,13 @@ def render_dashboard_html(csrf_token: str = "") -> str:
 
   function renderTabs(name) {
     activeTab = name;
-    $("tabMatched").classList.toggle("active", name === "matched");
-    $("tabLots").classList.toggle("active", name === "lots");
+    $("tabActive").classList.toggle("active", name === "active");
+    $("tabOrdering").classList.toggle("active", name === "ordering");
+    $("tabHistory").classList.toggle("active", name === "history");
     $("tabEvents").classList.toggle("active", name === "events");
-    $("paneMatched").classList.toggle("hidden", name !== "matched");
-    $("paneLots").classList.toggle("hidden", name !== "lots");
+    $("paneActive").classList.toggle("hidden", name !== "active");
+    $("paneOrdering").classList.toggle("hidden", name !== "ordering");
+    $("paneHistory").classList.toggle("hidden", name !== "history");
     $("paneEvents").classList.toggle("hidden", name !== "events");
   }
 
@@ -808,16 +866,31 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       var spdStr = String(cfg.poll_interval_sec);
       if (["0.25", "0.5", "1", "2"].indexOf(spdStr) >= 0) $("liveSpeedSel").value = spdStr;
     }
+    if ($("liveSizeMode") && $("liveSizeVal") && document.activeElement !== $("liveSizeVal") && document.activeElement !== $("liveSizeMode")) {
+      var useMin = !!cfg.auto_min_notional;
+      $("liveSizeMode").value = useMin ? "true" : "false";
+      $("liveSizeVal").step = useMin ? "0.5" : "0.001";
+      $("liveSizeVal").value = useMin ? String(cfg.min_notional_usdc != null ? cfg.min_notional_usdc : 20.5) : String(cfg.base_order_qty != null ? cfg.base_order_qty : 0.012);
+    }
+    if ($("liveTpMode") && $("liveTpPct") && document.activeElement !== $("liveTpMode") && document.activeElement !== $("liveTpPct")) {
+      var curTpMode = String(cfg.tp_mode || "net_dyn");
+      $("liveTpMode").value = curTpMode;
+      $("liveTpPct").value = String(cfg.tp_net_pct != null ? cfg.tp_net_pct : 1.5);
+      $("liveTpPct").disabled = curTpMode === "net_dyn";
+      $("liveTpPct").style.opacity = curTpMode === "net_dyn" ? "0.45" : "1";
+    }
     $("spdPoll").textContent = "Fast Poll: " + fmt(tel.fast_poll_ms, 1) + " ms";
     $("spdLoop").textContent = "Loop Total: " + fmt(tel.last_loop_ms, 1) + " ms";
     $("spdSend").textContent = "Send Limit: " + fmt(tel.last_order_send_ms, 1) + " ms (avg " + fmt(tel.avg_order_send_ms, 1) + " ms)";
     $("spdCancel").textContent = "Cancel Order: " + fmt(tel.last_order_cancel_ms, 1) + " ms (avg " + fmt(tel.avg_order_cancel_ms, 1) + " ms)";
 
+    var tpLabel = (cfg.tp_mode === "fixed" ? "Fixed " : "Dyn ") + fmt(tel.effective_tp_pct, 2) + "%";
     $("marketLine").textContent =
       "Zone: " + fmt(cfg.zone_low, 0) + "-" + fmt(cfg.zone_high, 0) +
       " | Mark: " + fmt(tel.mark_price, 2) +
       " | Bid/Ask: " + fmt(tel.best_bid, 2) + "/" + fmt(tel.best_ask, 2) +
-      " | Signal: " + (cfg.signal_spec || "-") +
+      " | Spacing: " + fmt(tel.spacing_pct, 2) + "%" +
+      " | TP: " + tpLabel +
       " | Next Qty: " + fmt(tel.next_order_qty, 3) + " ETH" +
       " | Gate: " + (tel.entry_gate_reason || "-");
 
@@ -845,7 +918,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       (bot.holding_lots || 0) + " · TP: " + (bot.open_tp_orders || 0);
 
     var betaInfo = ana.beta || {};
-    $("botRealized").textContent = (rcf >= 0 ? "+" : "") + fmt(rcf, 2) + " USDC (" + (bot.closed_trades || 0) + " fills)";
+    $("botRealized").textContent = (rcf >= 0 ? "+" : "") + fmt(rcf, 2) + " USDC (" + (bot.closed_trades || 0) + " closed lots)";
     $("botRealized").className = "metric-val " + (rcf >= 0 ? "pos" : "neg");
     $("botBetaLine").textContent = "Beta: " + fmt(betaInfo.realized_beta_vs_eth, 3) + " | Signal: " + (tel.signal_label || "-") + " · " + fmt(tel.spacing_pct, 2) + "%";
 
@@ -898,7 +971,9 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     );
 
     $("kpiRealBeta").textContent = fmt(betaInfo.realized_beta_vs_eth, 3);
-    $("kpiSamples").textContent = (betaInfo.sample_count || 0) + " snapshots";
+    $("kpiSamples").textContent = betaInfo.inception_date
+      ? ("Since " + betaInfo.inception_date + " (" + (betaInfo.day_count || 0) + "d · " + (betaInfo.sample_count || 0) + " pts)")
+      : ((betaInfo.sample_count || 0) + " snapshots");
     $("kpiInstBeta").textContent = fmt(betaInfo.instant_exposure_beta, 3);
     $("kpiCorr").textContent = "Corr vs ETH: " + fmt(betaInfo.corr_vs_eth, 3);
     $("kpiVolFees").textContent =
@@ -906,76 +981,100 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       " | Fees: $" + fmt(vol.total_fees_usdc, 4) +
       " | Maker Fills: " + (vol.maker_trade_count || 0) + "/" + (vol.matched_trade_count || 0);
 
-    // Matched Real Trades Ledger
-    var matched = s.matched_trades || [];
-    $("ledgerBadge").textContent = matched.length + " Matched Fills · " + (s.lots || []).length + " Lots";
-    var mHtml = "";
-    for (var m = 0; m < matched.length; m++) {
-      var tr = matched[m];
-      var side = String(tr.side || "");
-      var pnlVal = Number(tr.realized_pnl || 0);
-      mHtml += "<tr>" +
-        "<td>" + esc(tr.trade_id) + "</td>" +
-        "<td>" + esc(tr.client_order_id || tr.order_id) + "</td>" +
-        "<td>#" + esc(tr.lot_id || "-") + "</td>" +
-        '<td class="' + (side === "BUY" ? "pos" : "neg") + '">' + esc(side) + "</td>" +
-        "<td>" + fmt(tr.qty, 3) + "</td>" +
-        "<td>" + fmt(tr.price, 2) + "</td>" +
-        "<td>" + fmt(tr.quote_qty, 2) + "</td>" +
-        "<td>" + fmt(tr.commission, 5) + "</td>" +
-        "<td>" + (Number(tr.is_maker) === 1 ? "MAKER" : "TAKER") + "</td>" +
-        '<td class="' + (pnlVal >= 0 ? "pos" : "neg") + '">' + fmt(pnlVal, 4) + "</td>" +
-        "</tr>";
-    }
-    $("matchedBody").innerHTML = mHtml || '<tr><td colspan="10" style="color:var(--muted);">ยังไม่มีรายการจับคู่ซื้อขายจริง (Match) บน Exchange</td></tr>';
-
     var lots = s.lots || [];
     var earlySet = {};
     (s.early_exit_lots || []).forEach(function (lid) { earlySet[String(lid)] = true; });
     var markPx = Number(tel.mark_price || tel.last_price || 0);
-    var rowsHtml = "";
-    for (var i = 0; i < lots.length; i++) {
-      var l = lots[i];
-      var avgE = Number(l.avg_entry_price || 0);
-      var fillQ = Number(l.filled_buy_qty || 0);
-      var entry = avgE > 0 ? fmt(avgE, 2) : fmt(l.target_buy_price, 2);
-      var qty = fillQ > 0 ? fmt(fillQ, 3) : fmt(l.target_qty, 3);
-      var tp = l.tp_price ? fmt(l.tp_price, 2) : "-";
-      var pnlCell = "<td>-</td>";
-      if (l.status === "CLOSED") {
-        var rp = Number(l.realized_pnl_usd || 0);
-        pnlCell = '<td class="' + (rp >= 0 ? "pos" : "neg") + '">rPnL ' + (rp >= 0 ? "+" : "") + fmt(rp, 4) + "</td>";
-      } else if ((l.status === "HOLDING" || l.status === "OPEN_TP") && markPx > 0 && avgE > 0) {
-        var remQ = Math.max(0, fillQ - Number(l.filled_sell_qty || 0));
-        var up = (markPx - avgE) * remQ;
-        pnlCell = '<td class="' + (up >= 0 ? "pos" : "neg") + '">uPnL ' + (up >= 0 ? "+" : "") + fmt(up, 4) + "</td>";
-      }
-      var actCell = "<td>-</td>";
-      if (l.status === "HOLDING" || l.status === "OPEN_TP") {
-        if (earlySet[String(l.lot_id)]) {
-          actCell = '<td><span class="badge fast">LIMIT EXIT (&gt;ทุน)</span></td>';
-        } else {
-          actCell = '<td><button class="btn" style="padding:4px 9px;font-size:11px;" data-early-lot="' + esc(l.lot_id) + '">ปิด Limit (&gt;ทุน)</button></td>';
-        }
-      }
-      rowsHtml += "<tr>" +
-        "<td>#" + esc(l.lot_id) + "</td>" +
-        "<td>" + esc(l.status) + "</td>" +
-        "<td>" + esc(entry) + "</td>" +
-        "<td>" + esc(qty) + "</td>" +
+
+    var activeLots = lots.filter(function (l) { return l.status === "HOLDING" || l.status === "OPEN_TP"; });
+    var closedLots = lots.filter(function (l) { return l.status === "CLOSED"; });
+    var openOrders = s.owned_open_orders || [];
+    $("ledgerBadge").textContent = activeLots.length + " Active · " + openOrders.length + " Ordering · " + closedLots.length + " History";
+
+    // Tab 1: Active Order (open positions held in portfolio)
+    var activeHtml = "";
+    for (var a = 0; a < activeLots.length; a++) {
+      var al = activeLots[a];
+      var avgE = Number(al.avg_entry_price || 0);
+      var fillQ = Number(al.filled_buy_qty || 0);
+      var remQ = Math.max(0, fillQ - Number(al.filled_sell_qty || 0));
+      var tp = al.tp_price ? fmt(al.tp_price, 2) : "-";
+      var up = (markPx > 0 && avgE > 0) ? (markPx - avgE) * remQ : 0;
+      var actCell = earlySet[String(al.lot_id)]
+        ? '<td><span class="badge fast">LIMIT EXIT (&gt;ทุน)</span></td>'
+        : '<td><button class="btn" style="padding:4px 9px;font-size:11px;" data-early-lot="' + esc(al.lot_id) + '">ปิด Limit (&gt;ทุน)</button></td>';
+      activeHtml += "<tr>" +
+        "<td>#" + esc(al.lot_id) + "</td>" +
+        "<td>" + esc(fmtTs(al.created_utc)) + "</td>" +
+        "<td>" + esc(al.model_spec || "B-206") + "</td>" +
+        "<td>" + fmt(avgE, 2) + "</td>" +
+        "<td>" + fmt(remQ, 3) + "</td>" +
         "<td>" + esc(tp) + "</td>" +
-        pnlCell +
-        "<td>" + esc(l.client_buy_id) + (l.client_sell_id ? (" / " + esc(l.client_sell_id)) : "") + "</td>" +
+        '<td class="' + (up >= 0 ? "pos" : "neg") + '">' + (up >= 0 ? "+" : "") + fmt(up, 4) + "</td>" +
+        "<td>" + esc(al.client_buy_id) + (al.client_sell_id ? (" / " + esc(al.client_sell_id)) : "") + "</td>" +
         actCell +
         "</tr>";
     }
-    $("lotsBody").innerHTML = rowsHtml || '<tr><td colspan="8" style="color:var(--muted);">ยังไม่มีรายการไม้ของ Z1</td></tr>';
+    $("activeBody").innerHTML = activeHtml || '<tr><td colspan="9" style="color:var(--muted);">ยังไม่มีสถานะถือครองอยู่ (Active Order)</td></tr>';
 
+    // Tab 2: Ordering (resting limit orders waiting to match on exchange)
+    var ordSorted = openOrders.slice().sort(function (x, y) {
+      if (x.side !== y.side) return x.side === "BUY" ? -1 : 1;
+      return Number(x.price || 0) - Number(y.price || 0);
+    });
+    var ordHtml = "";
+    for (var o = 0; o < ordSorted.length; o++) {
+      var ord = ordSorted[o];
+      var side = String(ord.side || "").toUpperCase();
+      var opx = Number(ord.price || 0);
+      var oq = Number(ord.origQty || 0);
+      ordHtml += "<tr>" +
+        '<td class="' + (side === "BUY" ? "pos" : "neg") + '"><b>' + esc(side) + "</b></td>" +
+        "<td>" + fmt(opx, 2) + "</td>" +
+        "<td>" + fmt(oq, 3) + "</td>" +
+        "<td>$" + fmt(opx * oq, 2) + "</td>" +
+        "<td>" + esc((ord.type || "LIMIT") + " " + (ord.timeInForce || "GTX")) + "</td>" +
+        "<td>" + esc(ord.status || "NEW") + "</td>" +
+        "<td>" + esc(ord.clientOrderId || ord.orderId) + "</td>" +
+        "</tr>";
+    }
+    $("orderingBody").innerHTML = ordHtml || '<tr><td colspan="7" style="color:var(--muted);">ไม่มีคำสั่งรอ Match บนกระดาน</td></tr>';
+
+    // Tab 3: History (single row per closed trade, timestamps to seconds only, positive Realized CF)
+    var histHtml = "";
+    for (var h = 0; h < closedLots.length; h++) {
+      var cl = closedLots[h];
+      var rcfLot = Number(cl.realized_pnl_usd || 0);
+      var feesLot = Number(cl.buy_fee_usd || 0) + Number(cl.sell_fee_usd || 0);
+      var qLot = Number(cl.filled_sell_qty || cl.filled_buy_qty || 0);
+      histHtml += "<tr>" +
+        "<td>#" + esc(cl.lot_id) + "</td>" +
+        "<td>" + esc(fmtTs(cl.created_utc)) + "</td>" +
+        "<td>" + esc(fmtTs(cl.updated_utc)) + "</td>" +
+        "<td>" + esc(cl.model_spec || "B-206") + "</td>" +
+        "<td>" + fmt(cl.avg_entry_price, 2) + "</td>" +
+        "<td>" + fmt(cl.avg_exit_price, 2) + "</td>" +
+        "<td>" + fmt(qLot, 3) + "</td>" +
+        "<td>" + fmt(feesLot, 5) + "</td>" +
+        '<td class="' + (rcfLot >= 0 ? "pos" : "neg") + '"><b>' + (rcfLot >= 0 ? "+" : "") + fmt(rcfLot, 4) + "</b></td>" +
+        "<td>" + esc(cl.client_buy_id) + (cl.client_sell_id ? (" / " + esc(cl.client_sell_id)) : "") + "</td>" +
+        "</tr>";
+    }
+    $("historyBody").innerHTML = histHtml || '<tr><td colspan="10" style="color:var(--muted);">ยังไม่มีรายการที่ปิดกำไรแล้ว (History)</td></tr>';
+
+    // Tab 4: Event Log (clean readable formatting with level colors & seconds-only timestamp)
     var evs = s.events || [];
     var evHtml = "";
     for (var j = 0; j < evs.length; j++) {
       var ev = evs[j];
-      evHtml += '<div class="log-item"><span style="color:var(--muted);">[' + esc(ev.ts_utc) + ']</span> <b>' + esc(ev.code) + '</b>: ' + esc(ev.message) + '</div>';
+      var lvl = String(ev.level || "INFO").toUpperCase();
+      var lvlColor = lvl === "ERROR" ? "#f87171" : (lvl === "WARN" ? "#fbbf24" : "#38bdf8");
+      evHtml += '<div class="log-item" style="display:flex;gap:10px;align-items:baseline;padding:6px 4px;line-height:1.45;">' +
+        '<span style="color:var(--muted);flex:0 0 auto;">' + esc(fmtTs(ev.ts_utc)) + "</span>" +
+        '<span style="color:' + lvlColor + ';font-weight:700;min-width:44px;flex:0 0 auto;">' + esc(lvl) + "</span>" +
+        '<span style="color:#e2e8f0;font-weight:700;min-width:145px;flex:0 0 auto;">' + esc(ev.code) + "</span>" +
+        '<span style="color:#cbd5e1;white-space:normal;">' + esc(ev.message) + "</span>" +
+        "</div>";
     }
     $("eventLog").innerHTML = evHtml || '<div class="sub">ยังไม่มีบันทึกเหตุการณ์</div>';
   }
@@ -1001,6 +1100,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         max_open_qty: Number($("maxOpenQty").value),
         base_order_qty: Number($("baseOrderQty").value),
         min_notional_usdc: Number($("minNotional").value),
+        tp_mode: $("tpMode").value,
         tp_net_pct: Number($("tpNetPct").value),
         tp_fee_buffer_pct: Number($("tpBufferPct").value)
       };
@@ -1037,7 +1137,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       })).state);
     } catch (e) { showErr("dashErr", e.message); }
   });
-  $("lotsBody").addEventListener("click", async function (ev) {
+  $("activeBody").addEventListener("click", async function (ev) {
     var btn = ev.target && ev.target.closest ? ev.target.closest("button[data-early-lot]") : null;
     if (!btn) return;
     var lid = Number(btn.getAttribute("data-early-lot"));
@@ -1053,6 +1153,47 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   $("btnLogout").addEventListener("click", async function () {
     try { renderState(await api("/api/logout", { method: "POST" })); } catch (e) { showErr("dashErr", e.message); }
   });
+  function syncLoginSizingFields() {
+    var useMin = $("autoMinNotional").value === "true";
+    $("minNotional").disabled = !useMin;
+    $("baseOrderQty").disabled = useMin;
+    $("minNotional").style.opacity = useMin ? "1" : "0.45";
+    $("baseOrderQty").style.opacity = useMin ? "0.45" : "1";
+    var dynTp = $("tpMode").value === "net_dyn";
+    $("tpNetPct").disabled = dynTp;
+    $("tpNetPct").style.opacity = dynTp ? "0.45" : "1";
+  }
+  $("autoMinNotional").addEventListener("change", syncLoginSizingFields);
+  $("tpMode").addEventListener("change", syncLoginSizingFields);
+  syncLoginSizingFields();
+
+  $("liveSizeMode").addEventListener("change", function () {
+    var useMin = $("liveSizeMode").value === "true";
+    $("liveSizeVal").step = useMin ? "0.5" : "0.001";
+    $("liveSizeVal").value = useMin ? "20.5" : "0.012";
+  });
+  $("liveTpMode").addEventListener("change", function () {
+    var dynTp = $("liveTpMode").value === "net_dyn";
+    $("liveTpPct").disabled = dynTp;
+    $("liveTpPct").style.opacity = dynTp ? "0.45" : "1";
+  });
+  $("btnSaveSizing").addEventListener("click", async function () {
+    try {
+      var useMin = $("liveSizeMode").value === "true";
+      var val = Number($("liveSizeVal").value);
+      var tpMode = $("liveTpMode").value;
+      var tpPct = Number($("liveTpPct").value);
+      var body = useMin
+        ? { auto_min_notional: true, min_notional_usdc: val, tp_mode: tpMode, tp_net_pct: tpPct }
+        : { auto_min_notional: false, base_order_qty: val, tp_mode: tpMode, tp_net_pct: tpPct };
+      renderState(await api("/api/sizing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      }));
+    } catch (e) { showErr("dashErr", e.message); }
+  });
+
   $("liveSpeedSel").addEventListener("change", async function () {
     try {
       renderState(await api("/api/speed", {
@@ -1063,8 +1204,9 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     } catch (e) { showErr("dashErr", e.message); }
   });
 
-  $("tabMatched").addEventListener("click", function () { renderTabs("matched"); });
-  $("tabLots").addEventListener("click", function () { renderTabs("lots"); });
+  $("tabActive").addEventListener("click", function () { renderTabs("active"); });
+  $("tabOrdering").addEventListener("click", function () { renderTabs("ordering"); });
+  $("tabHistory").addEventListener("click", function () { renderTabs("history"); });
   $("tabEvents").addEventListener("click", function () { renderTabs("events"); });
 
   refreshState();
@@ -1194,6 +1336,10 @@ class _Z1RequestHandler(BaseHTTPRequestHandler):
             if path == "/api/speed":
                 payload = self._read_json_body()
                 self._send_json(HTTPStatus.OK, self.controller.set_speed(payload))
+                return
+            if path == "/api/sizing":
+                payload = self._read_json_body()
+                self._send_json(HTTPStatus.OK, self.controller.set_sizing(payload))
                 return
             if path == "/api/cancel-owned":
                 self._send_json(HTTPStatus.OK, self.controller.cancel_owned())

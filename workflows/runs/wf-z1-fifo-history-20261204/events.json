@@ -1,0 +1,38 @@
+[
+  {
+    "contract_version": "1.0",
+    "workflow_id": "wf-z1-fifo-history-20261204",
+    "event_id": "fifo-intake",
+    "sequence": 0,
+    "occurred_at": "2026-12-03T17:45:10Z",
+    "type": "intake_accepted",
+    "data": {
+      "request_ref": "brief-z1-fifo-history-20261204",
+      "public_summary": "Pair managed entries/exits in FIFO rows, calculate realized cashflow from matched costs and fees, retain lifetime history with owner capital 750 USDC, and label new order IDs by model and entry/exit intent.",
+      "authority": {
+        "contract_version": "1.0",
+        "authority_id": "auth-z1-fifo-history-20261204",
+        "granted_by": "owner",
+        "objective": "Implement requested FIFO accounting and lifetime dashboard with 750 USDC initial capital",
+        "scope": [
+          "python/alpha_mining/live_z1/",
+          "python/tests/test_live_z1.py",
+          "python/tests/test_live_z1_b206_signal.py",
+          "python/tests/test_live_z1_accounting.py",
+          "python/tests/test_live_z1_order_ids.py",
+          "python/tests/test_live_z1_dashboard.py",
+          "workflows/runs/wf-z1-fifo-history-20261204/"
+        ],
+        "constraints": [
+          "No live trades/process changes/runtime DB mutation",
+          "No unrelated governance/research modifications"
+        ]
+      },
+      "budget": {
+        "contract_version": "1.0",
+        "max_repair_attempts": 3,
+        "max_events": 30
+      }
+    }
+  }
+]

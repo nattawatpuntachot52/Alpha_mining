@@ -273,6 +273,8 @@ class MockBinanceExchange:
                     return 400, json.dumps({"code": -5022, "msg": "Post Only order will be rejected."})
                 self.next_order_id += 1
                 cid = flat["newClientOrderId"]
+                if re.fullmatch(r"[A-Za-z0-9_-]{1,36}", cid) is None:
+                    return 400, json.dumps({"code": -4015, "msg": "Client order id is not valid."})
                 order = {
                     "symbol": "ETHUSDC",
                     "orderId": self.next_order_id,
@@ -327,11 +329,17 @@ class LiveZ1Tests(unittest.TestCase):
         )
         self.assertEqual(Z1BotConfig().base_order_qty, 0.012)
         for px in (Decimal("1000"), Decimal("1350"), Decimal("1600"), Decimal("1999")):
-            qty = compute_safe_order_qty(price=px, filters=filters, auto_min_notional=True)
+            qty = compute_safe_order_qty(price=px, filters=filters, auto_min_notional=True, min_notional_usdc=Decimal("20.5"))
             self.assertGreaterEqual(qty * px, Decimal("20.5"))
-            self.assertGreaterEqual(qty, Decimal("0.012"))
-        fixed = compute_safe_order_qty(price=Decimal("1200"), filters=filters, auto_min_notional=False)
-        self.assertEqual(fixed, Decimal("0.012"))
+            self.assertEqual(qty, filters.round_qty_up(Decimal("20.5") / px))
+        # Min Notional mode strictly follows entered min_notional_usdc (not forced up by base_qty)
+        self.assertEqual(
+            compute_safe_order_qty(price=Decimal("2000"), filters=filters, base_qty=Decimal("0.050"), min_notional_usdc=Decimal("20.5"), auto_min_notional=True),
+            Decimal("0.011"),
+        )
+        # Base Lot mode strictly follows entered base_qty
+        fixed = compute_safe_order_qty(price=Decimal("1200"), filters=filters, base_qty=Decimal("0.015"), auto_min_notional=False)
+        self.assertEqual(fixed, Decimal("0.015"))
 
     def test_account_mode_routing_and_hedge_vs_one_way_params(self) -> None:
         ex_std = MockBinanceExchange(account_type="STANDARD", dual_side=True)
@@ -394,7 +402,7 @@ class LiveZ1Tests(unittest.TestCase):
         tp_cid = holding["client_sell_id"]
         self.assertTrue(tp_cid.startswith("Z1B218_"))
         self.assertTrue(tp_cid.endswith(f"_TP{buy_lot['lot_id']}"))
-        self.assertGreater(float(holding["tp_price"]), 1590.0 * 1.015)
+        self.assertGreater(float(holding["tp_price"]), 1590.0 * 1.0025)
 
         # Simulate full process restart against the exact same SQLite ledger
         ledger.close()
@@ -555,6 +563,19 @@ class LiveZ1Tests(unittest.TestCase):
             st_spd, state_spd = _req("POST", "/api/speed", {"poll_interval_sec": 0.25})
             self.assertEqual(st_spd, 200)
             self.assertEqual(state_spd["config"]["poll_interval_sec"], 0.25)
+
+            # Live sizing switch: Base Lot (0.018 ETH) -> Min Notional (30 USDC)
+            st_sz1, state_sz1 = _req("POST", "/api/sizing", {"auto_min_notional": False, "base_order_qty": 0.018})
+            self.assertEqual(st_sz1, 200)
+            self.assertFalse(state_sz1["config"]["auto_min_notional"])
+            self.assertAlmostEqual(state_sz1["config"]["base_order_qty"], 0.018, places=6)
+            self.assertAlmostEqual(state_sz1["telemetry"]["next_order_qty"], 0.018, places=6)
+
+            st_sz2, state_sz2 = _req("POST", "/api/sizing", {"auto_min_notional": True, "min_notional_usdc": 30.0})
+            self.assertEqual(st_sz2, 200)
+            self.assertTrue(state_sz2["config"]["auto_min_notional"])
+            self.assertAlmostEqual(state_sz2["config"]["min_notional_usdc"], 30.0, places=4)
+            self.assertAlmostEqual(state_sz2["telemetry"]["next_order_qty"], 0.019, places=6)
 
             st_stop, state_stop = _req("POST", "/api/stop")
             self.assertEqual(st_stop, 200)
@@ -849,7 +870,7 @@ class LiveZ1Tests(unittest.TestCase):
         self.assertNotEqual(proc.returncode, 0)
         self.assertIn("--allow-remote", proc.stderr)
 
-        # 3) equity_snapshots analytics must return the LATEST 720 points (never frozen on first 720)
+        # 3) equity_snapshots analytics must sample the entire retained history, preserving both endpoints
         ledger = Z1Ledger(self.tmp_dir / "latest_snaps.db")
         base_ms = 1_900_000_000_000
         for i in range(750):
@@ -864,7 +885,7 @@ class LiveZ1Tests(unittest.TestCase):
         ana = ledger.analytics(current_price=1749.0, max_open_qty=0.20, zone_low=1000.0, zone_high=2000.0)
         eq_series = ana["equity_vs_eth_series"]
         self.assertEqual(len(eq_series), 720)
-        self.assertAlmostEqual(float(eq_series[0]["eth_price"]), 1030.0, places=2)
+        self.assertAlmostEqual(float(eq_series[0]["eth_price"]), 1000.0, places=2)
         self.assertAlmostEqual(float(eq_series[-1]["eth_price"]), 1749.0, places=2)
         ledger.close()
 
@@ -1041,7 +1062,7 @@ class LiveZ1Tests(unittest.TestCase):
         client = self._make_client(ex)
         ledger = Z1Ledger(self.tmp_dir / "early_exit.db")
         engine = Z1GridEngine(
-            config=Z1BotConfig(),
+            config=Z1BotConfig(tp_mode="fixed"),
             client=client,
             ledger=ledger,
             clock_ms_fn=lambda: 1_900_000_000_000,

@@ -521,13 +521,12 @@ def compute_safe_order_qty(
     min_notional_usdc: Decimal = Decimal("20.5"),
     auto_min_notional: bool = True,
 ) -> Decimal:
-    """Compute step-aligned ETH quantity passing both base_qty and exchange MIN_NOTIONAL."""
+    """Compute step-aligned ETH quantity from either Min Notional (USDC) or Base Lot (ETH)."""
     if not math.isfinite(float(price)) or price <= 0:
         raise ValueError(f"invalid price {price!r}")
-    qty = max(base_qty, filters.min_qty)
     if auto_min_notional:
-        req = filters.round_qty_up(min_notional_usdc / price)
-        if req > qty:
-            qty = req
-    qty = filters.round_qty_up(qty)
+        raw_qty = min_notional_usdc / price
+        qty = filters.round_qty_up(max(raw_qty, filters.min_qty))
+    else:
+        qty = filters.round_qty_up(max(base_qty, filters.min_qty))
     return max(qty, filters.min_qty)

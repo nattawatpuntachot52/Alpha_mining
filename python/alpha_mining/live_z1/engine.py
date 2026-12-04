@@ -15,10 +15,12 @@ from typing import Any, Callable
 
 from ..strategy.lgb154 import (
     Bar,
+    DynamicTpPolicy,
     SignalProvider,
     SpacingProvider,
     create_signal_provider,
     create_spacing_provider,
+    create_tp_policy,
     within_spacing,
 )
 from .exchange_client import BinanceApiError, BinanceUmClient, SymbolFilters, compute_safe_order_qty
@@ -27,7 +29,7 @@ from .ledger import Z1Ledger
 
 @dataclass
 class Z1BotConfig:
-    """Plan Z1 grid configuration with the B-206 signal; spacing, TP and sizing stay independent."""
+    """Plan Z1 grid configuration aligned with B-206 (Hooke 5m signal, ATR dynamic spacing, net_dyn TP)."""
 
     symbol: str = "ETHUSDC"
     zone_high: float = 2000.0
@@ -37,9 +39,10 @@ class Z1BotConfig:
     auto_min_notional: bool = True
     min_notional_usdc: float = 20.5
     signal_spec: str = "tf5m:spring_hooke_45_-0.5_0.6"
-    spacing_spec: str = "inv_step_0.2_3.5_2.0_0.1_2.0"
+    spacing_spec: str = "atr_60_4.5_0.35_1.40"
+    tp_mode: str = "net_dyn"
     tp_net_pct: float = 1.5
-    tp_fee_buffer_pct: float = 0.04
+    tp_fee_buffer_pct: float = 0.05
     time_in_force: str = "GTX"
     client_prefix: str = "Z1B218"
     poll_interval_sec: float = 0.5
@@ -49,6 +52,9 @@ class Z1BotConfig:
         self.symbol = self.symbol.strip().upper()
         self.client_prefix = self.client_prefix.strip()
         self.time_in_force = self.time_in_force.strip().upper()
+        self.tp_mode = self.tp_mode.strip().lower()
+        if self.tp_mode not in {"net_dyn", "fixed"}:
+            raise ValueError(f"unsupported tp_mode {self.tp_mode!r}; use 'net_dyn' or 'fixed'")
         if not self.symbol:
             raise ValueError("symbol must be non-empty")
         for field_name in (
@@ -98,6 +104,7 @@ class Z1BotConfig:
             "min_notional_usdc": self.min_notional_usdc,
             "signal_spec": self.signal_spec,
             "spacing_spec": self.spacing_spec,
+            "tp_mode": self.tp_mode,
             "tp_net_pct": self.tp_net_pct,
             "tp_fee_buffer_pct": self.tp_fee_buffer_pct,
             "time_in_force": self.time_in_force,
@@ -120,7 +127,8 @@ class Z1EngineTelemetry:
     best_ask: float = 0.0
     signal_value: int = 0
     signal_label: str = "WARMUP"
-    spacing_pct: float = 0.2
+    spacing_pct: float = 0.35
+    effective_tp_pct: float = 0.35
     next_order_qty: float = 0.012
     entry_gate_reason: str = "INIT"
     deferred_tp_count: int = 0
@@ -154,6 +162,7 @@ class Z1GridEngine:
 
         self._signal: SignalProvider = create_signal_provider(config.signal_spec)
         self._spacing: SpacingProvider = create_spacing_provider(config.spacing_spec)
+        self._tp_policy: DynamicTpPolicy = create_tp_policy("net_dyn")
         self._filters: SymbolFilters | None = None
         self._running = False
         self._warmed_up = False
@@ -178,6 +187,80 @@ class Z1GridEngine:
             self.config.poll_interval_sec = val
             self.ledger.log_event("SPEED_SET", f"Fast loop interval set to {val:.2f}s")
             return val
+
+    def _current_inventory_ratio(self) -> float:
+        open_qty = sum(
+            max(0.0, float(l["filled_buy_qty"] or 0.0) - float(l["filled_sell_qty"] or 0.0))
+            for l in self.ledger.list_lots(("HOLDING", "OPEN_TP"))
+        )
+        return min(1.0, max(0.0, open_qty / max(float(self.config.max_open_qty), 1e-9)))
+
+    def _compute_effective_tp_pct(self, spacing_pct: float, inventory_ratio: float) -> float:
+        if self.config.tp_mode == "net_dyn":
+            return float(self._tp_policy.target_net_pct(spacing_pct, inventory_ratio))
+        return float(self.config.tp_net_pct)
+
+    def set_sizing(
+        self,
+        *,
+        auto_min_notional: bool,
+        base_order_qty: float | None = None,
+        min_notional_usdc: float | None = None,
+        tp_mode: str | None = None,
+        tp_net_pct: float | None = None,
+    ) -> dict[str, Any]:
+        with self._lock:
+            use_min_notional = bool(auto_min_notional)
+            new_base = self.config.base_order_qty if base_order_qty is None else float(base_order_qty)
+            new_notional = self.config.min_notional_usdc if min_notional_usdc is None else float(min_notional_usdc)
+            new_tp_mode = self.config.tp_mode if tp_mode is None else str(tp_mode).strip().lower()
+            new_tp_net = self.config.tp_net_pct if tp_net_pct is None else float(tp_net_pct)
+            if not math.isfinite(new_base) or new_base <= 0.0:
+                raise ValueError("base_order_qty must be positive and finite")
+            if not math.isfinite(new_notional) or (use_min_notional and new_notional <= 0.0) or new_notional < 0.0:
+                raise ValueError("min_notional_usdc must be positive and finite")
+            if new_tp_mode not in {"net_dyn", "fixed"}:
+                raise ValueError("tp_mode must be 'net_dyn' or 'fixed'")
+            if not math.isfinite(new_tp_net) or new_tp_net <= 0.0:
+                raise ValueError("tp_net_pct must be positive and finite")
+            self.config.auto_min_notional = use_min_notional
+            self.config.base_order_qty = new_base
+            self.config.min_notional_usdc = new_notional
+            self.config.tp_mode = new_tp_mode
+            self.config.tp_net_pct = new_tp_net
+            ref_px = self._telemetry.best_bid or self._telemetry.mark_price or self._telemetry.last_price
+            if self._filters is not None and ref_px > 0:
+                self._telemetry.next_order_qty = float(
+                    compute_safe_order_qty(
+                        price=Decimal(str(ref_px)),
+                        filters=self._filters,
+                        base_qty=Decimal(str(new_base)),
+                        min_notional_usdc=Decimal(str(new_notional)),
+                        auto_min_notional=use_min_notional,
+                    )
+                )
+            else:
+                self._telemetry.next_order_qty = new_base
+            inv_ratio = self._current_inventory_ratio()
+            cur_sp = float(self._spacing.current_spacing_pct(inv_ratio))
+            self._telemetry.spacing_pct = cur_sp
+            self._telemetry.effective_tp_pct = round(self._compute_effective_tp_pct(cur_sp, inv_ratio), 4)
+            mode_desc = (
+                f"Min Notional ({new_notional:.2f} USDC)"
+                if use_min_notional
+                else f"Base Lot ({new_base:.4f} ETH)"
+            )
+            tp_desc = f"Dynamic net_dyn ({self._telemetry.effective_tp_pct:.2f}%)" if new_tp_mode == "net_dyn" else f"Fixed ({new_tp_net:.2f}%)"
+            self.ledger.log_event("SIZING_SET", f"Settings: {mode_desc} -> next_qty={self._telemetry.next_order_qty:.4f} ETH | TP={tp_desc}")
+            return {
+                "auto_min_notional": self.config.auto_min_notional,
+                "base_order_qty": self.config.base_order_qty,
+                "min_notional_usdc": self.config.min_notional_usdc,
+                "tp_mode": self.config.tp_mode,
+                "tp_net_pct": self.config.tp_net_pct,
+                "effective_tp_pct": self._telemetry.effective_tp_pct,
+                "next_order_qty": self._telemetry.next_order_qty,
+            }
 
     def set_last_error(self, message: str) -> None:
         with self._lock:
@@ -778,6 +861,11 @@ class Z1GridEngine:
         ask_d = filters.round_price_up(Decimal(str(ask))) if ask > 0.0 else min_maker_sell
         fast_maker_sell = max(min_maker_sell, ask_d)
         markup = Decimal("1") + (Decimal(str(self.config.tp_net_pct)) + Decimal(str(self.config.tp_fee_buffer_pct))) / Decimal("100")
+        inv_ratio = self._current_inventory_ratio()
+        cur_spacing_pct = float(self._spacing.current_spacing_pct(inv_ratio))
+        eff_tp_pct = self._compute_effective_tp_pct(cur_spacing_pct, inv_ratio)
+        self._telemetry.spacing_pct = cur_spacing_pct
+        self._telemetry.effective_tp_pct = round(eff_tp_pct, 4)
 
         early_exit = self.ledger.get_early_exit_lots()
         if early_exit:
@@ -841,13 +929,24 @@ class Z1GridEngine:
             if lot_id in early_exit:
                 floor_px = filters.round_price_up(avg_entry * (Decimal("1") + Decimal(str(early_exit[lot_id])) / Decimal("100")))
                 tp_price = max(floor_px, fast_maker_sell)
+            elif self.config.tp_mode == "net_dyn":
+                net_pct_d = Decimal(f"{eff_tp_pct:.5f}")
+                cost_basis = avg_entry * qty
+                filled_buy = Decimal(str(lot["filled_buy_qty"] or 0.0))
+                raw_buy_fee = max(Decimal("0"), Decimal(str(lot.get("buy_fee_usd") or 0.0)))
+                buy_fee = (raw_buy_fee * (qty / filled_buy)) if filled_buy > Decimal("1e-12") else Decimal("0")
+                exit_buf = max(self._tp_policy.exit_fee_buffer_pct, Decimal(str(self.config.tp_fee_buffer_pct)))
+                profit = cost_basis * net_pct_d / Decimal("100")
+                denom = qty * (Decimal("1") - exit_buf / Decimal("100"))
+                target_tp = filters.round_price_up((cost_basis + profit + buy_fee) / denom)
+                tp_price = max(target_tp, min_maker_sell)
             else:
                 target_tp = filters.round_price_up(avg_entry * markup)
                 tp_price = max(target_tp, min_maker_sell)
             if tp_price > upper_bound or tp_price < lower_bound:
                 deferred += 1
                 continue
-            cid = self.ledger.next_client_id(f"TP{lot_id}")
+            cid = self.ledger.next_client_id(f"TP{lot_id}", model_spec=str(lot.get("model_spec") or ""), price=tp_price)
             # Persist TP intent before exchange POST so timeout/crash cannot trigger duplicate sells.
             self.ledger.attach_tp_order(
                 lot_id,
@@ -1042,13 +1141,14 @@ class Z1GridEngine:
                 self._telemetry.entry_gate_reason = f"SPACING_LOCK ({spacing_pct:.2f}% near {entry_p:.2f})"
                 return
 
-        cid = self.ledger.next_client_id("BUY")
+        cid = self.ledger.next_client_id("BUY", model_spec=self.config.signal_spec, price=target_buy)
         # Persist BUY intent before exchange POST so timeout/crash cannot cause duplicate orders.
         lot_id = self.ledger.create_buy_lot(
             client_buy_id=cid,
             buy_order_id="",
             price=float(target_buy),
             qty=float(order_qty),
+            model_spec=self.config.signal_spec,
         )
         try:
             resp = self._place_order_timed(
@@ -1124,6 +1224,10 @@ class Z1GridEngine:
             self._telemetry.best_bid = bid
             self._telemetry.best_ask = ask
             self._telemetry.mark_price = mark_price
+            inv_ratio = self._current_inventory_ratio()
+            cur_sp = float(self._spacing.current_spacing_pct(inv_ratio))
+            self._telemetry.spacing_pct = cur_sp
+            self._telemetry.effective_tp_pct = round(self._compute_effective_tp_pct(cur_sp, inv_ratio), 4)
             self._telemetry.last_tick_utc = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
             self.ledger.record_equity_snapshot(
                 ts_ms=now_ms,
@@ -1243,6 +1347,7 @@ class Z1GridEngine:
                     "signal_value": self._telemetry.signal_value,
                     "signal_label": self._telemetry.signal_label,
                     "spacing_pct": self._telemetry.spacing_pct,
+                    "effective_tp_pct": self._telemetry.effective_tp_pct,
                     "next_order_qty": self._telemetry.next_order_qty,
                     "entry_gate_reason": self._telemetry.entry_gate_reason,
                     "deferred_tp_count": self._telemetry.deferred_tp_count,
@@ -1259,7 +1364,8 @@ class Z1GridEngine:
                 "analytics": analytics,
                 "owned_open_orders": list(self._telemetry.owned_open_orders),
                 "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys()),
-                "lots": self.ledger.list_lots()[:60],
+                "lots": self.ledger.list_lots()[:250],
                 "matched_trades": self.ledger.list_matched_trades(limit=120),
+                "fifo_accounting": self.ledger.accounting(),
                 "events": self.ledger.recent_events(limit=60),
             }
