@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_675_xauusd_4h_thermo_entropy_regime_45_1_2_0_25_lo",
+  "trial_number": 675,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"thermo_entropy_regime\",\"params\":{\"drift_min\":0.25,\"entropy_max\":1.2,\"window\":45},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "4h",
+  "family": "thermo_entropy_regime",
+  "params": {
+    "window": 45,
+    "entropy_max": 1.2,
+    "drift_min": 0.25
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_entropy",
+  "hypothesis": "Physics Thermo Shannon Entropy (win=45, H<=1.2) on XAUUSD 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-04",
+  "updated_at_utc": "2026-12-04T00:15:21Z",
+  "spec_sha256": "sha256:708d88f7ef34e6ef2a8b226ffa549e3c5cb855549d9b81e0a1d2e884ed615dd7"
+}

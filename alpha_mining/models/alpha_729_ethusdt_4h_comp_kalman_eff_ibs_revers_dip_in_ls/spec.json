@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_729_ethusdt_4h_comp_kalman_eff_ibs_revers_dip_in_ls",
+  "trial_number": 729,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"ibs_reversion\",\"entry_params\":{\"exit_long\":0.65,\"exit_short\":0.35,\"high_threshold\":0.8,\"low_threshold\":0.2,\"max_hold\":6},\"gate_family\":\"kalman_efficiency_trend\",\"gate_params\":{\"er_period\":16,\"slope_atr_thresh\":0.25,\"slope_bars\":4}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "4h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "kalman_efficiency_trend",
+    "gate_params": {
+      "er_period": 16,
+      "slope_bars": 4,
+      "slope_atr_thresh": 0.25
+    },
+    "entry_family": "ibs_reversion",
+    "entry_params": {
+      "low_threshold": 0.2,
+      "high_threshold": 0.8,
+      "exit_long": 0.65,
+      "exit_short": 0.35,
+      "max_hold": 6
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (kalman_efficiency_trend [dip_in_regime] ibs_reversion) on ETHUSDT 4h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-04",
+  "updated_at_utc": "2026-12-04T00:15:25Z",
+  "spec_sha256": "sha256:4fca33c74712e7cac737e014f5cbd305096a6c1f8063b8d13348d802d26a057a"
+}
