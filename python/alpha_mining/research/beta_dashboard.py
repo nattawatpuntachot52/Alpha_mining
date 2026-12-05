@@ -115,11 +115,37 @@ def render_daily_summary_markdown(
     return "\n".join(lines)
 
 
+def _align_series_to_axis(
+    values: Sequence[Any] | None,
+    src_axis: Sequence[str] | None,
+    target_axis: Sequence[str],
+    axis_to_idx: dict[str, int],
+) -> list[Any]:
+    """Align a per-model series onto a shared date/week axis, padding gaps with None."""
+    vals = list(values or [])
+    if not target_axis:
+        return vals
+    src = list(src_axis or [])
+    if not src or (len(src) == len(target_axis) and src == list(target_axis)):
+        if len(vals) == len(target_axis):
+            return vals
+    aligned: list[Any] = [None] * len(target_axis)
+    if src:
+        for label, val in zip(src, vals):
+            idx = axis_to_idx.get(label)
+            if idx is not None:
+                aligned[idx] = val
+    else:
+        for idx, val in enumerate(vals[: len(target_axis)]):
+            aligned[idx] = val
+    return aligned
+
+
 def _compact_series_for_html(
     batch_ids: Sequence[str],
     batch_series: dict[str, dict[str, Any]] | None,
 ) -> dict[str, Any]:
-    """Build compact shared-axis time-series bundle for embedding in offline HTML (zero bloat)."""
+    """Build compact shared-axis time-series bundle for embedding in offline HTML (date-aligned)."""
     if not batch_series:
         return {"dates": [], "eth_return": [], "weeks": [], "by_model": {}}
 
@@ -138,22 +164,26 @@ def _compact_series_for_html(
     shared_dates = list(ref.get("dates") or [])
     shared_eth = list(ref.get("eth_return") or [])
     shared_weeks = list(ref.get("weeks") or [])
+    date_to_idx = {d: i for i, d in enumerate(shared_dates)}
+    week_to_idx = {w: i for i, w in enumerate(shared_weeks)}
 
     by_model: dict[str, dict[str, Any]] = {}
     for mid in ordered_with_series:
         s = batch_series[mid]
+        m_dates = s.get("dates") or []
+        m_weeks = s.get("weeks") or []
         entry: dict[str, Any] = {
-            "equity": s.get("equity") or [],
-            "cf": s.get("cf") or [],
-            "dd": s.get("dd") or [],
-            "inventory": s.get("inventory") or [],
-            "capital": s.get("capital") or [],
-            "weekly": s.get("weekly") or [],
+            "equity": _align_series_to_axis(s.get("equity"), m_dates, shared_dates, date_to_idx),
+            "cf": _align_series_to_axis(s.get("cf"), m_dates, shared_dates, date_to_idx),
+            "dd": _align_series_to_axis(s.get("dd"), m_dates, shared_dates, date_to_idx),
+            "inventory": _align_series_to_axis(s.get("inventory"), m_dates, shared_dates, date_to_idx),
+            "capital": _align_series_to_axis(s.get("capital"), m_dates, shared_dates, date_to_idx),
+            "weekly": _align_series_to_axis(s.get("weekly"), m_weeks, shared_weeks, week_to_idx),
         }
-        if (s.get("dates") or []) != shared_dates:
-            entry["dates"] = s.get("dates") or []
-        if (s.get("weeks") or []) != shared_weeks:
-            entry["weeks"] = s.get("weeks") or []
+        if m_dates and m_dates != shared_dates:
+            entry["dates"] = list(m_dates)
+        if m_weeks and m_weeks != shared_weeks:
+            entry["weeks"] = list(m_weeks)
         by_model[mid] = entry
 
     return {
@@ -1108,18 +1138,23 @@ def render_dashboard_html(
 
     function computeBetaAndCorr(seriesY, seriesX) {{
       const n = Math.min(seriesY.length, seriesX.length);
-      if (n < 2) return {{ beta: 0, corr: 0 }};
-      let sy = 0, sx = 0;
+      let sy = 0, sx = 0, cnt = 0;
       for (let i = 0; i < n; i++) {{
-        sy += seriesY[i];
-        sx += seriesX[i];
+        const y = seriesY[i], x = seriesX[i];
+        if (y === null || y === undefined || x === null || x === undefined || !isFinite(y) || !isFinite(x)) continue;
+        sy += y;
+        sx += x;
+        cnt++;
       }}
-      const my = sy / n;
-      const mx = sx / n;
+      if (cnt < 2) return {{ beta: 0, corr: 0 }};
+      const my = sy / cnt;
+      const mx = sx / cnt;
       let cov = 0, vx = 0, vy = 0;
       for (let i = 0; i < n; i++) {{
-        const dy = seriesY[i] - my;
-        const dx = seriesX[i] - mx;
+        const y = seriesY[i], x = seriesX[i];
+        if (y === null || y === undefined || x === null || x === undefined || !isFinite(y) || !isFinite(x)) continue;
+        const dy = y - my;
+        const dx = x - mx;
         cov += dy * dx;
         vx += dx * dx;
         vy += dy * dy;
@@ -1134,9 +1169,18 @@ def render_dashboard_html(
       const out = [];
       const rStart = startIdx > 0 ? startIdx : 1;
       for (let i = rStart; i <= endIdx; i++) {{
-        if (i - 1 < 0 || i >= pctSeries.length) continue;
-        const prev = 1 + Number(pctSeries[i - 1] || 0) / 100;
-        const curr = 1 + Number(pctSeries[i] || 0) / 100;
+        if (i - 1 < 0 || i >= pctSeries.length) {{
+          out.push(null);
+          continue;
+        }}
+        const p0 = pctSeries[i - 1];
+        const p1 = pctSeries[i];
+        if (p0 === null || p0 === undefined || p1 === null || p1 === undefined || !isFinite(p0) || !isFinite(p1)) {{
+          out.push(null);
+          continue;
+        }}
+        const prev = 1 + Number(p0) / 100;
+        const curr = 1 + Number(p1) / 100;
         out.push(prev > 1e-9 ? (curr / prev - 1) : 0);
       }}
       return out;
@@ -1215,19 +1259,41 @@ def render_dashboard_html(
           return;
         }}
 
+        const isNum = v => v !== null && v !== undefined && isFinite(v);
+        const lastFinite = (arr, fallback = 0) => {{
+          for (let i = arr.length - 1; i >= 0; i--) {{
+            if (isNum(arr[i])) return Number(arr[i]);
+          }}
+          return fallback;
+        }};
         const rawCf = ms.cf || [];
-        const baseCf = s > 0 && rawCf[s - 1] !== undefined ? Number(rawCf[s - 1]) : 0;
+        let baseCf = 0;
+        for (let i = Math.min(s - 1, rawCf.length - 1); i >= 0; i--) {{
+          if (isNum(rawCf[i])) {{ baseCf = Number(rawCf[i]); break; }}
+        }}
         const cfSlice = [];
-        for (let i = s; i <= e; i++) cfSlice.push(Number(rawCf[i] || 0) - baseCf);
+        for (let i = s; i <= e; i++) {{
+          cfSlice.push(isNum(rawCf[i]) ? (Number(rawCf[i]) - baseCf) : null);
+        }}
 
         const rawEq = ms.equity || [];
-        const baseEq = s > 0 && rawEq[s - 1] !== undefined ? (1 + Number(rawEq[s - 1]) / 100) : 1;
+        let baseEq = 1;
+        for (let i = Math.min(s - 1, rawEq.length - 1); i >= 0; i--) {{
+          if (isNum(rawEq[i])) {{ baseEq = 1 + Number(rawEq[i]) / 100; break; }}
+        }}
         const eqSlice = [];
         const ddSlice = [];
         let runPeak = baseEq;
         let maxWinDd = 0;
+        let lastEqFactor = baseEq;
         for (let i = s; i <= e; i++) {{
-          const f = 1 + Number(rawEq[i] || 0) / 100;
+          if (!isNum(rawEq[i])) {{
+            eqSlice.push(null);
+            ddSlice.push(null);
+            continue;
+          }}
+          const f = 1 + Number(rawEq[i]) / 100;
+          lastEqFactor = f;
           eqSlice.push(baseEq > 1e-9 ? ((f / baseEq - 1) * 100) : 0);
           if (f > runPeak) runPeak = f;
           const ddVal = runPeak > 1e-9 ? Math.min(0, (f / runPeak - 1) * 100) : 0;
@@ -1238,14 +1304,15 @@ def render_dashboard_html(
         const invSlice = (ms.inventory || []).slice(s, e + 1);
         const capSlice = (ms.capital || []).slice(s, e + 1);
         const rawWk = ms.weekly || [];
-        const wkSlice = wkIndices ? wkIndices.map(w => Number(rawWk[w] || 0)) : rawWk;
-        const avgWk = wkSlice.length ? (wkSlice.reduce((a, b) => a + b, 0) / wkSlice.length) : 0;
+        const wkSlice = wkIndices ? wkIndices.map(w => (isNum(rawWk[w]) ? Number(rawWk[w]) : null)) : rawWk;
+        const wkFinite = wkSlice.filter(isNum).map(Number);
+        const avgWk = wkFinite.length ? (wkFinite.reduce((a, b) => a + b, 0) / wkFinite.length) : 0;
 
         const mRets = deriveSimpleReturns(rawEq, s, e);
         modelRetsMap[mid] = mRets;
         const bc = computeBetaAndCorr(mRets, ethRets);
-        const maxUtilUsd = capSlice.length ? Math.max(...capSlice.map(Number)) : 0;
-        const endEqFactor = 1 + Number(rawEq[e] || 0) / 100;
+        const capFinite = capSlice.filter(isNum).map(Number);
+        const maxUtilUsd = capFinite.length ? Math.max(...capFinite) : 0;
 
         byModel[mid] = {{
           cf: cfSlice,
@@ -1257,12 +1324,12 @@ def render_dashboard_html(
         }};
         stats[mid] = {{
           isFull: false,
-          cashflow: cfSlice.length ? cfSlice[cfSlice.length - 1] : 0,
+          cashflow: lastFinite(cfSlice, 0),
           avgWeekly: avgWk,
           maxDdPct: maxWinDd,
-          returnPct: eqSlice.length ? eqSlice[eqSlice.length - 1] : 0,
-          finalEquity: initCap * endEqFactor,
-          endEth: invSlice.length ? Number(invSlice[invSlice.length - 1]) : 0,
+          returnPct: lastFinite(eqSlice, 0),
+          finalEquity: initCap * lastEqFactor,
+          endEth: lastFinite(invSlice, 0),
           maxUtilPct: initCap > 0 ? (maxUtilUsd / initCap * 100) : 0,
           beta: bc.beta,
           corr: bc.corr
@@ -1699,26 +1766,52 @@ def render_dashboard_html(
         if (s.dashed) ctx.setLineDash([6, 4]);
         if (opts.fillToZero && !s.dashed && vals.length > 1) {{
           const zeroY = yAt(Math.min(hi, Math.max(lo, 0)));
-          ctx.beginPath();
-          ctx.moveTo(xAt(0), zeroY);
-          for (let i = 0; i < vals.length; i++) ctx.lineTo(xAt(i), yAt(vals[i]));
-          ctx.lineTo(xAt(vals.length - 1), zeroY);
-          ctx.closePath();
           ctx.fillStyle = s.color + "18";
-          ctx.fill();
+          let segStart = -1;
+          for (let i = 0; i <= vals.length; i++) {{
+            const v = i < vals.length ? vals[i] : null;
+            const ok = v !== null && v !== undefined && isFinite(v);
+            if (ok && segStart < 0) {{
+              segStart = i;
+              ctx.beginPath();
+              ctx.moveTo(xAt(i), zeroY);
+              ctx.lineTo(xAt(i), yAt(v));
+            }} else if (ok) {{
+              ctx.lineTo(xAt(i), yAt(v));
+            }} else if (segStart >= 0) {{
+              ctx.lineTo(xAt(i - 1), zeroY);
+              ctx.closePath();
+              ctx.fill();
+              segStart = -1;
+            }}
+          }}
         }}
         ctx.beginPath();
+        let started = false;
+        let finiteCount = 0;
+        let onlyIdx = -1;
         for (let i = 0; i < vals.length; i++) {{
+          const v = vals[i];
+          if (v === null || v === undefined || !isFinite(v)) {{
+            started = false;
+            continue;
+          }}
+          finiteCount++;
+          onlyIdx = i;
           const x = xAt(i);
-          const y = yAt(vals[i]);
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
+          const y = yAt(v);
+          if (!started) {{
+            ctx.moveTo(x, y);
+            started = true;
+          }} else {{
+            ctx.lineTo(x, y);
+          }}
         }}
         ctx.stroke();
-        if (vals.length === 1) {{
+        if (finiteCount === 1 && onlyIdx >= 0) {{
           ctx.fillStyle = s.color;
           ctx.beginPath();
-          ctx.arc(xAt(0), yAt(vals[0]), 4, 0, Math.PI * 2);
+          ctx.arc(xAt(onlyIdx), yAt(vals[onlyIdx]), 4, 0, Math.PI * 2);
           ctx.fill();
         }}
         ctx.restore();
@@ -1739,7 +1832,7 @@ def render_dashboard_html(
         ctx.setLineDash([]);
         lines.forEach(s => {{
           const v = (s.values || [])[hIdx];
-          if (v !== undefined && isFinite(v)) {{
+          if (v !== null && v !== undefined && isFinite(v)) {{
             ctx.fillStyle = s.color;
             ctx.beginPath();
             ctx.arc(hx, yAt(v), 3.8, 0, Math.PI * 2);
@@ -1778,6 +1871,7 @@ def render_dashboard_html(
       let minV = 0, maxV = 0;
       seriesList.forEach(s => {{
         s.values.forEach(v => {{
+          if (v === null || v === undefined || !isFinite(v)) return;
           if (v < minV) minV = v;
           if (v > maxV) maxV = v;
         }});
@@ -1821,7 +1915,9 @@ def render_dashboard_html(
       for (let i = 0; i < n; i++) {{
         const gx = padL + i * groupW + innerPad * 0.5;
         for (let j = 0; j < mCount; j++) {{
-          const v = seriesList[j].values[i] || 0;
+          const rawV = seriesList[j].values[i];
+          if (rawV === null || rawV === undefined || !isFinite(rawV)) continue;
+          const v = Number(rawV);
           if (Math.abs(v) < 1e-9) continue;
           const yTop = v >= 0 ? yAt(v) : zeroY;
           const bh = Math.max(1, Math.abs(yAt(v) - zeroY));
@@ -2387,12 +2483,17 @@ def render_dashboard_html(
             DAILY_SYNC_IDS.forEach(id => {{ hoverState[id] = idx; }});
             drawAllDailyCharts();
           }}
-          const rows = meta.lines.map(s => ({{
-            label: s.label,
-            color: s.color,
-            raw: (s.values || [])[idx],
-            value: meta.valFmt((s.values || [])[idx] ?? 0)
-          }})).sort((a, b) => Number(b.raw || 0) - Number(a.raw || 0));
+          const rows = meta.lines.map(s => {{
+            const raw = (s.values || [])[idx];
+            const hasVal = raw !== null && raw !== undefined && isFinite(raw);
+            return {{
+              label: s.label,
+              color: s.color,
+              hasVal,
+              raw: hasVal ? Number(raw) : -Infinity,
+              value: hasVal ? meta.valFmt(raw) : "—"
+            }};
+          }}).sort((a, b) => (b.hasVal - a.hasVal) || (b.raw - a.raw));
           showTooltip(ev.clientX, ev.clientY, meta.dates[idx] || "", rows);
           return;
         }}
@@ -2409,12 +2510,17 @@ def render_dashboard_html(
             hoverState[canvasId] = idx;
             drawWeeklyGroupedBars(canvasId);
           }}
-          const rows = meta.seriesList.map(s => ({{
-            label: `${{s.label}} (avg ${{fmtUsd(s.mean)}})`,
-            color: s.color,
-            raw: s.values[idx] || 0,
-            value: fmtUsd(s.values[idx] || 0)
-          }})).sort((a, b) => b.raw - a.raw);
+          const rows = meta.seriesList.map(s => {{
+            const raw = s.values[idx];
+            const hasVal = raw !== null && raw !== undefined && isFinite(raw);
+            return {{
+              label: `${{s.label}} (avg ${{fmtUsd(s.mean)}})`,
+              color: s.color,
+              hasVal,
+              raw: hasVal ? Number(raw) : -Infinity,
+              value: hasVal ? fmtUsd(raw) : "—"
+            }};
+          }}).sort((a, b) => (b.hasVal - a.hasVal) || (b.raw - a.raw));
           showTooltip(ev.clientX, ev.clientY, `ISO Week ${{meta.weeks[idx]}}`, rows);
           return;
         }}
