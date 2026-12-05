@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_890_ethusdt_30m_damped_oscillator_reversion_24_14_1_0_1_5",
+  "trial_number": 890,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"damped_oscillator_reversion\",\"params\":{\"atr_period\":14,\"damping\":1.5,\"eq_period\":24,\"k\":1.0,\"z_entry\":1.5},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "damped_oscillator_reversion",
+  "params": {
+    "eq_period": 24,
+    "atr_period": 14,
+    "k": 1.0,
+    "damping": 1.5,
+    "z_entry": 1.5
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_oscillator",
+  "hypothesis": "Physics Hooke Damped Oscillator (eq=24, damp=1.5, z=1.5) on ETHUSDT 30m.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-05",
+  "updated_at_utc": "2026-12-05T00:15:21Z",
+  "spec_sha256": "sha256:5a97e7f0478650d63384096041050fe5f6273e69f2f28cc482c193d38b667703"
+}
