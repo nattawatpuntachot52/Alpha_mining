@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1090_ethusdt_1d_comp_rsi_regime_donchian_b_filter_ls",
+  "trial_number": 1090,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"filter\",\"entry_family\":\"donchian_breakout\",\"entry_params\":{\"entry\":24,\"exit\":10},\"gate_family\":\"rsi_regime\",\"gate_params\":{\"lower\":46,\"mid\":50,\"period\":14,\"upper\":54}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "1d",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "rsi_regime",
+    "gate_params": {
+      "period": 14,
+      "upper": 54,
+      "mid": 50,
+      "lower": 46
+    },
+    "entry_family": "donchian_breakout",
+    "entry_params": {
+      "entry": 24,
+      "exit": 10
+    },
+    "combine": "filter"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (rsi_regime [filter] donchian_breakout) on ETHUSDT 1d — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-05",
+  "updated_at_utc": "2026-12-05T20:26:04Z",
+  "spec_sha256": "sha256:7812877b2387cac86509e40d34b086a4510a31e9a7f594a92fa7479d2f3fe10b"
+}
