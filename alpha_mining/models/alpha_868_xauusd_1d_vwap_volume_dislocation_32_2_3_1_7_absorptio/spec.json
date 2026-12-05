@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_868_xauusd_1d_vwap_volume_dislocation_32_2_3_1_7_absorptio",
+  "trial_number": 868,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"vwap_volume_dislocation\",\"params\":{\"max_hold\":12,\"mode\":\"absorption_reversion\",\"vol_mult\":1.7,\"window\":32,\"z_vwap\":2.3},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "1d",
+  "family": "vwap_volume_dislocation",
+  "params": {
+    "window": 32,
+    "z_vwap": 2.3,
+    "vol_mult": 1.7,
+    "mode": "absorption_reversion",
+    "max_hold": 12
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_vwap_absorp",
+  "hypothesis": "Signal-only VWAP(32) absorption_reversion on XAUUSD 1d: requires |z|>=2.3 with relative volume >=1.7x.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-05",
+  "updated_at_utc": "2026-12-05T00:15:18Z",
+  "spec_sha256": "sha256:db61cd51ee35faad1c66a644850e5182d8cad9605a53b7c2d4e5f5b2ff5364c8"
+}
