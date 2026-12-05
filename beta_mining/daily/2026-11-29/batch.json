@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "batch_date": "2026-11-29",
-  "generated_at_utc": "2026-12-02T05:10:47Z",
+  "generated_at_utc": "2026-12-05T15:13:52Z",
   "model_count": 27,
   "rounds": [
     1,
@@ -872,7 +872,7 @@
         "would_liquidate": false,
         "closed_trades_count": 5
       },
-      "current_top9_rank": 8
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -960,7 +960,7 @@
         "would_liquidate": false,
         "closed_trades_count": 21
       },
-      "current_top9_rank": null
+      "current_top9_rank": 4
     },
     {
       "schema_version": "1.0",
@@ -1048,7 +1048,7 @@
         "would_liquidate": false,
         "closed_trades_count": 12
       },
-      "current_top9_rank": null
+      "current_top9_rank": 2
     },
     {
       "schema_version": "1.0",
@@ -1136,7 +1136,7 @@
         "would_liquidate": false,
         "closed_trades_count": 8
       },
-      "current_top9_rank": null
+      "current_top9_rank": 3
     },
     {
       "schema_version": "1.0",
@@ -1224,7 +1224,7 @@
         "would_liquidate": false,
         "closed_trades_count": 5
       },
-      "current_top9_rank": null
+      "current_top9_rank": 1
     },
     {
       "schema_version": "1.0",
@@ -1312,7 +1312,7 @@
         "would_liquidate": false,
         "closed_trades_count": 21
       },
-      "current_top9_rank": 4
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -1400,7 +1400,7 @@
         "would_liquidate": false,
         "closed_trades_count": 12
       },
-      "current_top9_rank": 3
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -1488,7 +1488,7 @@
         "would_liquidate": false,
         "closed_trades_count": 8
       },
-      "current_top9_rank": 2
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -1576,7 +1576,7 @@
         "would_liquidate": false,
         "closed_trades_count": 5
       },
-      "current_top9_rank": 1
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",

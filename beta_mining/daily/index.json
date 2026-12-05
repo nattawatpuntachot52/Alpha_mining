@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-05T15:54:12Z",
+  "generated_at_utc": "2026-12-05T16:47:23Z",
   "latest_date": "2026-12-05",
   "total_days": 13,
   "dates": [
@@ -21,7 +21,7 @@
   "days": [
     {
       "batch_date": "2026-12-05",
-      "generated_at_utc": "2026-12-05T15:54:12Z",
+      "generated_at_utc": "2026-12-05T16:47:23Z",
       "model_count": 44,
       "qualified_count": 39,
       "model_ids": [
@@ -84,7 +84,7 @@
     },
     {
       "batch_date": "2026-12-04",
-      "generated_at_utc": "2026-12-04T06:47:20Z",
+      "generated_at_utc": "2026-12-05T15:13:57Z",
       "model_count": 60,
       "qualified_count": 55,
       "model_ids": [
@@ -163,7 +163,7 @@
     },
     {
       "batch_date": "2026-12-03",
-      "generated_at_utc": "2026-12-03T08:16:19Z",
+      "generated_at_utc": "2026-12-05T15:13:56Z",
       "model_count": 23,
       "qualified_count": 20,
       "model_ids": [
@@ -205,7 +205,7 @@
     },
     {
       "batch_date": "2026-12-02",
-      "generated_at_utc": "2026-12-02T05:58:27Z",
+      "generated_at_utc": "2026-12-05T15:13:55Z",
       "model_count": 40,
       "qualified_count": 37,
       "model_ids": [
@@ -264,7 +264,7 @@
     },
     {
       "batch_date": "2026-12-01",
-      "generated_at_utc": "2026-12-02T05:10:48Z",
+      "generated_at_utc": "2026-12-05T15:13:53Z",
       "model_count": 40,
       "qualified_count": 40,
       "model_ids": [
@@ -323,7 +323,7 @@
     },
     {
       "batch_date": "2026-11-30",
-      "generated_at_utc": "2026-12-02T05:10:48Z",
+      "generated_at_utc": "2026-12-05T15:13:53Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -362,7 +362,7 @@
     },
     {
       "batch_date": "2026-11-29",
-      "generated_at_utc": "2026-12-02T05:10:47Z",
+      "generated_at_utc": "2026-12-05T15:13:52Z",
       "model_count": 27,
       "qualified_count": 27,
       "model_ids": [
@@ -408,7 +408,7 @@
     },
     {
       "batch_date": "2026-11-28",
-      "generated_at_utc": "2026-12-02T05:10:47Z",
+      "generated_at_utc": "2026-12-05T15:13:51Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -447,7 +447,7 @@
     },
     {
       "batch_date": "2026-11-27",
-      "generated_at_utc": "2026-12-02T05:10:47Z",
+      "generated_at_utc": "2026-12-05T15:13:50Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -486,7 +486,7 @@
     },
     {
       "batch_date": "2026-11-26",
-      "generated_at_utc": "2026-12-02T05:10:46Z",
+      "generated_at_utc": "2026-12-05T15:13:49Z",
       "model_count": 35,
       "qualified_count": 35,
       "model_ids": [
@@ -540,7 +540,7 @@
     },
     {
       "batch_date": "2026-11-25",
-      "generated_at_utc": "2026-12-02T05:10:46Z",
+      "generated_at_utc": "2026-12-05T15:13:48Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -579,7 +579,7 @@
     },
     {
       "batch_date": "2026-11-24",
-      "generated_at_utc": "2026-12-02T05:10:46Z",
+      "generated_at_utc": "2026-12-05T15:13:47Z",
       "model_count": 10,
       "qualified_count": 10,
       "model_ids": [
@@ -608,7 +608,7 @@
     },
     {
       "batch_date": "2026-11-23",
-      "generated_at_utc": "2026-12-02T05:10:45Z",
+      "generated_at_utc": "2026-12-05T15:13:47Z",
       "model_count": 5,
       "qualified_count": 5,
       "model_ids": [
