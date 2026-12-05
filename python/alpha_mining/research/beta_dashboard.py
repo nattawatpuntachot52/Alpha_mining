@@ -3212,7 +3212,7 @@ def render_portal_index_html(
 <body>
   <div class="wrap">
     <nav class="portal-bar" aria-label="Unified Research Portal Navigation">
-      <a class="portal-brand" href="../index.html">WriteTime Research Lab · Central Portal</a>
+      <a class="portal-brand" href="../index.html" style="display:inline-flex;align-items:center;gap:10px;"><img src="../writetime_logo.png" alt="WRITE TIME" style="width:28px;height:28px;border-radius:7px;object-fit:cover;border:1px solid #2d384e;background:#000;" /><span>WriteTime Research Lab · Central Portal</span></a>
       <div class="portal-pills">
         <a class="pp" href="../index.html">Central Hub (ฐานกลาง)</a>
         <a class="pp a-go" href="../alpha/index.html">ALPHA Track · XAUUSD + ETH</a>
@@ -3453,6 +3453,26 @@ def render_portal_index_html(
       document.body.classList.add("light");
     }}
     renderPortal();
+
+    (function () {{
+      if (!window.parent || window.parent === window) return;
+      document.documentElement.style.minHeight = "0";
+      document.body.style.minHeight = "0";
+      document.body.style.overflowY = "hidden";
+      let lastH = 0;
+      function postH() {{
+        const h = Math.ceil(Math.max(document.body.offsetHeight || 0, document.body.scrollHeight || 0));
+        if (h > 0 && Math.abs(h - lastH) > 4) {{
+          lastH = h;
+          try {{ window.parent.postMessage({{ type: "writetime-lab-height", height: h }}, "*"); }} catch (_e) {{}}
+        }}
+      }}
+      window.addEventListener("load", postH);
+      window.addEventListener("resize", postH);
+      if (typeof ResizeObserver !== "undefined") new ResizeObserver(postH).observe(document.body);
+      setTimeout(postH, 120);
+      setTimeout(postH, 500);
+    }})();
   </script>
 </body>
 </html>
