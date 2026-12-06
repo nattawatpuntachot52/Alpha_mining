@@ -9,6 +9,8 @@ on:
       - "alpha_mining/**"
       - "python/alpha_mining/research/portal_hub.py"
       - "python/alpha_mining/research/model_library.py"
+      - "python/alpha_mining/research/beta_dashboard.py"
+      - "python/alpha_mining/research/alpha_dashboard.py"
       - "python/alpha_mining/research/stability.py"
       - "scripts/build_portal.py"
       - ".github/workflows/deploy-beta-pages.yml"
@@ -143,6 +145,35 @@ jobs:
                       '<meta http-equiv="refresh" content="0;url=' + target + '">'
                       '<title>Redirecting</title></head><body><a href="' + target + '">เปิดหน้าล่าสุด</a></body></html>',
                       encoding="utf-8")
+
+          # 5. Ensure every staged daily Alpha/Beta dashboard (including historical dates) reports auto-height to parent iframe
+          auto_h_snippet = (
+              '<script>(function(){if(!window.parent||window.parent===window)return;'
+              'document.documentElement.style.minHeight="0";document.documentElement.style.height="auto";'
+              'document.body.style.minHeight="0";document.body.style.height="auto";document.body.style.overflowY="hidden";'
+              'var lastH=0;function measureH(){var m=document.querySelector(".wrap")||document.body;'
+              'var b=m?Math.ceil(m.getBoundingClientRect().bottom+24):0;'
+              'return Math.ceil(Math.max(document.body.offsetHeight||0,b));}'
+              'function postH(force){var h=measureH();if(h>0&&(force||Math.abs(h-lastH)>4)){lastH=h;'
+              'try{window.parent.postMessage({type:"writetime-lab-height",height:h},"*");}catch(_e){}}}'
+              'window.addEventListener("load",function(){postH(true);});'
+              'window.addEventListener("resize",function(){postH(false);});'
+              'window.addEventListener("hashchange",function(){setTimeout(function(){postH(true);},120);});'
+              'window.addEventListener("message",function(ev){if(ev&&ev.data&&ev.data.type==="writetime-lab-ping-height")postH(true);});'
+              'if(typeof ResizeObserver!=="undefined"){var ro=new ResizeObserver(function(){postH(false);});ro.observe(document.body);'
+              'var mw=document.querySelector(".wrap");if(mw&&mw!==document.body)ro.observe(mw);}'
+              'if(typeof MutationObserver!=="undefined"){new MutationObserver(function(){requestAnimationFrame(function(){postH(false);});})'
+              '.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["class","style"]});}'
+              'setTimeout(function(){postH(true);},120);setTimeout(function(){postH(true);},500);setTimeout(function(){postH(true);},1200);'
+              '})();</script>'
+          )
+          patched = 0
+          for html_path in pathlib.Path("pages_site").rglob("dashboard.html"):
+              raw = html_path.read_text(encoding="utf-8")
+              if "writetime-lab-height" not in raw and "</body>" in raw:
+                  html_path.write_text(raw.replace("</body>", auto_h_snippet + "\n</body>", 1), encoding="utf-8")
+                  patched += 1
+          print(f"Auto-height verified on all staged dashboards (retrofitted {patched} historical file(s))")
           PYEOF
           find pages_site -maxdepth 4 -type f | sort
 

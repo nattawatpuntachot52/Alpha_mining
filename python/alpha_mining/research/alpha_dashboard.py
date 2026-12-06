@@ -589,6 +589,43 @@ document.querySelectorAll("#tabs button").forEach(b=>b.onclick=()=>{S.tab=b.data
 addEventListener("hashchange",()=>render());
 buildPanels();syncGateUi();render();
 addEventListener("resize",()=>{if(S.tab==="daily")drawPanels();else if(S.tab==="ranking")drawRankPanels()});
+(function(){
+  if(!window.parent||window.parent===window)return;
+  document.documentElement.style.minHeight="0";
+  document.documentElement.style.height="auto";
+  document.body.style.minHeight="0";
+  document.body.style.height="auto";
+  document.body.style.overflowY="hidden";
+  let lastH=0;
+  function measureH(){
+    const main=document.querySelector(".wrap")||document.body;
+    const rectBottom=main?Math.ceil(main.getBoundingClientRect().bottom+24):0;
+    return Math.ceil(Math.max(document.body.offsetHeight||0,rectBottom));
+  }
+  function postH(force){
+    const h=measureH();
+    if(h>0&&(force||Math.abs(h-lastH)>4)){
+      lastH=h;
+      try{window.parent.postMessage({type:"writetime-lab-height",height:h},"*");}catch(_e){}
+    }
+  }
+  window.addEventListener("load",()=>postH(true));
+  window.addEventListener("resize",()=>postH(false));
+  window.addEventListener("hashchange",()=>setTimeout(()=>postH(true),120));
+  window.addEventListener("message",(ev)=>{if(ev&&ev.data&&ev.data.type==="writetime-lab-ping-height")postH(true);});
+  if(typeof ResizeObserver!=="undefined"){
+    const ro=new ResizeObserver(()=>postH(false));
+    ro.observe(document.body);
+    const main=document.querySelector(".wrap");
+    if(main&&main!==document.body)ro.observe(main);
+  }
+  if(typeof MutationObserver!=="undefined"){
+    new MutationObserver(()=>requestAnimationFrame(()=>postH(false))).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:["class","style"]});
+  }
+  setTimeout(()=>postH(true),120);
+  setTimeout(()=>postH(true),500);
+  setTimeout(()=>postH(true),1200);
+})();
 </script>
 </body>
 </html>
