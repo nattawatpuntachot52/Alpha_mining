@@ -717,6 +717,8 @@ def render_dashboard_html(csrf_token: str = "") -> str:
 (function () {
   var CSRF_TOKEN = __Z1_CSRF_TOKEN__;
   var activeTab = "active";
+  var sizingDirty = false;
+  var guardianDirty = false;
   function $(id) { return document.getElementById(id); }
   function esc(v) {
     return String(v == null ? "" : v)
@@ -915,13 +917,13 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       var spdStr = String(cfg.poll_interval_sec);
       if (["0.25", "0.5", "1", "2"].indexOf(spdStr) >= 0) $("liveSpeedSel").value = spdStr;
     }
-    if ($("liveSizeMode") && $("liveSizeVal") && document.activeElement !== $("liveSizeVal") && document.activeElement !== $("liveSizeMode")) {
+    if ($("liveSizeMode") && $("liveSizeVal") && !sizingDirty) {
       var useMin = !!cfg.auto_min_notional;
       $("liveSizeMode").value = useMin ? "true" : "false";
       $("liveSizeVal").step = useMin ? "0.5" : "0.001";
       $("liveSizeVal").value = useMin ? String(cfg.min_notional_usdc != null ? cfg.min_notional_usdc : 20.5) : String(cfg.base_order_qty != null ? cfg.base_order_qty : 0.012);
     }
-    if ($("liveTpMode") && $("liveTpPct") && document.activeElement !== $("liveTpMode") && document.activeElement !== $("liveTpPct")) {
+    if ($("liveTpMode") && $("liveTpPct") && !sizingDirty) {
       var curTpMode = String(cfg.tp_mode || "net_dyn");
       $("liveTpMode").value = curTpMode;
       $("liveTpPct").value = String(cfg.tp_net_pct != null ? cfg.tp_net_pct : 1.5);
@@ -1141,8 +1143,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       " | uniMMR: " + (acc.uni_mmr ? fmt(acc.uni_mmr, 2) : "-") +
       " | Used Today: $" + fmt(mg.used_today_usd || 0, 2) + " / $" + fmt(mgCfg.max_daily_transfer_usd || 500, 0) +
       " | State: " + (mg.last_status || "IDLE");
-    var mgInputs = ["mgEnabled","mgDryRun","mgAsset","mgMinMmr","mgMinAvail","mgAmt","mgReserve","mgDailyCap","mgCooldown"];
-    if (mgInputs.indexOf(document.activeElement && document.activeElement.id) < 0) {
+    if (!guardianDirty) {
       $("mgEnabled").value = mgEn ? "true" : "false";
       $("mgDryRun").value = mgDry ? "true" : "false";
       $("mgAsset").value = mgCfg.asset || "USDT";
@@ -1249,14 +1250,26 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   syncLoginSizingFields();
 
   $("liveSizeMode").addEventListener("change", function () {
+    sizingDirty = true;
     var useMin = $("liveSizeMode").value === "true";
     $("liveSizeVal").step = useMin ? "0.5" : "0.001";
     $("liveSizeVal").value = useMin ? "20.5" : "0.012";
+    $("btnSaveSizing").textContent = "บันทึกค่า *";
+  });
+  $("liveSizeVal").addEventListener("input", function () {
+    sizingDirty = true;
+    $("btnSaveSizing").textContent = "บันทึกค่า *";
   });
   $("liveTpMode").addEventListener("change", function () {
+    sizingDirty = true;
     var dynTp = $("liveTpMode").value === "net_dyn";
     $("liveTpPct").disabled = dynTp;
     $("liveTpPct").style.opacity = dynTp ? "0.45" : "1";
+    $("btnSaveSizing").textContent = "บันทึกค่า *";
+  });
+  $("liveTpPct").addEventListener("input", function () {
+    sizingDirty = true;
+    $("btnSaveSizing").textContent = "บันทึกค่า *";
   });
   $("btnSaveSizing").addEventListener("click", async function () {
     try {
@@ -1267,11 +1280,15 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       var body = useMin
         ? { auto_min_notional: true, min_notional_usdc: val, tp_mode: tpMode, tp_net_pct: tpPct }
         : { auto_min_notional: false, base_order_qty: val, tp_mode: tpMode, tp_net_pct: tpPct };
-      renderState(await api("/api/sizing", {
+      var st = await api("/api/sizing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
-      }));
+      });
+      sizingDirty = false;
+      renderState(st);
+      $("btnSaveSizing").textContent = "บันทึกแล้ว ✓";
+      window.setTimeout(function () { if (!sizingDirty) $("btnSaveSizing").textContent = "บันทึกค่า"; }, 2200);
     } catch (e) { showErr("dashErr", e.message); }
   });
 
@@ -1290,6 +1307,10 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   $("tabHistory").addEventListener("click", function () { renderTabs("history"); });
   $("tabEvents").addEventListener("click", function () { renderTabs("events"); });
 
+  ["mgEnabled","mgDryRun","mgAsset","mgMinMmr","mgMinAvail","mgAmt","mgReserve","mgDailyCap","mgCooldown"].forEach(function (id) {
+    $(id).addEventListener("change", function () { guardianDirty = true; $("btnMgSave").textContent = "บันทึก Guardian *"; });
+    $(id).addEventListener("input", function () { guardianDirty = true; $("btnMgSave").textContent = "บันทึก Guardian *"; });
+  });
   $("btnMgSave").addEventListener("click", async function () {
     try {
       var body = {
@@ -1303,11 +1324,15 @@ def render_dashboard_html(csrf_token: str = "") -> str:
         max_daily_transfer_usd: Number($("mgDailyCap").value),
         cooldown_sec: Number($("mgCooldown").value)
       };
-      renderState(await api("/api/guardian/config", {
+      var st = await api("/api/guardian/config", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
-      }));
+      });
+      guardianDirty = false;
+      renderState(st);
+      $("btnMgSave").textContent = "บันทึกแล้ว ✓";
+      window.setTimeout(function () { if (!guardianDirty) $("btnMgSave").textContent = "บันทึก Guardian"; }, 2200);
     } catch (e) { showErr("dashErr", e.message); }
   });
   $("btnMgNow").addEventListener("click", async function () {
