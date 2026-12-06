@@ -10,8 +10,10 @@ strictly unmined, economically interpretable causal Signal candidates across:
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Iterator
 
+from ..ml.surrogate_search import build_alpha_surrogate_from_store, extract_alpha_features
 from .alpha_spec import AlphaSpec, parse_spec
 from .alpha_store import AlphaModelStore
 
@@ -280,8 +282,9 @@ def generate_novel_alpha_specs(
     quota: int,
     *,
     exclude_keys: set[str] | None = None,
+    use_surrogate: bool = True,
 ) -> list[AlphaSpec]:
-    """Generate `quota` strictly unmined Signal-only AlphaSpecs informed by store OOS leaders."""
+    """Generate `quota` strictly unmined Signal-only AlphaSpecs guided by Bayesian Ridge UCB surrogate."""
     if quota <= 0:
         return []
     catalog = store.load_catalog()
@@ -310,13 +313,69 @@ def generate_novel_alpha_specs(
         tf for tf, vals in sorted(tf_scores.items(), key=lambda kv: -(sum(kv[1]) / max(1, len(kv[1]))))
     ) or ("1h", "4h", "30m")
 
-    picked: list[AlphaSpec] = []
+    surrogate = None
+    if use_surrogate:
+        ranker, _f, _q, _p = build_alpha_surrogate_from_store(store)
+        if ranker.is_ready:
+            surrogate = ranker
+
+    if surrogate is None:
+        picked: list[AlphaSpec] = []
+        for spec in _candidate_stream_for_symbol(symbol, preferred_tfs):
+            k = spec.key()
+            if k in mined_keys:
+                continue
+            mined_keys.add(k)
+            picked.append(spec)
+            if len(picked) >= quota:
+                break
+        return picked
+
+    # Gather a diverse unmined candidate window and select via UCB + intra-round diversity
+    pool_cap = min(750, max(240, quota * 25))
+    pool: list[AlphaSpec] = []
+    seen_pool: set[str] = set()
     for spec in _candidate_stream_for_symbol(symbol, preferred_tfs):
         k = spec.key()
-        if k in mined_keys:
+        if k in mined_keys or k in seen_pool:
             continue
-        mined_keys.add(k)
-        picked.append(spec)
-        if len(picked) >= quota:
+        seen_pool.add(k)
+        pool.append(spec)
+        if len(pool) >= pool_cap:
             break
-    return picked
+
+    ucb_by_key = {
+        spec.key(): surrogate.predict(extract_alpha_features(spec)).ucb_score
+        for spec in pool
+    }
+    fam_counts: Counter[str] = Counter()
+    tf_counts: Counter[str] = Counter()
+    dir_counts: Counter[str] = Counter()
+    combo_counts: Counter[tuple[str, str]] = Counter()
+
+    remaining = list(pool)
+    picked_ml: list[AlphaSpec] = []
+    while len(picked_ml) < quota and remaining:
+        best_idx = 0
+        best_score = float("inf")
+        for idx, spec in enumerate(remaining):
+            k = spec.key()
+            score = (
+                12.0 * combo_counts[(spec.family, spec.timeframe)]
+                + 6.0 * fam_counts[spec.family]
+                + 3.0 * tf_counts[spec.timeframe]
+                + 1.5 * dir_counts[spec.direction]
+                - 4.0 * ucb_by_key[k]
+                + idx * 1e-6
+            )
+            if score < best_score:
+                best_score = score
+                best_idx = idx
+        chosen = remaining.pop(best_idx)
+        mined_keys.add(chosen.key())
+        fam_counts[chosen.family] += 1
+        tf_counts[chosen.timeframe] += 1
+        dir_counts[chosen.direction] += 1
+        combo_counts[(chosen.family, chosen.timeframe)] += 1
+        picked_ml.append(chosen)
+    return picked_ml

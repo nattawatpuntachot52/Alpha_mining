@@ -1,0 +1,526 @@
+{
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-06T02:14:16Z",
+  "phase": "phase1_bayesian_ridge_ucb_surrogate",
+  "beta": {
+    "diagnostics": {
+      "domain": "beta_mining",
+      "n_samples": 373,
+      "n_features": 127,
+      "base_pass_rate": 0.3861,
+      "mean_quality": 0.8511,
+      "wf_evaluated": 333,
+      "wf_spearman_corr": 0.6536,
+      "wf_top_quartile_pass_rate": 0.8313,
+      "wf_pass_rate_lift": 1.9224,
+      "wf_top_quartile_mean_quality": 1.5613,
+      "wf_quality_lift": 0.5859,
+      "top_positive_features": [
+        {
+          "feature": "sig:rsi_trend",
+          "weight": 0.3378
+        },
+        {
+          "feature": "sz_fam:size_usd",
+          "weight": 0.3185
+        },
+        {
+          "feature": "sig:supertrend",
+          "weight": 0.288
+        },
+        {
+          "feature": "sp:fixed_0.35",
+          "weight": 0.254
+        },
+        {
+          "feature": "sp:fixed_0.40",
+          "weight": 0.2401
+        },
+        {
+          "feature": "sz:size_fixed_0.01",
+          "weight": 0.219
+        },
+        {
+          "feature": "sp:atr_60_4.5_0.35_1.40",
+          "weight": 0.1809
+        },
+        {
+          "feature": "tp_fam:profit_plus",
+          "weight": 0.172
+        }
+      ],
+      "top_negative_features": [
+        {
+          "feature": "sp:fixed_0.2",
+          "weight": -0.5876
+        },
+        {
+          "feature": "sig:kalman_er",
+          "weight": -0.4586
+        },
+        {
+          "feature": "ix:sp_fam=fixed|tp_fam=net_dyn",
+          "weight": -0.3441
+        },
+        {
+          "feature": "ix:sig=sweep_rev|sp_fam=fixed",
+          "weight": -0.2819
+        },
+        {
+          "feature": "ix:sig=sweep_rev|tf=1m",
+          "weight": -0.2763
+        },
+        {
+          "feature": "sz:size_fixed_0.05",
+          "weight": -0.2583
+        },
+        {
+          "feature": "sz:size_fixed_0.04",
+          "weight": -0.2559
+        },
+        {
+          "feature": "sig:sweep_rev",
+          "weight": -0.2551
+        }
+      ]
+    },
+    "recommended_next_batch": [
+      {
+        "model_id": "beta_374_tf15m_rsi_trend_28_50_50_fixed_1_0_net_fixed_3_0_size_u",
+        "signal_spec": "tf15m:rsi_trend_28_50_50@fixed_1.0@net_fixed_3.0@size_usd_35_0.01_0.05",
+        "tags": [
+          "beta_mining",
+          "innov_rsi_trend_fixed",
+          "ml_surrogate"
+        ],
+        "ml_surrogate": {
+          "mu_quality": 2.0229,
+          "sigma_quality": 0.2144,
+          "p_pass": 0.98,
+          "ucb_score": 3.0746
+        }
+      },
+      {
+        "model_id": "beta_375_tf30m_ema_13_55_ewma_logret_60_4_8_1_8_0_1_1_8_net_fixe",
+        "signal_spec": "tf30m:ema_13_55@ewma_logret_60_4.8_1.8_0.1_1.8@net_fixed_2.0@size_usd_50_0.01_0.05",
+        "tags": [
+          "beta_mining",
+          "innov_ema_ewma",
+          "ml_surrogate"
+        ],
+        "ml_surrogate": {
+          "mu_quality": 1.5738,
+          "sigma_quality": 0.2836,
+          "p_pass": 0.98,
+          "ucb_score": 2.6774
+        }
+      },
+      {
+        "model_id": "beta_376_tf5m_supertrend_10_3_atr_45_3_2_0_1_1_2_net_dyn_size_us",
+        "signal_spec": "tf5m:supertrend_10_3@atr_45_3.2_0.1_1.2@net_dyn@size_usd_75_0.01_0.05",
+        "tags": [
+          "beta_mining",
+          "innov_supertrend_atr",
+          "ml_surrogate"
+        ],
+        "ml_surrogate": {
+          "mu_quality": 1.3077,
+          "sigma_quality": 0.246,
+          "p_pass": 0.6548,
+          "ucb_score": 1.8953
+        }
+      },
+      {
+        "model_id": "beta_377_tf15m_kinematic_brake_20_0_25_inv_step_0_1_3_0_1_6_0_1",
+        "signal_spec": "tf15m:kinematic_brake_20_0.25@inv_step_0.1_3.0_1.6_0.1_1.5@net_fixed_1.0@size_fixed_0.01",
+        "tags": [
+          "beta_mining",
+          "innov_kinematic_brake_inv_step",
+          "ml_surrogate"
+        ],
+        "ml_surrogate": {
+          "mu_quality": 1.0513,
+          "sigma_quality": 0.2539,
+          "p_pass": 0.7891,
+          "ucb_score": 1.8462
+        }
+      },
+      {
+        "model_id": "beta_378_tf30m_vwap_z_90_0_8_0_5_logret_60_3_8_0_1_1_2_net_fixed",
+        "signal_spec": "tf30m:vwap_z_90_-0.8_0.5@logret_60_3.8_0.1_1.2@net_fixed_1.5@size_eqpct_0.50_0.01_0.05",
+        "tags": [
+          "beta_mining",
+          "innov_vwap_z_logret",
+          "ml_surrogate"
+        ],
+        "ml_surrogate": {
+          "mu_quality": 0.8419,
+          "sigma_quality": 0.2818,
+          "p_pass": 0.4841,
+          "ucb_score": 1.2003
+        }
+      },
+      {
+        "model_id": "beta_379_tf5m_rsi_reversion_14_40_60_parkinson_60_4_2_0_1_1_8_ne",
+        "signal_spec": "tf5m:rsi_reversion_14_40_60@parkinson_60_4.2_0.1_1.8@net_dyn@size_prog_0.01_0.05",
+        "tags": [
+          "beta_mining",
+          "innov_rsi_reversion_parkinson",
+          "ml_surrogate"
+        ],
+        "ml_surrogate": {
+          "mu_quality": 0.5611,
+          "sigma_quality": 0.2844,
+          "p_pass": 0.0878,
+          "ucb_score": 0.327
+        }
+      },
+      {
+        "model_id": "beta_380_tf30m_asym_skew_32_0_25_fixed_2_0_net_fixed_5_0_size_pr",
+        "signal_spec": "tf30m:asym_skew_32_0.25@fixed_2.0@net_fixed_5.0@size_prog_0.015_0.05",
+        "tags": [
+          "beta_mining",
+          "innov_asym_skew_fixed",
+          "ml_surrogate"
+        ],
+        "ml_surrogate": {
+          "mu_quality": 1.0194,
+          "sigma_quality": 0.2928,
+          "p_pass": 0.4064,
+          "ucb_score": 1.2696
+        }
+      },
+      {
+        "model_id": "beta_381_tf15m_reynolds_lam_45_0_40_atr_60_4_5_0_1_1_5_net_fixed",
+        "signal_spec": "tf15m:reynolds_lam_45_0.40@atr_60_4.5_0.1_1.5@net_fixed_1.0@size_fixed_0.02",
+        "tags": [
+          "beta_mining",
+          "innov_reynolds_lam_atr",
+          "ml_surrogate"
+        ],
+        "ml_surrogate": {
+          "mu_quality": 1.1282,
+          "sigma_quality": 0.2086,
+          "p_pass": 0.3906,
+          "ucb_score": 1.2914
+        }
+      },
+      {
+        "model_id": "beta_382_tf5m_spring_hooke_60_0_7_0_5_logret_90_4_8_0_1_1_6_net",
+        "signal_spec": "tf5m:spring_hooke_60_-0.7_0.5@logret_90_4.8_0.1_1.6@net_dyn@size_fixed_0.03",
+        "tags": [
+          "beta_mining",
+          "innov_spring_hooke_logret",
+          "ml_surrogate"
+        ],
+        "ml_surrogate": {
+          "mu_quality": 0.298,
+          "sigma_quality": 0.2212,
+          "p_pass": 0.0823,
+          "ucb_score": 0.0082
+        }
+      },
+      {
+        "model_id": "beta_383_tf30m_hawkes_flow_24_0_85_1_4_inv_step_0_2_3_5_2_0_0_1",
+        "signal_spec": "tf30m:hawkes_flow_24_0.85_1.4@inv_step_0.2_3.5_2.0_0.1_2.0@net_fixed_2.5@size_fixed_0.04",
+        "tags": [
+          "beta_mining",
+          "innov_hawkes_flow_inv_step",
+          "ml_surrogate"
+        ],
+        "ml_surrogate": {
+          "mu_quality": 0.4572,
+          "sigma_quality": 0.2355,
+          "p_pass": 0.2827,
+          "ucb_score": 0.4788
+        }
+      }
+    ]
+  },
+  "alpha": {
+    "diagnostics": {
+      "domain": "alpha_mining",
+      "n_samples": 1229,
+      "n_features": 127,
+      "base_pass_rate": 0.1741,
+      "mean_quality": -1.3007,
+      "wf_evaluated": 1149,
+      "wf_spearman_corr": 0.668,
+      "wf_top_quartile_pass_rate": 0.4425,
+      "wf_pass_rate_lift": 2.5941,
+      "wf_top_quartile_mean_quality": -0.1744,
+      "wf_quality_lift": 1.1216,
+      "top_positive_features": [
+        {
+          "feature": "tf:1d",
+          "weight": 0.94
+        },
+        {
+          "feature": "ix:sym=NASDAQ|fam=hurst_variance_regime",
+          "weight": 0.876
+        },
+        {
+          "feature": "tf:4h",
+          "weight": 0.6625
+        },
+        {
+          "feature": "ix:fam=hurst_variance_regime|tf=1d",
+          "weight": 0.6591
+        },
+        {
+          "feature": "ix:sym=ETHUSDT|fam=kalman_efficiency_trend",
+          "weight": 0.5905
+        },
+        {
+          "feature": "ix:sym=ETHUSDT|fam=fluid_reynolds_breakout",
+          "weight": 0.5556
+        },
+        {
+          "feature": "fam:donchian_breakout",
+          "weight": 0.5438
+        },
+        {
+          "feature": "ix:sym=NASDAQ|tf=1d",
+          "weight": 0.5219
+        }
+      ],
+      "top_negative_features": [
+        {
+          "feature": "tf:5m",
+          "weight": -0.9707
+        },
+        {
+          "feature": "ix:sym=ETHUSDT|fam=hurst_variance_regime",
+          "weight": -0.9372
+        },
+        {
+          "feature": "ix:sym=NASDAQ|fam=fluid_reynolds_breakout",
+          "weight": -0.7794
+        },
+        {
+          "feature": "ix:sym=NASDAQ|fam=kalman_efficiency_trend",
+          "weight": -0.7165
+        },
+        {
+          "feature": "ix:sym=ETHUSDT|fam=liquidity_sweep_reversal",
+          "weight": -0.6122
+        },
+        {
+          "feature": "fam:ibs_reversion",
+          "weight": -0.6055
+        },
+        {
+          "feature": "comp_gate:heiken_ma_cross",
+          "weight": -0.4837
+        },
+        {
+          "feature": "ix:fam=hurst_variance_regime|dir=long_short",
+          "weight": -0.4564
+        }
+      ]
+    },
+    "recommended_next_by_symbol": {
+      "XAUUSD": [
+        {
+          "symbol": "XAUUSD",
+          "timeframe": "1d",
+          "family": "compositional_signal",
+          "direction": "long_only",
+          "theme": "innov_compositional_signal",
+          "ml_surrogate": {
+            "mu_quality": 1.3663,
+            "sigma_quality": 0.3189,
+            "p_pass": 0.846,
+            "ucb_score": 2.6132
+          }
+        },
+        {
+          "symbol": "XAUUSD",
+          "timeframe": "1d",
+          "family": "kalman_efficiency_trend",
+          "direction": "long_short",
+          "theme": "innov_kalman_efficiency",
+          "ml_surrogate": {
+            "mu_quality": 0.6212,
+            "sigma_quality": 0.1984,
+            "p_pass": 0.7871,
+            "ucb_score": 1.6895
+          }
+        },
+        {
+          "symbol": "XAUUSD",
+          "timeframe": "1h",
+          "family": "fluid_reynolds_breakout",
+          "direction": "long_only",
+          "theme": "innov_physics_reynolds",
+          "ml_surrogate": {
+            "mu_quality": -0.1503,
+            "sigma_quality": 0.635,
+            "p_pass": 0.6383,
+            "ucb_score": 1.0222
+          }
+        },
+        {
+          "symbol": "XAUUSD",
+          "timeframe": "4h",
+          "family": "compositional_signal",
+          "direction": "long_only",
+          "theme": "innov_compositional_signal",
+          "ml_surrogate": {
+            "mu_quality": 0.761,
+            "sigma_quality": 0.3454,
+            "p_pass": 0.6781,
+            "ucb_score": 1.776
+          }
+        },
+        {
+          "symbol": "XAUUSD",
+          "timeframe": "30m",
+          "family": "kinematic_jerk_momentum",
+          "direction": "long_only",
+          "theme": "innov_physics_kinematic",
+          "ml_surrogate": {
+            "mu_quality": -1.0056,
+            "sigma_quality": 0.7357,
+            "p_pass": 0.5868,
+            "ucb_score": 0.1652
+          }
+        }
+      ],
+      "ETHUSDT": [
+        {
+          "symbol": "ETHUSDT",
+          "timeframe": "4h",
+          "family": "compositional_signal",
+          "direction": "long_only",
+          "theme": "innov_compositional_signal",
+          "ml_surrogate": {
+            "mu_quality": -0.164,
+            "sigma_quality": 0.3687,
+            "p_pass": 0.4252,
+            "ucb_score": 0.4893
+          }
+        },
+        {
+          "symbol": "ETHUSDT",
+          "timeframe": "1d",
+          "family": "kalman_efficiency_trend",
+          "direction": "long_short",
+          "theme": "innov_kalman_efficiency",
+          "ml_surrogate": {
+            "mu_quality": -0.3579,
+            "sigma_quality": 0.1556,
+            "p_pass": 0.0776,
+            "ucb_score": -0.386
+          }
+        },
+        {
+          "symbol": "ETHUSDT",
+          "timeframe": "15m",
+          "family": "fluid_reynolds_breakout",
+          "direction": "long_only",
+          "theme": "innov_physics_reynolds",
+          "ml_surrogate": {
+            "mu_quality": -1.3055,
+            "sigma_quality": 0.6381,
+            "p_pass": 0.3709,
+            "ucb_score": -0.5318
+          }
+        },
+        {
+          "symbol": "ETHUSDT",
+          "timeframe": "1d",
+          "family": "asymmetric_semivariance",
+          "direction": "long_short",
+          "theme": "innov_semivariance_skew",
+          "ml_surrogate": {
+            "mu_quality": -1.5332,
+            "sigma_quality": 0.6221,
+            "p_pass": 0.0659,
+            "ucb_score": -1.229
+          }
+        },
+        {
+          "symbol": "ETHUSDT",
+          "timeframe": "4h",
+          "family": "kalman_efficiency_trend",
+          "direction": "long_short",
+          "theme": "innov_kalman_efficiency",
+          "ml_surrogate": {
+            "mu_quality": -0.243,
+            "sigma_quality": 0.2293,
+            "p_pass": 0.1677,
+            "ucb_score": -0.0807
+          }
+        }
+      ],
+      "NASDAQ": [
+        {
+          "symbol": "NASDAQ",
+          "timeframe": "4h",
+          "family": "compositional_signal",
+          "direction": "long_short",
+          "theme": "innov_compositional_signal",
+          "ml_surrogate": {
+            "mu_quality": 0.0211,
+            "sigma_quality": 0.4124,
+            "p_pass": 0.3795,
+            "ucb_score": 0.6384
+          }
+        },
+        {
+          "symbol": "NASDAQ",
+          "timeframe": "1d",
+          "family": "hurst_variance_regime",
+          "direction": "long_only",
+          "theme": "innov_hurst_variance_regime",
+          "ml_surrogate": {
+            "mu_quality": -0.0683,
+            "sigma_quality": 0.1461,
+            "p_pass": 0.1479,
+            "ucb_score": 0.0019
+          }
+        },
+        {
+          "symbol": "NASDAQ",
+          "timeframe": "1d",
+          "family": "vwap_volume_dislocation",
+          "direction": "long_short",
+          "theme": "innov_vwap_thrust",
+          "ml_surrogate": {
+            "mu_quality": -0.1302,
+            "sigma_quality": 0.2313,
+            "p_pass": 0.2342,
+            "ucb_score": 0.1334
+          }
+        },
+        {
+          "symbol": "NASDAQ",
+          "timeframe": "4h",
+          "family": "kalman_efficiency_trend",
+          "direction": "long_short",
+          "theme": "innov_kalman_efficiency",
+          "ml_surrogate": {
+            "mu_quality": -0.8706,
+            "sigma_quality": 0.2967,
+            "p_pass": 0.2327,
+            "ucb_score": -0.5602
+          }
+        },
+        {
+          "symbol": "NASDAQ",
+          "timeframe": "15m",
+          "family": "kinematic_jerk_momentum",
+          "direction": "long_short",
+          "theme": "innov_physics_kinematic",
+          "ml_surrogate": {
+            "mu_quality": -2.0523,
+            "sigma_quality": 0.6299,
+            "p_pass": 0.2344,
+            "ucb_score": -1.4894
+          }
+        }
+      ]
+    }
+  }
+}
