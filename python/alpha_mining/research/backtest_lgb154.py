@@ -194,6 +194,10 @@ class BacktestResult:
     effective_size_max_qty: float = 0.01
     weekly_positive_cf_pct: float = 0.0
     active_trading_pct: float = 0.0
+    weekly_median_cf_usd: float = 0.0
+    weekly_cv: float = 0.0
+    weekly_top5_tail_pct: float = 0.0
+    total_volume_eth: float = 0.0
     profit_factor: float = 0.0
     ann_vol_pct: float = 0.0
     ulcer_index_pct: float = 0.0
@@ -266,13 +270,23 @@ def _refresh_group_tp(
     cfg: Lgb154Config,
     tp_policy: DynamicTpPolicy | None = None,
     inventory_ratio: float = 0.0,
+    now_ms: int = 0,
 ) -> None:
     if group.open_qty <= ZERO:
         group.tp_threshold = None
         group.tp_threshold_f = math.inf
         return
     if tp_policy is not None and tp_policy.use_net_protection:
-        net_pct_f = tp_policy.target_net_pct(group.entry_spacing_pct, inventory_ratio)
+        hold_hours = (
+            max(0.0, (now_ms - group.first_fill_ms) / 3_600_000.0)
+            if (now_ms > 0 and group.first_fill_ms > 0)
+            else 0.0
+        )
+        net_pct_f = tp_policy.target_net_pct(
+            group.entry_spacing_pct,
+            inventory_ratio,
+            hold_hours=hold_hours,
+        )
         net_pct_d = Decimal(f"{net_pct_f:.5f}")
         fund_credit = min(ZERO, group.funding_open) if cfg.include_funding_cost else ZERO
         fee = max(ZERO, group.entry_fee_open)
@@ -1125,14 +1139,15 @@ def run_lgb154_backtest(
                     if tp_policy is not None and tp_policy.use_net_protection and tp_policy.inv_relief_factor > 0.0:
                         inv_r_after = min(1.0, open_qty_f / max_pos_f)
                         for go in open_groups.values():
-                            _refresh_group_tp(go, cfg, tp_policy, inv_r_after)
+                            _refresh_group_tp(go, cfg, tp_policy, inv_r_after, now_ms=ts_ms)
                     _recompute_order_bounds()
                     _recompute_tp_bound()
                     sim_buys_dirty = True
 
-            # Step 4: 8-hour Funding Settlement (00:00, 08:00, 16:00 UTC)
+            # Step 4: 8-hour Funding Settlement (00:00, 08:00, 16:00 UTC) & Time-Decay TP refresh
             fund_bucket = ts_ms // EIGHT_HOURS_MS
             if fund_bucket > last_funding_bucket:
+                refreshed_tp = False
                 if opt.use_funding and open_qty_total > ZERO:
                     boundary_ms = fund_bucket * EIGHT_HOURS_MS
                     if boundary_ms in fund_map:
@@ -1154,9 +1169,34 @@ def run_lgb154_backtest(
                         for g in open_groups.values():
                             share = g.open_qty / open_qty_total
                             g.funding_open += total_cashflow * share
-                            _refresh_group_tp(g, cfg, tp_policy, inv_r_fund)
-                        _recompute_tp_bound()
+                            _refresh_group_tp(g, cfg, tp_policy, inv_r_fund, now_ms=ts_ms)
+                        refreshed_tp = True
                         funding_events += 1
+                if (
+                    not refreshed_tp
+                    and open_groups
+                    and tp_policy is not None
+                    and tp_policy.use_net_protection
+                    and tp_policy.decay_halflife_hours > 0.0
+                ):
+                    inv_r_dec = min(1.0, float(open_qty_total) / max_pos_f)
+                    for g in open_groups.values():
+                        _refresh_group_tp(g, cfg, tp_policy, inv_r_dec, now_ms=ts_ms)
+                    refreshed_tp = True
+                if refreshed_tp:
+                    # Cancel stale higher resting TP sells so Time-Decay TP reprices cleanly at next bar open
+                    if pending_sells and tp_policy is not None and tp_policy.decay_halflife_hours > 0.0:
+                        changed_dec = False
+                        for oid in list(pending_sells.keys()):
+                            ord_s = pending_sells[oid]
+                            g_s = open_groups.get(ord_s.group_id)
+                            if g_s is not None and g_s.tp_threshold is not None and ord_s.price_f > g_s.tp_threshold_f + 2.0 * tick_f:
+                                pending_sells.pop(oid, None)
+                                sell_by_group.pop(ord_s.group_id, None)
+                                changed_dec = True
+                        if changed_dec:
+                            _recompute_order_bounds()
+                    _recompute_tp_bound()
                 last_funding_bucket = fund_bucket
 
         # Step 5: Mark-to-Market Risk, Drawdown & Liquidation Diagnostics
@@ -1279,6 +1319,23 @@ def run_lgb154_backtest(
     avg_weekly_cf = (sum(weekly_cf_vals) / len(all_weeks)) if all_weeks else 0.0
     pos_weeks = sum(1 for v in weekly_cf_vals if v > 0.0)
     weekly_pos_pct = (pos_weeks / len(weekly_cf_vals) * 100.0) if weekly_cf_vals else 0.0
+    if weekly_cf_vals:
+        s_wk = sorted(weekly_cf_vals)
+        mid_w = len(s_wk) // 2
+        weekly_median_cf = s_wk[mid_w] if (len(s_wk) % 2 == 1) else 0.5 * (s_wk[mid_w - 1] + s_wk[mid_w])
+        wk_var = sum((v - avg_weekly_cf) ** 2 for v in weekly_cf_vals) / len(weekly_cf_vals)
+        weekly_cv = (math.sqrt(wk_var) / avg_weekly_cf) if avg_weekly_cf > 1e-9 else (99.0 if wk_var > 0 else 0.0)
+        pos_cf_sum = sum(v for v in weekly_cf_vals if v > 0.0)
+        top_k_wk = max(1, int(math.ceil(len(weekly_cf_vals) * 0.05)))
+        weekly_top5_tail = (
+            (sum(sorted(weekly_cf_vals, reverse=True)[:top_k_wk]) / pos_cf_sum * 100.0)
+            if pos_cf_sum > 1e-9
+            else 100.0
+        )
+    else:
+        weekly_median_cf = 0.0
+        weekly_cv = 0.0
+        weekly_top5_tail = 100.0
     active_weeks = {_iso_week_key(_ms_to_date_str(d * ONE_DAY_MS)) for d in active_trade_days} & set(all_weeks)
     active_trading_pct = (len(active_weeks) / len(all_weeks) * 100.0) if all_weeks else 0.0
     stab_metrics = compute_stability_metrics(daily_rets)
@@ -1414,6 +1471,10 @@ def run_lgb154_backtest(
         effective_size_max_qty=round(sz_max, 6),
         weekly_positive_cf_pct=round(weekly_pos_pct, 2),
         active_trading_pct=round(active_trading_pct, 2),
+        weekly_median_cf_usd=round(weekly_median_cf, 4),
+        weekly_cv=round(weekly_cv, 4),
+        weekly_top5_tail_pct=round(weekly_top5_tail, 2),
+        total_volume_eth=round(buy_vol_f + sell_vol_f, 4),
         profit_factor=round(pf_val, 3),
         ann_vol_pct=float(stab_metrics["ann_vol_pct"]),
         ulcer_index_pct=float(stab_metrics["ulcer_index_pct"]),

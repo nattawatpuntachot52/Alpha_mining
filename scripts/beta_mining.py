@@ -435,13 +435,17 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
                     "cashflow_net_usd": res.realized_net_pnl,
                     "active_trading_pct": res.active_trading_pct,
                     "weekly_positive_cf_pct": res.weekly_positive_cf_pct,
+                    "weekly_top5_tail_pct": res.weekly_top5_tail_pct,
                     "weekly_count": res.weekly_count,
                     "closed_trades_count": res.closed_trades_count,
+                    "win_rate_pct": res.win_rate_pct,
                 },
                 max_dd_pct=args.max_dd_gate,
                 min_active_trading_pct=min_active_pct,
                 require_positive_mtm=True,
                 require_positive_cf=True,
+                require_no_loss_sell=True,
+                max_top5_tail_pct=45.0,
             )
             if gate_reasons:
                 rejected_count += 1

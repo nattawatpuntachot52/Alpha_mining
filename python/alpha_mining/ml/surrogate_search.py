@@ -433,6 +433,10 @@ def _infer_beta_signal_family(sig_only: str) -> tuple[str, str]:
         tf, body = "1m", raw
 
     known_prefixes = (
+        "choppiness_grid",
+        "hurst_vr",
+        "amihud_abs",
+        "mtf_brake",
         "thermo_grid",
         "asym_skew",
         "squeeze_pulse",
@@ -471,12 +475,16 @@ def _infer_beta_spacing_family(sp_part: str) -> str:
         return "ewma"
     if low.startswith("inv_step_"):
         return "inv_step"
+    if low.startswith("asym_vol_"):
+        return "asym_vol"
+    if low.startswith("inv_convex_"):
+        return "inv_convex"
     return low.split("_")[0] or "unknown"
 
 
 def _infer_beta_size_family(sz_part: str) -> str:
     low = str(sz_part or "").strip().lower()
-    for prefix in ("size_fixed", "size_usd", "size_prog", "size_invvol", "size_eqpct"):
+    for prefix in ("size_usddd", "size_fixed", "size_usd", "size_prog", "size_invvol", "size_eqpct"):
         if low.startswith(prefix):
             return prefix
     return low.split("_")[0] or "unknown"
@@ -508,7 +516,14 @@ def extract_beta_features(record_or_candidate: dict[str, Any]) -> dict[str, floa
     sp_spec = str(sp_part).strip().lower()
     sp_fam = str(record_or_candidate.get("sp_family") or _infer_beta_spacing_family(sp_spec)).strip().lower()
     tp_spec = str(tp_part).strip().lower()
-    tp_fam = "net_dyn" if tp_spec == "net_dyn" else (tp_spec.rsplit("_", 1)[0] if "_" in tp_spec else tp_spec)
+    if tp_spec.startswith("net_decay"):
+        tp_fam = "net_decay"
+    elif tp_spec.startswith("net_dyn"):
+        tp_fam = "net_dyn"
+    elif tp_spec.startswith("net_fixed"):
+        tp_fam = "net_fixed"
+    else:
+        tp_fam = tp_spec.rsplit("_", 1)[0] if "_" in tp_spec else tp_spec
     sz_spec = str(sz_part).strip().lower()
     sz_fam = _infer_beta_size_family(sz_spec)
 
@@ -535,8 +550,16 @@ def beta_quality_and_pass(
     *,
     max_dd_gate: float = 40.0,
     min_active_pct: float = 70.0,
+    max_top5_tail_pct: float = 45.0,
 ) -> tuple[float, float]:
-    """Compute bounded Beta risk-adjusted quality score and binary hard-gate pass label."""
+    """Compute owner-aligned Robust Beta quality score & binary gate-pass label.
+
+    Owner Hierarchy:
+      0. Hard Invariant: No liquidation, No selling below entry (`win_rate_pct >= 99.5%`), DD <= gate.
+      1. Activity under fixed ammo (`active_trading_pct`) — proves inventory never stalls.
+      2. Steady low-tail weekly cashflow (`weekly_median_cf_usd`, low `weekly_cv`, low `weekly_top5_tail_pct`).
+      3. Inventory turnover volume (`total_volume_eth`).
+    """
     would_liq = bool(metrics.get("would_liquidate", False))
     dd = float(metrics.get("max_drawdown_pct", 100.0))
     cf_usd = float(metrics.get("cashflow_net_usd", 0.0))
@@ -546,22 +569,59 @@ def beta_quality_and_pass(
     if active_raw is None:
         active_raw = metrics.get("weekly_positive_cf_pct", 0.0)
     active_pct = float(active_raw or 0.0)
+    closed_cnt = int(metrics.get("closed_trades_count", 0))
+    win_rate = float(metrics.get("win_rate_pct", 100.0 if closed_cnt == 0 else 0.0))
+    no_loss_sell = (closed_cnt == 0) or (win_rate >= 99.5)
+
+    avg_w = float(metrics.get("avg_weekly_cf_usd", 0.0))
+    med_w = float(metrics.get("weekly_median_cf_usd", avg_w))
+    cv_w = max(0.0, float(metrics.get("weekly_cv", 1.0)))
+    tail_raw = metrics.get("weekly_top5_tail_pct")
+    tail_pct = float(tail_raw) if tail_raw is not None else 25.0
+    wk_cnt = int(metrics.get("weekly_count", 0))
+    tail_ok = (wk_cnt < 12) or (tail_pct <= max_top5_tail_pct)
+
+    vol_eth = float(
+        metrics.get(
+            "total_volume_eth",
+            float(metrics.get("buy_volume_eth", 0.0)) + float(metrics.get("sell_volume_eth", 0.0)),
+        )
+    )
 
     passed = (
         (not would_liq)
+        and no_loss_sell
         and dd <= max_dd_gate
         and mtm_usd > 0.0
         and cf_usd > 0.0
         and active_pct >= min_active_pct
+        and tail_ok
     )
 
-    # Risk-adjusted composite target: CF% / max(DD%, 5%) + MTM% bonus - DD/liquidation penalty
-    cf_pct = (cf_usd / init_cap) * 100.0
-    mtm_pct = (mtm_usd / init_cap) * 100.0
-    cf_to_dd = cf_pct / max(5.0, dd)
-    quality = cf_to_dd + 0.04 * mtm_pct - (2.0 if would_liq else 0.0)
+    # Owner-aligned composite score: Activity -> Steady Low-Tail Weekly CF -> Volume Turnover -> Risk Guard
+    act_frac = max(0.0, min(1.0, active_pct / 100.0))
+    steady_weekly = (max(0.0, med_w) / (1.0 + min(cv_w, 10.0))) * max(0.0, 1.0 - min(tail_pct, 100.0) / 100.0)
+    # Normalize steady weekly cashflow by capital (10k baseline -> ~10 USD/wk steady ~ 1.0)
+    steady_norm = steady_weekly / (init_cap / 1000.0)
+    vol_factor = math.log1p(max(0.0, vol_eth)) / math.log(100.0)  # ~1.0 at 100 ETH turnover
+    cf_to_dd = ((cf_usd / init_cap) * 100.0) / max(5.0, dd)
+
+    quality = (
+        1.6 * (act_frac ** 1.5)
+        + 1.8 * steady_norm * (0.4 + 0.6 * act_frac)
+        + 0.45 * vol_factor * act_frac
+        + 0.35 * cf_to_dd
+    )
+    if would_liq:
+        quality -= 2.5
+    if not no_loss_sell:
+        quality -= 1.5
+    if tail_pct > max_top5_tail_pct and wk_cnt >= 12:
+        quality -= (tail_pct - max_top5_tail_pct) * 0.02
     if active_pct < min_active_pct:
-        quality -= (min_active_pct - active_pct) * 0.02
+        quality -= (min_active_pct - active_pct) * 0.015
+    if dd > max_dd_gate:
+        quality -= (dd - max_dd_gate) * 0.03
     quality = max(-3.0, min(6.0, quality))
     return quality, (1.0 if passed else 0.0)
 
@@ -664,16 +724,29 @@ def build_beta_surrogate_from_store(
     max_dd_gate: float = 40.0,
     min_active_pct: float = 70.0,
 ) -> tuple[DualSurrogateRanker, list[dict[str, float]], list[float], list[float]]:
-    """Load all mined Beta models chronologically and fit a DualSurrogateRanker."""
+    """Load all mined Beta models chronologically (hydrating weekly tail stats) and fit ranker."""
     all_metrics = sorted(_load_store_records(store), key=_trial_sort_key)
+    load_series = getattr(store, "load_series", None)
+    compute_wk = getattr(store, "compute_weekly_consistency_stats", None)
     feats: list[dict[str, float]] = []
     quals: list[float] = []
     passes: list[float] = []
     for m in all_metrics:
         if not m.get("signal_spec"):
             continue
-        q, p = beta_quality_and_pass(m, max_dd_gate=max_dd_gate, min_active_pct=min_active_pct)
-        feats.append(extract_beta_features(m))
+        rec = m
+        if (
+            ("weekly_median_cf_usd" not in m or "weekly_top5_tail_pct" not in m)
+            and callable(load_series)
+            and callable(compute_wk)
+            and m.get("model_id")
+        ):
+            ser = load_series(str(m["model_id"]))
+            if isinstance(ser, dict) and ser.get("weekly"):
+                rec = dict(m)
+                rec.update(compute_wk(ser["weekly"]))
+        q, p = beta_quality_and_pass(rec, max_dd_gate=max_dd_gate, min_active_pct=min_active_pct)
+        feats.append(extract_beta_features(rec))
         quals.append(q)
         passes.append(p)
     ranker = DualSurrogateRanker(
