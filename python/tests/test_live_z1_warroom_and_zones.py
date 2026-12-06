@@ -165,6 +165,9 @@ class LiveZ1WarRoomAndZonesTests(unittest.TestCase):
         settings_idx = html.index('id="viewSettings"')
         self.assertGreater(html.index('id="btnAddCapital"'), settings_idx)
         self.assertGreater(html.index('id="mgEnabled"'), settings_idx)
+        # Uniform non-scroll panels: zero internal overflow-y:auto boxes inside cards
+        self.assertNotIn("overflow-y: auto", html)
+        self.assertNotIn("overflow-y:auto", html)
 
         # Verify single JS script compiles cleanly under Node
         m = re.search(r"<script>(.*)</script>", html, flags=re.DOTALL)
