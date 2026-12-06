@@ -20,6 +20,7 @@ import random
 import re
 from typing import Any, Iterator
 
+from ..ml.surrogate_search import build_beta_surrogate_from_store, extract_beta_features
 from ..strategy.lgb154 import (
     create_signal_provider,
     create_size_provider,
@@ -182,8 +183,9 @@ def generate_novel_beta_batch(
     batch_size: int,
     *,
     exclude_specs: set[str] | None = None,
+    use_surrogate: bool = True,
 ) -> list[dict[str, Any]]:
-    """Generate `batch_size` maximally diverse, strictly unmined Beta specs (`>=0.1%` 1-digit spacing, `[0.01,0.05]` size)."""
+    """Generate `batch_size` maximally diverse, ML-surrogate-guided unmined Beta specs (`>=0.1%` 1-digit spacing, `[0.01,0.05]` size)."""
     if batch_size <= 0:
         return []
     catalog = store.load_catalog()
@@ -200,6 +202,13 @@ def generate_novel_beta_batch(
         if info.get("signal_name")
     }
 
+    # Fit Bayesian Ridge + UCB Surrogate on historical catalog (pass + fail) when enough trials exist
+    surrogate = None
+    if use_surrogate:
+        ranker, _f, _q, _p = build_beta_surrogate_from_store(store)
+        if ranker.is_ready:
+            surrogate = ranker
+
     pool = [item for item in _build_diverse_candidates() if item["spec"] not in mined_specs]
     dedup_pool: list[dict[str, str]] = []
     seen_pool: set[str] = set()
@@ -214,10 +223,22 @@ def generate_novel_beta_batch(
     batch_tfs: Counter[str] = Counter()
     batch_tps: Counter[str] = Counter()
     batch_szs: Counter[str] = Counter()
-    picked_items: list[dict[str, str]] = []
+    picked_items: list[tuple[dict[str, str], dict[str, float] | None]] = []
 
-    scan_cap = min(len(dedup_pool), max(350, batch_size * 40))
+    scan_cap = len(dedup_pool) if surrogate is not None else min(len(dedup_pool), max(350, batch_size * 40))
     remaining = dedup_pool[:scan_cap]
+
+    # Pre-score unmined pool with ML surrogate UCB (exploitation + exploration uncertainty)
+    pred_by_spec: dict[str, dict[str, float]] = {}
+    if surrogate is not None:
+        for item in remaining:
+            pred = surrogate.predict(extract_beta_features(item))
+            pred_by_spec[item["spec"]] = {
+                "mu_quality": round(pred.mu_quality, 4),
+                "sigma_quality": round(pred.sigma_quality, 4),
+                "p_pass": round(pred.p_pass, 4),
+                "ucb_score": round(pred.ucb_score, 4),
+            }
 
     while len(picked_items) < batch_size and remaining:
         best_idx = 0
@@ -237,8 +258,14 @@ def generate_novel_beta_batch(
                 + 90.0 * batch_tfs[tf]
                 + 40.0 * batch_tps[tp_spec]
                 + 40.0 * batch_szs[sz_spec]
-                + idx * 0.01
             )
+            ml_pred = pred_by_spec.get(item["spec"])
+            if ml_pred is not None:
+                # Higher UCB reduces minimization score while preserving intra-round diversity caps
+                score -= 12.0 * ml_pred["ucb_score"]
+                score += idx * 1e-6
+            else:
+                score += idx * 0.01
             if sig_fam.split("_", 1)[0] not in seen_families_global and batch_sig_fams[sig_fam] == 0:
                 score -= 50.0
             if score < best_score:
@@ -267,19 +294,29 @@ def generate_novel_beta_batch(
         batch_tfs[chosen["tf"]] += 1
         batch_tps[chosen["tp_spec"]] += 1
         batch_szs[chosen["sz_spec"]] += 1
-        picked_items.append(chosen)
+        picked_items.append((chosen, pred_by_spec.get(spec)))
 
     out: list[dict[str, Any]] = []
-    for chosen in picked_items:
+    for chosen, ml_pred in picked_items:
         next_idx += 1
         spec = chosen["spec"]
         mid = f"beta_{next_idx:03d}_{_slugify(spec)}"[:64].rstrip("_")
-        out.append(
-            {
-                "model_id": mid,
-                "signal_spec": spec,
-                "hypothesis": chosen["hypothesis"],
-                "tags": ["beta_mining", chosen["theme"]],
-            }
-        )
+        tags = ["beta_mining", chosen["theme"]]
+        hyp = chosen["hypothesis"]
+        if ml_pred is not None:
+            tags.append("ml_surrogate")
+            hyp = (
+                f"{hyp} [ML-UCB={ml_pred['ucb_score']:+.2f}, "
+                f"mu={ml_pred['mu_quality']:+.2f}, sigma={ml_pred['sigma_quality']:.2f}, "
+                f"p_pass={ml_pred['p_pass']:.0%}]"
+            )
+        entry: dict[str, Any] = {
+            "model_id": mid,
+            "signal_spec": spec,
+            "hypothesis": hyp,
+            "tags": tags,
+        }
+        if ml_pred is not None:
+            entry["ml_surrogate"] = ml_pred
+        out.append(entry)
     return out
