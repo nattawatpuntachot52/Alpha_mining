@@ -30,8 +30,12 @@ from .beta_store import BetaModelStore
 
 BETA_SIGNAL_TIMEFRAMES: tuple[str, ...] = ("5m", "15m", "30m")
 
-# 15 distinct signal families (4 new innovation families listed first for catalog priority)
+# 19 distinct signal families (newest inventory-turnover & regime families listed first for catalog priority)
 _SIGNAL_POOL: tuple[tuple[str, str], ...] = (
+    ("choppiness_grid", "choppiness_grid_20_50"),
+    ("hurst_vr", "hurst_vr_4_48_1.15"),
+    ("amihud_abs", "amihud_abs_30_0.35"),
+    ("mtf_brake", "mtf_brake_8_24_6"),
     ("thermo_grid", "thermo_grid_36_6_0.82"),
     ("asym_skew", "asym_skew_32_0.25"),
     ("squeeze_pulse", "squeeze_pulse_20_2.0_1.5"),
@@ -47,6 +51,10 @@ _SIGNAL_POOL: tuple[tuple[str, str], ...] = (
     ("rsi_trend", "rsi_trend_28_50_50"),
     ("rsi_reversion", "rsi_reversion_14_40_60"),
     ("ha", "ha"),
+    ("choppiness_grid", "choppiness_grid_28_54"),
+    ("hurst_vr", "hurst_vr_6_60_1.10"),
+    ("amihud_abs", "amihud_abs_45_0.30"),
+    ("mtf_brake", "mtf_brake_10_30_8"),
     ("thermo_grid", "thermo_grid_48_6_0.78"),
     ("asym_skew", "asym_skew_48_0.20"),
     ("squeeze_pulse", "squeeze_pulse_30_2.0_1.4"),
@@ -62,33 +70,39 @@ _SIGNAL_POOL: tuple[tuple[str, str], ...] = (
     ("rsi_trend", "rsi_trend_21_50_50"),
 )
 
-# Strictly >= 0.1% and 1 decimal digit across Fixed and all 5 Dynamic Spacing families
+# Strictly >= 0.1% and 1 decimal digit across Fixed and all 7 Dynamic Spacing families + Time-Decay Net TP
 _SPACING_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("asym_vol", "asym_vol_60_2.8_5.5_0.2_1.6", ("net_decay_1.2_0.25_24", "net_dyn", "net_fixed_1.0")),
+    ("asym_vol", "asym_vol_45_2.4_5.0_0.2_1.4", ("net_decay_1.0_0.25_18", "net_dyn", "net_fixed_0.8")),
+    ("inv_convex", "inv_convex_0.2_2.8_4.0_0.2_1.8", ("net_decay_1.2_0.25_24", "net_dyn", "net_fixed_1.0")),
+    ("inv_convex", "inv_convex_0.3_3.2_4.5_0.3_2.0", ("net_decay_1.5_0.30_36", "net_dyn", "net_fixed_1.2")),
     ("fixed", "fixed_0.1", ("net_fixed_0.4", "net_fixed_0.6", "net_dyn")),
     ("fixed", "fixed_0.2", ("net_fixed_0.5", "net_fixed_0.8", "net_dyn")),
-    ("fixed", "fixed_0.3", ("net_fixed_0.8", "net_fixed_1.0", "net_dyn")),
-    ("fixed", "fixed_0.4", ("net_fixed_1.0", "net_fixed_1.5", "net_dyn")),
-    ("fixed", "fixed_0.5", ("net_fixed_1.0", "net_fixed_1.5", "net_fixed_2.0")),
+    ("fixed", "fixed_0.3", ("net_fixed_0.8", "net_fixed_1.0", "net_decay_1.0_0.25_24")),
+    ("fixed", "fixed_0.4", ("net_fixed_1.0", "net_fixed_1.5", "net_decay_1.2_0.25_24")),
+    ("fixed", "fixed_0.5", ("net_fixed_1.0", "net_fixed_1.5", "net_decay_1.5_0.30_36")),
     ("fixed", "fixed_0.6", ("net_fixed_1.2", "net_fixed_2.0", "net_fixed_2.5")),
     ("fixed", "fixed_0.8", ("net_fixed_1.5", "net_fixed_2.0", "net_fixed_3.0")),
     ("fixed", "fixed_1.0", ("net_fixed_2.0", "net_fixed_3.0", "net_fixed_4.0")),
     ("fixed", "fixed_1.2", ("net_fixed_2.0", "net_fixed_3.0", "net_fixed_4.0")),
     ("fixed", "fixed_1.5", ("net_fixed_2.5", "net_fixed_3.0", "net_fixed_5.0")),
     ("fixed", "fixed_2.0", ("net_fixed_3.0", "net_fixed_4.0", "net_fixed_5.0")),
-    ("atr", "atr_45_3.2_0.1_1.2", ("net_dyn", "net_fixed_0.8", "net_fixed_1.5")),
-    ("atr", "atr_60_4.5_0.1_1.5", ("net_dyn", "net_fixed_1.0", "net_fixed_2.0")),
-    ("parkinson", "parkinson_45_3.5_0.1_1.4", ("net_dyn", "net_fixed_1.0", "net_fixed_1.5")),
+    ("atr", "atr_45_3.2_0.1_1.2", ("net_dyn", "net_decay_1.0_0.25_24", "net_fixed_1.0")),
+    ("atr", "atr_60_4.5_0.1_1.5", ("net_dyn", "net_decay_1.2_0.25_24", "net_fixed_1.2")),
+    ("parkinson", "parkinson_45_3.5_0.1_1.4", ("net_dyn", "net_decay_1.2_0.25_24", "net_fixed_1.0")),
     ("parkinson", "parkinson_60_4.2_0.1_1.8", ("net_dyn", "net_fixed_1.2", "net_fixed_2.0")),
     ("logret", "logret_60_3.8_0.1_1.2", ("net_dyn", "net_fixed_0.8", "net_fixed_1.5")),
     ("logret", "logret_90_4.8_0.1_1.6", ("net_dyn", "net_fixed_1.0", "net_fixed_2.0")),
-    ("ewma", "ewma_logret_30_3.5_1.6_0.1_1.4", ("net_dyn", "net_fixed_1.0", "net_fixed_1.5")),
+    ("ewma", "ewma_logret_30_3.5_1.6_0.1_1.4", ("net_dyn", "net_decay_1.0_0.25_24", "net_fixed_1.0")),
     ("ewma", "ewma_logret_60_4.8_1.8_0.1_1.8", ("net_dyn", "net_fixed_1.2", "net_fixed_2.0")),
-    ("inv_step", "inv_step_0.1_3.0_1.6_0.1_1.5", ("net_dyn", "net_fixed_1.0", "net_fixed_1.5")),
+    ("inv_step", "inv_step_0.1_3.0_1.6_0.1_1.5", ("net_dyn", "net_decay_1.2_0.25_24", "net_fixed_1.0")),
     ("inv_step", "inv_step_0.2_3.5_2.0_0.1_2.0", ("net_dyn", "net_fixed_1.5", "net_fixed_2.5")),
 )
 
-# Order size specs strictly within [0.01, 0.05] ETH
+# Order size specs strictly within [0.01, 0.05] ETH (including Drawdown-Throttled Constant-USD)
 _SIZE_SPECS: tuple[str, ...] = (
+    "size_usddd_45_0.01_0.05_1.2",
+    "size_usddd_60_0.01_0.05_1.5",
     "size_fixed_0.01",
     "size_usd_35_0.01_0.05",
     "size_prog_0.01_0.05",
@@ -122,6 +136,10 @@ def _validate_one_digit_spacing(sp_part: str) -> None:
     elif len(parts) == 7 and parts[0] == "ewma" and parts[1] == "logret":
         checked_vals.extend((float(parts[5]), float(parts[6])))
     elif len(parts) == 7 and parts[0] == "inv" and parts[1] == "step":
+        checked_vals.extend((float(parts[2]), float(parts[5]), float(parts[6])))
+    elif len(parts) == 7 and parts[0] == "asym" and parts[1] == "vol":
+        checked_vals.extend((float(parts[5]), float(parts[6])))
+    elif len(parts) == 7 and parts[0] == "inv" and parts[1] == "convex":
         checked_vals.extend((float(parts[2]), float(parts[5]), float(parts[6])))
     for v in checked_vals:
         if abs(v - round(v, 1)) > 1e-9 or v < 0.1 - 1e-12:

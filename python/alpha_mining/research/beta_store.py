@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import importlib.util
 import json
+import math
 import re
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -262,6 +263,19 @@ class BetaModelStore:
             "active_trading_pct": round(
                 float(getattr(result, "active_trading_pct", getattr(result, "weekly_positive_cf_pct", 0.0))), 2
             ),
+            "weekly_median_cf_usd": round(float(getattr(result, "weekly_median_cf_usd", 0.0)), 4),
+            "weekly_cv": round(float(getattr(result, "weekly_cv", 0.0)), 4),
+            "weekly_top5_tail_pct": round(float(getattr(result, "weekly_top5_tail_pct", 0.0)), 2),
+            "total_volume_eth": round(
+                float(
+                    getattr(
+                        result,
+                        "total_volume_eth",
+                        float(getattr(result, "buy_volume_eth", 0.0)) + float(getattr(result, "sell_volume_eth", 0.0)),
+                    )
+                ),
+                4,
+            ),
             "profit_factor": round(float(getattr(result, "profit_factor", 0.0)), 3),
             "ann_vol_pct": round(float(getattr(result, "ann_vol_pct", 0.0)), 2),
             "ulcer_index_pct": round(float(getattr(result, "ulcer_index_pct", 0.0)), 2),
@@ -428,6 +442,28 @@ class BetaModelStore:
         return [self.load_model(mid).latest_metrics for mid in ids]
 
     @staticmethod
+    def compute_weekly_consistency_stats(weekly_vals: Sequence[Any]) -> dict[str, float]:
+        """Compute weekly median CF, CV (std/mean), and top-5% week tail share from a weekly CF series."""
+        wk = [float(v) for v in (weekly_vals or []) if v is not None]
+        if not wk:
+            return {"weekly_median_cf_usd": 0.0, "weekly_cv": 0.0, "weekly_top5_tail_pct": 100.0}
+        n = len(wk)
+        mean_w = sum(wk) / n
+        s_wk = sorted(wk)
+        mid = n // 2
+        med_w = s_wk[mid] if (n % 2 == 1) else 0.5 * (s_wk[mid - 1] + s_wk[mid])
+        var_w = sum((x - mean_w) ** 2 for x in wk) / n
+        cv_w = (math.sqrt(var_w) / mean_w) if mean_w > 1e-9 else (99.0 if var_w > 0 else 0.0)
+        pos_sum = sum(x for x in wk if x > 0.0)
+        top_k = max(1, int(math.ceil(n * 0.05)))
+        top5_pct = (sum(sorted(wk, reverse=True)[:top_k]) / pos_sum * 100.0) if pos_sum > 1e-9 else 100.0
+        return {
+            "weekly_median_cf_usd": round(med_w, 4),
+            "weekly_cv": round(cv_w, 4),
+            "weekly_top5_tail_pct": round(top5_pct, 2),
+        }
+
+    @staticmethod
     def evaluate_hard_gates(
         m: dict[str, Any],
         *,
@@ -435,6 +471,8 @@ class BetaModelStore:
         min_active_trading_pct: float = DEFAULT_MIN_ACTIVE_TRADING_PCT,
         require_positive_mtm: bool = False,
         require_positive_cf: bool = False,
+        require_no_loss_sell: bool = False,
+        max_top5_tail_pct: float = 0.0,
     ) -> list[str]:
         reasons: list[str] = []
         if bool(m.get("would_liquidate")):
@@ -446,6 +484,14 @@ class BetaModelStore:
             reasons.append("NEGATIVE_OR_ZERO_MTM_PNL")
         if require_positive_cf and float(m.get("cashflow_net_usd", 0.0)) <= 0.0:
             reasons.append("NON_POSITIVE_CASHFLOW")
+        if require_no_loss_sell and int(m.get("closed_trades_count", 0)) > 0:
+            win_r = float(m.get("win_rate_pct", 0.0))
+            if win_r < 99.5:
+                reasons.append("SOLD_BELOW_ENTRY")
+        if max_top5_tail_pct > 0.0 and m.get("weekly_top5_tail_pct") is not None:
+            tail_val = float(m.get("weekly_top5_tail_pct", 100.0))
+            if int(m.get("weekly_count", 0)) >= 12 and tail_val > max_top5_tail_pct:
+                reasons.append(f"TAIL_CONCENTRATION_EXCEEDS_{max_top5_tail_pct:g}PCT")
         if min_active_trading_pct > 0.0:
             act_val = float(m.get("active_trading_pct", m.get("weekly_positive_cf_pct", 0.0)))
             wk_cnt = int(m.get("weekly_count", 0))
@@ -464,36 +510,49 @@ class BetaModelStore:
         require_positive_mtm: bool = False,
         write_file: bool = True,
     ) -> dict[str, Any]:
-        """Compute Top-N Ranking Board across cashflow, efficiency, MTM, or consistent_profit modes.
+        """Compute Top-N Ranking Board across cashflow_dd, robust_beta, efficiency, mtm, or consistent_profit modes.
 
         Hard Safety Gate: `not would_liquidate` AND `max_drawdown_pct <= max_dd_pct`
         AND `active_trading_pct >= min_active_trading_pct` (default 70%)
-        (plus `mtm_pnl_usd > 0` when `require_positive_mtm=True` or `rank_by=='consistent_profit'`).
+        (plus `mtm_pnl_usd > 0` when `require_positive_mtm=True` or `rank_by=='consistent_profit'`,
+         and strict No-Loss-Sell `win_rate_pct >= 99.5%` + low tail concentration for `rank_by=='robust_beta'`).
         Disqualified models are preserved transparently in `disqualified` (never silently dropped).
         """
-        if rank_by not in {"cashflow_dd", "efficiency", "mtm", "consistent_profit"}:
+        if rank_by not in {"cashflow_dd", "robust_beta", "efficiency", "mtm", "consistent_profit"}:
             raise ValueError(
-                f"unsupported rank_by {rank_by!r}; expected cashflow_dd, efficiency, mtm, or consistent_profit"
+                f"unsupported rank_by {rank_by!r}; expected cashflow_dd, robust_beta, efficiency, mtm, or consistent_profit"
             )
         if top_n < 1:
             raise ValueError("top_n must be >= 1")
 
         enforce_pos_mtm = require_positive_mtm or (rank_by == "consistent_profit")
+        enforce_no_loss = rank_by == "robust_beta"
+        tail_cap = 45.0 if rank_by == "robust_beta" else 0.0
         all_metrics = [m.latest_metrics for m in self.load_all_models()]
         qualified: list[dict[str, Any]] = []
         disqualified: list[dict[str, Any]] = []
 
         for m in all_metrics:
+            entry = dict(m)
+            if "weekly_median_cf_usd" not in entry or "weekly_top5_tail_pct" not in entry:
+                ser = self.load_series(str(m.get("model_id", "")))
+                if ser and ser.get("weekly"):
+                    entry.update(self.compute_weekly_consistency_stats(ser["weekly"]))
+            if "total_volume_eth" not in entry:
+                entry["total_volume_eth"] = round(
+                    float(entry.get("buy_volume_eth", 0.0)) + float(entry.get("sell_volume_eth", 0.0)), 4
+                )
             reasons = self.evaluate_hard_gates(
-                m,
+                entry,
                 max_dd_pct=max_dd_pct,
                 min_active_trading_pct=min_active_trading_pct,
                 require_positive_mtm=enforce_pos_mtm,
+                require_no_loss_sell=enforce_no_loss,
+                max_top5_tail_pct=tail_cap,
             )
 
-            entry = dict(m)
             entry["active_trading_pct"] = round(
-                float(m.get("active_trading_pct", m.get("weekly_positive_cf_pct", 0.0))), 2
+                float(entry.get("active_trading_pct", entry.get("weekly_positive_cf_pct", 0.0))), 2
             )
             entry["gate_passed"] = len(reasons) == 0
             entry["disqualify_reasons"] = reasons
@@ -511,7 +570,16 @@ class BetaModelStore:
             wk_pos = float(item.get("weekly_positive_cf_pct", 0.0))
             act_pct = float(item.get("active_trading_pct", wk_pos))
             win_r = float(item.get("win_rate_pct", 0.0))
+            med_w = float(item.get("weekly_median_cf_usd", item.get("avg_weekly_cf_usd", 0.0)))
+            cv_w = max(0.0, float(item.get("weekly_cv", 1.0)))
+            tail_w = max(0.0, min(100.0, float(item.get("weekly_top5_tail_pct", 25.0))))
+            vol_eth = max(0.0, float(item.get("total_volume_eth", 0.0)))
             mid = str(item.get("model_id", ""))
+            if rank_by == "robust_beta":
+                # Owner Hierarchy: 1. Activity under fixed cap -> 2. Steady low-tail weekly CF -> 3. Volume turnover
+                steady = (max(0.0, med_w) / (1.0 + cv_w)) * max(0.05, 1.0 - tail_w / 100.0)
+                robust_score = ((act_pct / 100.0) ** 2) * steady * math.log1p(vol_eth)
+                return (-round(robust_score, 6), -round(act_pct, 4), round(dd, 6), mid)
             if rank_by == "cashflow_dd":
                 # Primary: Highest Cashflow DESC, Secondary: Lowest Max DD ASC
                 return (-round(cf, 6), round(dd, 6), mid)

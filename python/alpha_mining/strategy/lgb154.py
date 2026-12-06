@@ -1171,6 +1171,237 @@ class HawkesExhaustionGridSignal:
         return self._state
 
 
+class ChoppinessGridSignal:
+    """Dreiss Choppiness Index Grid Signal (`choppiness_grid_<period>_<chop_min>`).
+
+    Sideways/choppy markets (`CI >= chop_min`) maximize continuous grid turnover (`+1` on dips
+    below EMA, `-1` on bounces to harvest profitable TP sells). Linear downtrends (`CI < chop_min`
+    and `close < ema`) trigger `-1` to block falling knives while keeping TP sells armed.
+    """
+
+    def __init__(self, period: int = 20, chop_min: float = 50.0, *, name: str | None = None) -> None:
+        if period < 5 or not (20.0 <= chop_min <= 80.0):
+            raise ValueError("ChoppinessGridSignal requires period>=5 and 20<=chop_min<=80")
+        self.period = int(period)
+        self.chop_min = float(chop_min)
+        self._log_n = math.log10(float(self.period))
+        self._ema_alpha = 2.0 / (max(4, self.period // 2) + 1.0)
+        self._name = name or f"choppiness_grid_{self.period}_{self.chop_min:g}"
+        self._trs: deque[float] = deque(maxlen=self.period)
+        self._highs: deque[float] = deque(maxlen=self.period)
+        self._lows: deque[float] = deque(maxlen=self.period)
+        self._prev_close: float | None = None
+        self._ema: float | None = None
+        self._state: int = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._trs.clear()
+        self._highs.clear()
+        self._lows.clear()
+        self._prev_close = None
+        self._ema = None
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        c = float(bar.close)
+        h = float(bar.high)
+        l = float(bar.low)
+        tr = (h - l) if self._prev_close is None else max(h - l, abs(h - self._prev_close), abs(l - self._prev_close))
+        self._trs.append(tr)
+        self._highs.append(h)
+        self._lows.append(l)
+        self._ema = c if self._ema is None else (self._ema_alpha * c + (1.0 - self._ema_alpha) * self._ema)
+        self._prev_close = c
+        if len(self._trs) < self.period:
+            self._state = 1 if c <= self._ema else -1
+            return self._state
+        rng = max(self._highs) - min(self._lows)
+        sum_tr = sum(self._trs)
+        ci = 100.0 * math.log10(max(1.0, sum_tr / max(rng, 1e-12))) / self._log_n
+        if ci >= self.chop_min:
+            # Choppy sideways regime -> active two-way turnover around local equilibrium
+            self._state = 1 if c <= self._ema else -1
+        else:
+            # Trending regime -> pause knife-catching in downtrend, buy shallow pullbacks in uptrend
+            self._state = -1 if c < self._ema else 1
+        return self._state
+
+
+class HurstVarianceRatioGridSignal:
+    """Causal Lo-MacKinlay Variance-Ratio Regime Grid Signal (`hurst_vr_<lag>_<window>_<vr_max>`).
+
+    Mean-reverting regimes (`VR <= vr_max`) cycle `+1`/`-1` around rolling mean to maximize
+    weekly cashflow steadiness; bearish trending regimes (`VR > vr_max` and negative drift)
+    stand down (`-1`) to protect inventory cap while keeping TP sells active.
+    """
+
+    def __init__(
+        self,
+        lag: int = 4,
+        window: int = 48,
+        vr_max: float = 1.15,
+        *,
+        name: str | None = None,
+    ) -> None:
+        if lag < 2 or window < lag * 4 or not (0.5 <= vr_max <= 2.5):
+            raise ValueError("invalid HurstVarianceRatioGridSignal parameters")
+        self.lag = int(lag)
+        self.window = int(window)
+        self.vr_max = float(vr_max)
+        self._name = name or f"hurst_vr_{self.lag}_{self.window}_{self.vr_max:g}"
+        self._closes: deque[float] = deque(maxlen=self.window + 1)
+        self._state: int = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._closes.clear()
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        c = float(bar.close)
+        self._closes.append(c)
+        n = len(self._closes)
+        if n < self.window + 1:
+            self._state = 1
+            return self._state
+        closes = list(self._closes)
+        r1 = [math.log(max(closes[i], 1e-12) / max(closes[i - 1], 1e-12)) for i in range(1, n)]
+        m1 = sum(r1) / len(r1)
+        v1 = sum((x - m1) ** 2 for x in r1) / max(1, len(r1) - 1)
+        q = self.lag
+        rq = [math.log(max(closes[i], 1e-12) / max(closes[i - q], 1e-12)) for i in range(q, n)]
+        mq = sum(rq) / len(rq)
+        vq = sum((x - mq) ** 2 for x in rq) / max(1, len(rq) - 1)
+        vr = (vq / (q * v1)) if v1 > 1e-18 else 1.0
+        mean_px = sum(closes[-self.window :]) / self.window
+        drift = closes[-1] - closes[0]
+        if vr <= self.vr_max:
+            self._state = 1 if c <= mean_px else -1
+        else:
+            self._state = -1 if drift < 0.0 else (1 if c <= mean_px * 1.002 else -1)
+        return self._state
+
+
+class AmihudAbsorptionGridSignal:
+    """Amihud Illiquidity Shock + Lower-Wick Absorption Signal (`amihud_abs_<window>_<wick_min>`).
+
+    Allows continuous grid turnover in calm liquidity and on heavy absorption wicks (`lower_wick >= wick_min`),
+    while shifting to `-1` (pause buys, arm TP sells) during illiquid vertical flush candles.
+    """
+
+    def __init__(self, window: int = 30, wick_min: float = 0.35, *, name: str | None = None) -> None:
+        if window < 5 or not (0.05 <= wick_min <= 0.85):
+            raise ValueError("AmihudAbsorptionGridSignal requires window>=5 and 0.05<=wick_min<=0.85")
+        self.window = int(window)
+        self.wick_min = float(wick_min)
+        self._ema_alpha = 2.0 / (self.window + 1.0)
+        self._name = name or f"amihud_abs_{self.window}_{self.wick_min:g}"
+        self._amihuds: deque[float] = deque(maxlen=self.window)
+        self._prev_close: float | None = None
+        self._ema: float | None = None
+        self._state: int = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._amihuds.clear()
+        self._prev_close = None
+        self._ema = None
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        o = float(bar.open)
+        h = float(bar.high)
+        l = float(bar.low)
+        c = float(bar.close)
+        v = max(float(bar.volume), 1e-9)
+        self._ema = c if self._ema is None else (self._ema_alpha * c + (1.0 - self._ema_alpha) * self._ema)
+        ret = 0.0 if (self._prev_close is None or self._prev_close <= 0.0) else (c - self._prev_close) / self._prev_close
+        dollar_vol = max(c * v, 1.0)
+        illiq = abs(ret) / dollar_vol
+        avg_illiq = (sum(self._amihuds) / len(self._amihuds)) if self._amihuds else illiq
+        self._amihuds.append(illiq)
+        self._prev_close = c
+
+        bar_rng = max(h - l, 1e-12)
+        lower_wick = max(0.0, (min(o, c) - l) / bar_rng)
+        illiquid_flush = (len(self._amihuds) >= 10) and (ret < 0.0) and (illiq > 1.8 * max(avg_illiq, 1e-18)) and (lower_wick < self.wick_min)
+        if illiquid_flush:
+            self._state = -1
+        elif lower_wick >= self.wick_min and c <= self._ema:
+            self._state = 1
+        else:
+            self._state = 1 if c <= self._ema else -1
+        return self._state
+
+
+class MultiTfMacroBrakeSignal:
+    """Dual-Horizon Macro Brake Grid Signal (`mtf_brake_<fast>_<slow>_<macro_mult>`).
+
+    Combines local fast/slow EMAs with a synthetic higher-timeframe macro EMA (`slow * macro_mult`).
+    Engages `-1` brake only when both local momentum and macro slope accelerate downward together,
+    keeping weekly Activity high in sideways/upward regimes while avoiding crash cascades.
+    """
+
+    def __init__(
+        self,
+        fast: int = 8,
+        slow: int = 24,
+        macro_mult: int = 6,
+        *,
+        name: str | None = None,
+    ) -> None:
+        if fast < 2 or slow <= fast or macro_mult < 2:
+            raise ValueError("invalid MultiTfMacroBrakeSignal parameters")
+        self.fast = int(fast)
+        self.slow = int(slow)
+        self.macro_mult = int(macro_mult)
+        self._a_fast = 2.0 / (self.fast + 1.0)
+        self._a_slow = 2.0 / (self.slow + 1.0)
+        self._a_macro = 2.0 / (self.slow * self.macro_mult + 1.0)
+        self._name = name or f"mtf_brake_{self.fast}_{self.slow}_{self.macro_mult}"
+        self._e_fast: float | None = None
+        self._e_slow: float | None = None
+        self._e_macro: float | None = None
+        self._prev_macro: float | None = None
+        self._state: int = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._e_fast = None
+        self._e_slow = None
+        self._e_macro = None
+        self._prev_macro = None
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        c = float(bar.close)
+        self._prev_macro = self._e_macro
+        self._e_fast = c if self._e_fast is None else (self._a_fast * c + (1.0 - self._a_fast) * self._e_fast)
+        self._e_slow = c if self._e_slow is None else (self._a_slow * c + (1.0 - self._a_slow) * self._e_slow)
+        self._e_macro = c if self._e_macro is None else (self._a_macro * c + (1.0 - self._a_macro) * self._e_macro)
+
+        macro_falling = self._prev_macro is not None and self._e_macro < self._prev_macro
+        macro_brake = (c < self._e_macro) and macro_falling and (self._e_fast < self._e_slow)
+        if macro_brake:
+            self._state = -1
+        else:
+            self._state = 1 if c <= self._e_fast else -1
+        return self._state
+
+
 class PureGridSignal:
     """Simultaneous two-sided Pure Grid (`pure_grid` / `always_on`): keeps limit BUY levels and resting NET TP SELLs active simultaneously without indicator lag."""
 
@@ -1427,11 +1658,28 @@ def create_signal_provider(spec: str) -> SignalProvider:
         parts = key.split("_")
         if len(parts) == 5:
             return HawkesExhaustionGridSignal(int(parts[2]), float(parts[3]), float(parts[4]), name=key)
+    if key.startswith("choppiness_grid_"):
+        parts = key.split("_")
+        if len(parts) == 4:
+            return ChoppinessGridSignal(int(parts[2]), float(parts[3]), name=key)
+    if key.startswith("hurst_vr_"):
+        parts = key.split("_")
+        if len(parts) == 5:
+            return HurstVarianceRatioGridSignal(int(parts[2]), int(parts[3]), float(parts[4]), name=key)
+    if key.startswith("amihud_abs_"):
+        parts = key.split("_")
+        if len(parts) == 4:
+            return AmihudAbsorptionGridSignal(int(parts[2]), float(parts[3]), name=key)
+    if key.startswith("mtf_brake_"):
+        parts = key.split("_")
+        if len(parts) == 5:
+            return MultiTfMacroBrakeSignal(int(parts[2]), int(parts[3]), int(parts[4]), name=key)
     raise ValueError(
         f"unknown signal spec {spec!r}; try one of: pure_grid, ha_1m, ema_9_21, "
         "rsi_reversion, rsi_trend, supertrend_10_3, kalman_er_30_0.55, vwap_z_60_-0.6_0.4, "
         "sweep_rev_30, spring_hooke_45_-0.5_0.6, reynolds_lam_30_0.45, kinematic_brake_20_0.25, "
-        "thermo_grid_36_6_0.82, asym_skew_32_0.25, squeeze_pulse_20_2.0_1.5, hawkes_flow_24_0.85_1.4"
+        "thermo_grid_36_6_0.82, asym_skew_32_0.25, squeeze_pulse_20_2.0_1.5, hawkes_flow_24_0.85_1.4, "
+        "choppiness_grid_20_50, hurst_vr_4_48_1.15, amihud_abs_30_0.35, mtf_brake_8_24_6"
     )
 
 
@@ -1832,8 +2080,150 @@ class InventoryHybridSpacing:
         return _clamp_float(scaled, self._min_pct, self._max_pct)
 
 
+class AsymmetricDownsideVolSpacing:
+    """Family 6 (`asym_downside_vol`): Separates upside vs downside semideviation.
+
+    Tightens spacing during calm/upward regimes (`up_mult * sigma_up`) to maximize weekly
+    Activity and Turnover, while immediately widening (`down_mult * sigma_down`) during
+    downside cascades to preserve inventory cap.
+    """
+
+    def __init__(
+        self,
+        window: int = 60,
+        up_mult: float = 2.8,
+        down_mult: float = 5.5,
+        *,
+        min_pct: float = 0.2,
+        max_pct: float = 1.6,
+        name: str | None = None,
+    ) -> None:
+        if window < 5 or up_mult <= 0.0 or down_mult <= 0.0:
+            raise ValueError("invalid AsymmetricDownsideVolSpacing parameters")
+        if not (0.02 <= min_pct <= max_pct <= 25.0):
+            raise ValueError(f"invalid spacing bounds [{min_pct}, {max_pct}]")
+        self.window = int(window)
+        self.up_mult = float(up_mult)
+        self.down_mult = float(down_mult)
+        self._min_pct = float(min_pct)
+        self._max_pct = float(max_pct)
+        self._default_pct = _clamp_float(0.5 * (self._min_pct + self._max_pct), self._min_pct, self._max_pct)
+        self._name = name or f"asym_vol_{self.window}_{self.up_mult:g}_{self.down_mult:g}_{self._min_pct:g}_{self._max_pct:g}"
+        self._up_sq: deque[float] = deque(maxlen=self.window)
+        self._dn_sq: deque[float] = deque(maxlen=self.window)
+        self._prev_close: float | None = None
+        self._last_ret: float = 0.0
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "asym_downside_vol"
+
+    @property
+    def is_dynamic(self) -> bool:
+        return True
+
+    @property
+    def min_spacing_pct(self) -> float:
+        return self._min_pct
+
+    @property
+    def max_spacing_pct(self) -> float:
+        return self._max_pct
+
+    def reset(self) -> None:
+        self._up_sq.clear()
+        self._dn_sq.clear()
+        self._prev_close = None
+        self._last_ret = 0.0
+
+    def on_closed_bar(self, bar: Bar) -> None:
+        c = float(bar.close)
+        if self._prev_close is not None and self._prev_close > 0.0 and c > 0.0:
+            r = math.log(c / self._prev_close)
+            self._last_ret = r
+            self._up_sq.append(r * r if r > 0.0 else 0.0)
+            self._dn_sq.append(r * r if r < 0.0 else 0.0)
+        self._prev_close = c
+
+    def current_spacing_pct(self, inventory_ratio: float = 0.0) -> float:
+        n = len(self._up_sq)
+        if n < 5:
+            return self._default_pct
+        sig_up_pct = 100.0 * math.sqrt(sum(self._up_sq) / n)
+        sig_dn_pct = 100.0 * math.sqrt(sum(self._dn_sq) / n)
+        if self._last_ret < 0.0 or sig_dn_pct > sig_up_pct * 1.15:
+            raw = self.down_mult * max(sig_dn_pct, sig_up_pct * 0.5)
+        else:
+            raw = self.up_mult * max(sig_up_pct, sig_dn_pct * 0.5)
+        return _clamp_float(raw, self._min_pct, self._max_pct)
+
+
+class InventoryConvexSpacing:
+    """Family 7 (`inventory_convex`): Tight low-inventory turnover + quadratic convexity near cap."""
+
+    def __init__(
+        self,
+        base_pct: float = 0.2,
+        vol_mult: float = 2.8,
+        convex_gain: float = 4.0,
+        *,
+        window: int = 60,
+        min_pct: float = 0.2,
+        max_pct: float = 1.8,
+        name: str | None = None,
+    ) -> None:
+        if base_pct <= 0.0 or vol_mult < 0.0 or convex_gain < 0.0 or window < 5:
+            raise ValueError("invalid InventoryConvexSpacing parameters")
+        if not (0.02 <= min_pct <= max_pct <= 25.0):
+            raise ValueError(f"invalid spacing bounds [{min_pct}, {max_pct}]")
+        self.base_pct = float(base_pct)
+        self.vol_mult = float(vol_mult)
+        self.convex_gain = float(convex_gain)
+        self._vol = LogReturnVolSpacing(window=window, z_mult=max(vol_mult, 1e-6), min_pct=0.02, max_pct=25.0)
+        self._min_pct = float(min_pct)
+        self._max_pct = float(max_pct)
+        self._name = name or f"inv_convex_{self.base_pct:g}_{self.vol_mult:g}_{self.convex_gain:g}_{self._min_pct:g}_{self._max_pct:g}"
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "inventory_convex"
+
+    @property
+    def is_dynamic(self) -> bool:
+        return True
+
+    @property
+    def min_spacing_pct(self) -> float:
+        return self._min_pct
+
+    @property
+    def max_spacing_pct(self) -> float:
+        return self._max_pct
+
+    def reset(self) -> None:
+        self._vol.reset()
+
+    def on_closed_bar(self, bar: Bar) -> None:
+        self._vol.on_closed_bar(bar)
+
+    def current_spacing_pct(self, inventory_ratio: float = 0.0) -> float:
+        rho = _clamp_float(float(inventory_ratio), 0.0, 1.0)
+        vol_comp = self._vol.current_spacing_pct() if self.vol_mult > 0.0 else 0.0
+        core = max(self.base_pct, vol_comp)
+        scaled = core * (1.0 + self.convex_gain * (rho * rho))
+        return _clamp_float(scaled, self._min_pct, self._max_pct)
+
+
 def create_spacing_provider(spec: str) -> SpacingProvider:
-    """Factory creating built-in SpacingProviders across all 5 spacing families.
+    """Factory creating built-in SpacingProviders across all 7 spacing families.
 
     Supported formats:
     1. `fixed_<pct>` (e.g. `fixed_0.20`, `fixed_0.35`, `fixed_0.45`)
@@ -1841,6 +2231,8 @@ def create_spacing_provider(spec: str) -> SpacingProvider:
     3. `logret_<window>_<z_mult>[_<min>_<max>]`
     4. `ewma_logret_<halflife>_<mult>_<down_boost>[_<min>_<max>]`
     5. `inv_step_<base>_<vol_mult>_<inv_gain>[_<min>_<max>]`
+    6. `asym_vol_<window>_<up_mult>_<down_mult>[_<min>_<max>]`
+    7. `inv_convex_<base>_<vol_mult>_<convex_gain>[_<min>_<max>]`
     """
     key = spec.strip().lower()
     parts = key.split("_")
@@ -1858,15 +2250,22 @@ def create_spacing_provider(spec: str) -> SpacingProvider:
     if len(parts) in {5, 7} and parts[0] == "inv" and parts[1] == "step":
         kw = {"min_pct": float(parts[5]), "max_pct": float(parts[6])} if len(parts) == 7 else {}
         return InventoryHybridSpacing(float(parts[2]), float(parts[3]), float(parts[4]), name=key, **kw)
+    if len(parts) in {5, 7} and parts[0] == "asym" and parts[1] == "vol":
+        kw = {"min_pct": float(parts[5]), "max_pct": float(parts[6])} if len(parts) == 7 else {}
+        return AsymmetricDownsideVolSpacing(int(parts[2]), float(parts[3]), float(parts[4]), name=key, **kw)
+    if len(parts) in {5, 7} and parts[0] == "inv" and parts[1] == "convex":
+        kw = {"min_pct": float(parts[5]), "max_pct": float(parts[6])} if len(parts) == 7 else {}
+        return InventoryConvexSpacing(float(parts[2]), float(parts[3]), float(parts[4]), name=key, **kw)
     raise ValueError(
         f"unknown spacing spec {spec!r}; try fixed_0.35, parkinson_60_3.8, atr_60_3.5, "
-        "logret_90_4.2, ewma_logret_45_4.0_1.6, or inv_step_0.20_3.0_2.2"
+        "logret_90_4.2, ewma_logret_45_4.0_1.6, inv_step_0.20_3.0_2.2, "
+        "asym_vol_60_2.8_5.5_0.2_1.6, or inv_convex_0.2_2.8_4.0_0.2_1.8"
     )
 
 
 @dataclass(frozen=True)
 class DynamicTpPolicy:
-    """Take-Profit policy supporting legacy flat markup or cost+funding-protected NET Dynamic TP."""
+    """Take-Profit policy supporting legacy flat markup, NET Dynamic TP, or guaranteed-profit Time-Decay TP."""
 
     name: str = "legacy_ppc"
     use_net_protection: bool = False
@@ -1875,16 +2274,29 @@ class DynamicTpPolicy:
     max_net_pct: float = 1.20
     inv_relief_factor: float = 0.35
     exit_fee_buffer_pct: Decimal = Decimal("0.05")  # 5 bps safe exit fee buffer (>= 2 bps maker)
+    decay_halflife_hours: float = 0.0  # >0 enables time-decay toward decay_floor_pct (strictly >= +0.10% NET profit)
+    decay_floor_pct: float = 0.20
 
-    def target_net_pct(self, entry_spacing_pct: float, inventory_ratio: float = 0.0) -> float:
+    def target_net_pct(
+        self,
+        entry_spacing_pct: float,
+        inventory_ratio: float = 0.0,
+        *,
+        hold_hours: float = 0.0,
+    ) -> float:
         rho = _clamp_float(float(inventory_ratio), 0.0, 1.0)
         relief = max(0.35, 1.0 - self.inv_relief_factor * rho)
         raw = self.beta_to_spacing * float(entry_spacing_pct) * relief
-        return _clamp_float(raw, self.min_net_pct, self.max_net_pct)
+        base_pct = _clamp_float(raw, self.min_net_pct, self.max_net_pct)
+        if self.decay_halflife_hours > 0.0 and hold_hours > 0.0:
+            floor_pct = max(0.10, min(base_pct, self.decay_floor_pct))
+            decay = math.exp(-math.log(2.0) * float(hold_hours) / self.decay_halflife_hours)
+            return max(floor_pct, floor_pct + (base_pct - floor_pct) * decay)
+        return base_pct
 
 
 def create_tp_policy(spec: str) -> DynamicTpPolicy:
-    """Parse TP policy spec (`legacy_ppc`, `net_dyn`, `net_dyn_<beta>_<min>_<max>_<relief>`, `net_fixed_<pct>`)."""
+    """Parse TP policy spec (`legacy_ppc`, `net_dyn`, `net_dyn_<beta>_<min>_<max>_<relief>`, `net_fixed_<pct>`, `net_decay_<init>_<floor>_<halflife_h>`)."""
     key = spec.strip().lower()
     if key in {"legacy", "legacy_ppc", "ppc"}:
         return DynamicTpPolicy(name="legacy_ppc", use_net_protection=False)
@@ -1918,7 +2330,25 @@ def create_tp_policy(spec: str) -> DynamicTpPolicy:
             max_net_pct=pct,
             inv_relief_factor=0.0,
         )
-    raise ValueError(f"unknown TP policy spec {spec!r}; try legacy_ppc, net_dyn, or net_fixed_0.25")
+    if len(parts) == 5 and parts[0] == "net" and parts[1] == "decay":
+        init_pct = float(parts[2])
+        floor_pct = float(parts[3])
+        halflife_h = float(parts[4])
+        if not (0.10 <= floor_pct <= init_pct <= 10.0) or not (1.0 <= halflife_h <= 720.0):
+            raise ValueError(f"invalid net_decay TP spec {spec!r}")
+        return DynamicTpPolicy(
+            name=key,
+            use_net_protection=True,
+            beta_to_spacing=1.0,
+            min_net_pct=init_pct,
+            max_net_pct=init_pct,
+            inv_relief_factor=0.0,
+            decay_halflife_hours=halflife_h,
+            decay_floor_pct=floor_pct,
+        )
+    raise ValueError(
+        f"unknown TP policy spec {spec!r}; try legacy_ppc, net_dyn, net_fixed_0.8, or net_decay_1.2_0.25_24"
+    )
 
 
 # =============================================================================
@@ -2289,6 +2719,72 @@ class EquityPctSize:
         return _clamp_float(usd_alloc / max(float(level_price), 1e-6), self._min_qty, self._max_qty)
 
 
+class DrawdownThrottledUsdSize:
+    """Mode 6 (`usd_dd_throttle`): Constant-USD base that smoothly throttles size as inventory utilization rises.
+
+    Preserves full turnover velocity when inventory is light (`rho -> 0`) and stretches remaining
+    ammo smoothly during deep drawdowns (`usd_eff = target_usd / (1 + throttle_gain * rho)`).
+    """
+
+    def __init__(
+        self,
+        target_usd: float = 55.0,
+        *,
+        min_qty: float = 0.01,
+        max_qty: float = 0.05,
+        throttle_gain: float = 1.2,
+        name: str | None = None,
+    ) -> None:
+        if not math.isfinite(target_usd) or not (10.0 <= target_usd <= 2000.0):
+            raise ValueError(f"DrawdownThrottledUsdSize target_usd out of range: {target_usd!r}")
+        if not (0.001 <= min_qty <= max_qty <= 2.0) or not (0.0 <= throttle_gain <= 10.0):
+            raise ValueError("invalid DrawdownThrottledUsdSize bounds")
+        self.target_usd = float(target_usd)
+        self._min_qty = float(min_qty)
+        self._max_qty = float(max_qty)
+        self.throttle_gain = float(throttle_gain)
+        self._name = name or f"size_usddd_{self.target_usd:g}_{self._min_qty:g}_{self._max_qty:g}_{self.throttle_gain:g}"
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    @property
+    def mode(self) -> str:
+        return "usd_dd_throttle"
+
+    @property
+    def is_dynamic(self) -> bool:
+        return True
+
+    @property
+    def min_order_qty(self) -> float:
+        return self._min_qty
+
+    @property
+    def max_order_qty(self) -> float:
+        return self._max_qty
+
+    def reset(self) -> None:
+        return None
+
+    def on_closed_bar(self, bar: Bar) -> None:
+        return None
+
+    def compute_order_qty(
+        self,
+        *,
+        level_price: float,
+        zone_high: float,
+        zone_low: float,
+        inventory_ratio: float = 0.0,
+        current_equity_usd: float = 10000.0,
+    ) -> float:
+        rho = _clamp_float(float(inventory_ratio), 0.0, 1.0)
+        usd_eff = self.target_usd / (1.0 + self.throttle_gain * rho)
+        return _clamp_float(usd_eff / max(float(level_price), 1e-6), self._min_qty, self._max_qty)
+
+
 def create_size_provider(spec: str) -> SizeProvider:
     """Factory creating built-in SizeProviders from compact spec strings.
 
@@ -2298,6 +2794,7 @@ def create_size_provider(spec: str) -> SizeProvider:
     3. `size_prog_<base_q>_<max_q>[_<power>]` (e.g. `size_prog_0.015_0.055`)
     4. `size_invvol_<base_q>_<period>[_<ref_atr_pct>]` (e.g. `size_invvol_0.03_60_0.10`)
     5. `size_eqpct_<pct>[_<min_q>_<max_q>]` (e.g. `size_eqpct_0.85`)
+    6. `size_usddd_<usd>_<min_q>_<max_q>_<throttle_gain>` (e.g. `size_usddd_55_0.01_0.05_1.2`)
     """
     key = spec.strip().lower()
     parts = key.split("_")
@@ -2306,6 +2803,14 @@ def create_size_provider(spec: str) -> SizeProvider:
     if len(parts) in {3, 5} and parts[0] == "size" and parts[1] == "usd":
         kw = {"min_qty": float(parts[3]), "max_qty": float(parts[4])} if len(parts) == 5 else {}
         return ConstantUsdSize(float(parts[2]), name=key, **kw)
+    if len(parts) == 6 and parts[0] == "size" and parts[1] == "usddd":
+        return DrawdownThrottledUsdSize(
+            float(parts[2]),
+            min_qty=float(parts[3]),
+            max_qty=float(parts[4]),
+            throttle_gain=float(parts[5]),
+            name=key,
+        )
     if len(parts) in {4, 5} and parts[0] == "size" and parts[1] == "prog":
         pwr = float(parts[4]) if len(parts) == 5 else 1.15
         return DepthProgressiveSize(float(parts[2]), float(parts[3]), pwr, name=key)
@@ -2317,5 +2822,5 @@ def create_size_provider(spec: str) -> SizeProvider:
         return EquityPctSize(float(parts[2]), name=key, **kw)
     raise ValueError(
         f"unknown size spec {spec!r}; try size_fixed_0.03, size_usd_85, "
-        "size_prog_0.015_0.055, size_invvol_0.03_60_0.10, or size_eqpct_0.85"
+        "size_usddd_55_0.01_0.05_1.2, size_prog_0.015_0.055, size_invvol_0.03_60_0.10, or size_eqpct_0.85"
     )
