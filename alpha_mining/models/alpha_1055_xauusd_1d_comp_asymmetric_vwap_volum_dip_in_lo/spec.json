@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1055_xauusd_1d_comp_asymmetric_vwap_volum_dip_in_lo",
+  "trial_number": 1055,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"vwap_volume_dislocation\",\"entry_params\":{\"max_hold\":8,\"mode\":\"absorption_reversion\",\"vol_mult\":1.25,\"window\":24,\"z_vwap\":1.6},\"gate_family\":\"asymmetric_semivariance\",\"gate_params\":{\"mode\":\"momentum\",\"skew_thresh\":0.24,\"window\":36}},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "1d",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "asymmetric_semivariance",
+    "gate_params": {
+      "window": 36,
+      "skew_thresh": 0.24,
+      "mode": "momentum"
+    },
+    "entry_family": "vwap_volume_dislocation",
+    "entry_params": {
+      "window": 24,
+      "z_vwap": 1.6,
+      "vol_mult": 1.25,
+      "mode": "absorption_reversion",
+      "max_hold": 8
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (asymmetric_semivariance [dip_in_regime] vwap_volume_dislocation) on XAUUSD 1d — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-06",
+  "updated_at_utc": "2026-12-06T00:15:23Z",
+  "spec_sha256": "sha256:ff6b2f61fcfba098a70c6959b75541e9adfe3137915cf15943d64fa154d80363"
+}
