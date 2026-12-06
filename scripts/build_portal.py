@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import shutil
 import sys
 from pathlib import Path
 
@@ -43,6 +44,9 @@ def main(argv: list[str] | None = None) -> int:
     html_text = render_unified_portal_html(payload)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(html_text, encoding="utf-8", newline="\n")
+    logo_src = PYTHON_SRC / "alpha_mining" / "research" / "assets" / "writetime_logo.png"
+    if logo_src.is_file():
+        shutil.copyfile(logo_src, args.out.parent / "writetime_logo.png")
     print(
         f"Built unified portal {args.out} "
         f"(Alpha: {payload['alpha']['total_models']} models / {payload['alpha']['total_days']}d, "

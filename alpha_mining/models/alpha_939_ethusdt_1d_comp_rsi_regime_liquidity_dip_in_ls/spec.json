@@ -1,0 +1,37 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_939_ethusdt_1d_comp_rsi_regime_liquidity_dip_in_ls",
+  "trial_number": 939,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"liquidity_sweep_reversal\",\"entry_params\":{\"hold_bars\":8,\"lookback\":20,\"min_wick_ratio\":0.28},\"gate_family\":\"rsi_regime\",\"gate_params\":{\"lower\":46,\"mid\":50,\"period\":14,\"upper\":54}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "1d",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "rsi_regime",
+    "gate_params": {
+      "period": 14,
+      "upper": 54,
+      "mid": 50,
+      "lower": 46
+    },
+    "entry_family": "liquidity_sweep_reversal",
+    "entry_params": {
+      "lookback": 20,
+      "min_wick_ratio": 0.28,
+      "hold_bars": 8
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (rsi_regime [dip_in_regime] liquidity_sweep_reversal) on ETHUSDT 1d — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-05",
+  "updated_at_utc": "2026-12-05T00:15:24Z",
+  "spec_sha256": "sha256:d9d9bc932cfafe5dcedbc70ef4199741188f0bbf4b1b4be44907a01b041792aa"
+}

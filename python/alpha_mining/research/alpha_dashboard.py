@@ -751,7 +751,7 @@ a.btn.alpha-cta{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}
 .pp{{display:inline-flex;padding:5px 11px;border-radius:999px;font-size:12px;font-weight:700;text-decoration:none;border:1px solid #263244;background:#192331;color:#e6edf6;margin-left:6px}}
 .pp.a-on{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}.pp.b-go{{color:#60a5fa;border-color:rgba(59,130,246,.45);background:rgba(59,130,246,.12)}}
 </style></head><body><div class="w">
-<nav class="pbar"><b style="font-size:14px">WriteTime Research Lab · Central Portal</b><div><a class="pp" href="{e(central_hub_href)}">หน้าหลัก (WriteTime Lab)</a><a class="pp a-on" href="index.html">ALPHA Track · XAUUSD + ETH + NASDAQ</a><a class="pp b-go" href="{e(beta_hub_href)}">BETA Track · ETH Grid</a></div></nav>
+<nav class="pbar"><a href="{e(central_hub_href)}" style="display:inline-flex;align-items:center;gap:10px;text-decoration:none;color:inherit;"><img src="../writetime_logo.png" alt="WRITE TIME" style="width:28px;height:28px;border-radius:7px;object-fit:cover;border:1px solid #2d384e;background:#000;" /><b style="font-size:14px">WriteTime Research Lab · Central Portal</b></a><div><a class="pp" href="{e(central_hub_href)}">หน้าหลัก (WriteTime Lab)</a><a class="pp a-on" href="index.html">ALPHA Track · XAUUSD + ETH + NASDAQ</a><a class="pp b-go" href="{e(beta_hub_href)}">BETA Track · ETH Grid</a></div></nav>
 <h1>WriteTime Research Lab — ALPHA TRACK Hub (XAUUSD + ETHUSDT + NASDAQ)</h1>
 <div class="m">Generated {e(str(ranking_board.get('generated_at_utc', '')))} · {len(days)} day(s) · {int(ranking_board.get('total_models', 0))} models · N_trials={int(ranking_board.get('total_trials', 0))} · 120 models/day across XAUUSD, ETHUSDT &amp; NASDAQ</div>
 <div style="margin-top:12px">{latest_link.replace('class="btn"', 'class="btn alpha-cta"')}<a class="btn" href="{e(central_hub_href)}">กลับฐานกลาง (Central Hub)</a><a class="btn" href="{e(beta_hub_href)}">สลับไป BETA Hub</a></div>
@@ -760,5 +760,5 @@ a.btn.alpha-cta{{background:#f59e0b;color:#0b1017;border-color:#f59e0b}}
 <div class="card"><b>Daily batches</b>
 <table><thead><tr><th>Date</th><th>Models</th><th>Rounds</th><th>By symbol</th><th>OOS profitable</th><th>Best OOS Sharpe</th><th>Links</th></tr></thead><tbody>{"".join(_day_row(d) for d in days)}</tbody></table></div>
 <div class="m" style="margin-top:14px">Exploratory research only. XAUUSD uses Binance PAXGUSDT proxy; ETHUSDT uses Binance ETHUSDT; NASDAQ uses Binance QQQUSDT proxy.</div>
-</div></body></html>
+</div><script>(function(){{if(!window.parent||window.parent===window)return;document.documentElement.style.minHeight="0";document.body.style.minHeight="0";document.body.style.overflowY="hidden";var l=0;function p(){{var h=Math.ceil(Math.max(document.body.offsetHeight||0,document.body.scrollHeight||0));if(h>0&&Math.abs(h-l)>4){{l=h;try{{window.parent.postMessage({{type:"writetime-lab-height",height:h}},"*");}}catch(e){{}}}}}}window.addEventListener("load",p);window.addEventListener("resize",p);if(typeof ResizeObserver!=="undefined")new ResizeObserver(p).observe(document.body);setTimeout(p,120);setTimeout(p,500);}})();</script></body></html>
 """

@@ -20,6 +20,7 @@ import random
 import re
 from typing import Any, Iterator
 
+from ..ml.surrogate_search import build_beta_surrogate_from_store, extract_beta_features
 from ..strategy.lgb154 import (
     create_signal_provider,
     create_size_provider,
@@ -29,8 +30,12 @@ from .beta_store import BetaModelStore
 
 BETA_SIGNAL_TIMEFRAMES: tuple[str, ...] = ("5m", "15m", "30m")
 
-# 15 distinct signal families (4 new innovation families listed first for catalog priority)
+# 19 distinct signal families (newest inventory-turnover & regime families listed first for catalog priority)
 _SIGNAL_POOL: tuple[tuple[str, str], ...] = (
+    ("choppiness_grid", "choppiness_grid_20_50"),
+    ("hurst_vr", "hurst_vr_4_48_1.15"),
+    ("amihud_abs", "amihud_abs_30_0.35"),
+    ("mtf_brake", "mtf_brake_8_24_6"),
     ("thermo_grid", "thermo_grid_36_6_0.82"),
     ("asym_skew", "asym_skew_32_0.25"),
     ("squeeze_pulse", "squeeze_pulse_20_2.0_1.5"),
@@ -46,6 +51,10 @@ _SIGNAL_POOL: tuple[tuple[str, str], ...] = (
     ("rsi_trend", "rsi_trend_28_50_50"),
     ("rsi_reversion", "rsi_reversion_14_40_60"),
     ("ha", "ha"),
+    ("choppiness_grid", "choppiness_grid_28_54"),
+    ("hurst_vr", "hurst_vr_6_60_1.10"),
+    ("amihud_abs", "amihud_abs_45_0.30"),
+    ("mtf_brake", "mtf_brake_10_30_8"),
     ("thermo_grid", "thermo_grid_48_6_0.78"),
     ("asym_skew", "asym_skew_48_0.20"),
     ("squeeze_pulse", "squeeze_pulse_30_2.0_1.4"),
@@ -61,33 +70,39 @@ _SIGNAL_POOL: tuple[tuple[str, str], ...] = (
     ("rsi_trend", "rsi_trend_21_50_50"),
 )
 
-# Strictly >= 0.1% and 1 decimal digit across Fixed and all 5 Dynamic Spacing families
+# Strictly >= 0.1% and 1 decimal digit across Fixed and all 7 Dynamic Spacing families + Time-Decay Net TP
 _SPACING_SPECS: tuple[tuple[str, str, tuple[str, ...]], ...] = (
+    ("asym_vol", "asym_vol_60_2.8_5.5_0.2_1.6", ("net_decay_1.2_0.25_24", "net_dyn", "net_fixed_1.0")),
+    ("asym_vol", "asym_vol_45_2.4_5.0_0.2_1.4", ("net_decay_1.0_0.25_18", "net_dyn", "net_fixed_0.8")),
+    ("inv_convex", "inv_convex_0.2_2.8_4.0_0.2_1.8", ("net_decay_1.2_0.25_24", "net_dyn", "net_fixed_1.0")),
+    ("inv_convex", "inv_convex_0.3_3.2_4.5_0.3_2.0", ("net_decay_1.5_0.30_36", "net_dyn", "net_fixed_1.2")),
     ("fixed", "fixed_0.1", ("net_fixed_0.4", "net_fixed_0.6", "net_dyn")),
     ("fixed", "fixed_0.2", ("net_fixed_0.5", "net_fixed_0.8", "net_dyn")),
-    ("fixed", "fixed_0.3", ("net_fixed_0.8", "net_fixed_1.0", "net_dyn")),
-    ("fixed", "fixed_0.4", ("net_fixed_1.0", "net_fixed_1.5", "net_dyn")),
-    ("fixed", "fixed_0.5", ("net_fixed_1.0", "net_fixed_1.5", "net_fixed_2.0")),
+    ("fixed", "fixed_0.3", ("net_fixed_0.8", "net_fixed_1.0", "net_decay_1.0_0.25_24")),
+    ("fixed", "fixed_0.4", ("net_fixed_1.0", "net_fixed_1.5", "net_decay_1.2_0.25_24")),
+    ("fixed", "fixed_0.5", ("net_fixed_1.0", "net_fixed_1.5", "net_decay_1.5_0.30_36")),
     ("fixed", "fixed_0.6", ("net_fixed_1.2", "net_fixed_2.0", "net_fixed_2.5")),
     ("fixed", "fixed_0.8", ("net_fixed_1.5", "net_fixed_2.0", "net_fixed_3.0")),
     ("fixed", "fixed_1.0", ("net_fixed_2.0", "net_fixed_3.0", "net_fixed_4.0")),
     ("fixed", "fixed_1.2", ("net_fixed_2.0", "net_fixed_3.0", "net_fixed_4.0")),
     ("fixed", "fixed_1.5", ("net_fixed_2.5", "net_fixed_3.0", "net_fixed_5.0")),
     ("fixed", "fixed_2.0", ("net_fixed_3.0", "net_fixed_4.0", "net_fixed_5.0")),
-    ("atr", "atr_45_3.2_0.1_1.2", ("net_dyn", "net_fixed_0.8", "net_fixed_1.5")),
-    ("atr", "atr_60_4.5_0.1_1.5", ("net_dyn", "net_fixed_1.0", "net_fixed_2.0")),
-    ("parkinson", "parkinson_45_3.5_0.1_1.4", ("net_dyn", "net_fixed_1.0", "net_fixed_1.5")),
+    ("atr", "atr_45_3.2_0.1_1.2", ("net_dyn", "net_decay_1.0_0.25_24", "net_fixed_1.0")),
+    ("atr", "atr_60_4.5_0.1_1.5", ("net_dyn", "net_decay_1.2_0.25_24", "net_fixed_1.2")),
+    ("parkinson", "parkinson_45_3.5_0.1_1.4", ("net_dyn", "net_decay_1.2_0.25_24", "net_fixed_1.0")),
     ("parkinson", "parkinson_60_4.2_0.1_1.8", ("net_dyn", "net_fixed_1.2", "net_fixed_2.0")),
     ("logret", "logret_60_3.8_0.1_1.2", ("net_dyn", "net_fixed_0.8", "net_fixed_1.5")),
     ("logret", "logret_90_4.8_0.1_1.6", ("net_dyn", "net_fixed_1.0", "net_fixed_2.0")),
-    ("ewma", "ewma_logret_30_3.5_1.6_0.1_1.4", ("net_dyn", "net_fixed_1.0", "net_fixed_1.5")),
+    ("ewma", "ewma_logret_30_3.5_1.6_0.1_1.4", ("net_dyn", "net_decay_1.0_0.25_24", "net_fixed_1.0")),
     ("ewma", "ewma_logret_60_4.8_1.8_0.1_1.8", ("net_dyn", "net_fixed_1.2", "net_fixed_2.0")),
-    ("inv_step", "inv_step_0.1_3.0_1.6_0.1_1.5", ("net_dyn", "net_fixed_1.0", "net_fixed_1.5")),
+    ("inv_step", "inv_step_0.1_3.0_1.6_0.1_1.5", ("net_dyn", "net_decay_1.2_0.25_24", "net_fixed_1.0")),
     ("inv_step", "inv_step_0.2_3.5_2.0_0.1_2.0", ("net_dyn", "net_fixed_1.5", "net_fixed_2.5")),
 )
 
-# Order size specs strictly within [0.01, 0.05] ETH
+# Order size specs strictly within [0.01, 0.05] ETH (including Drawdown-Throttled Constant-USD)
 _SIZE_SPECS: tuple[str, ...] = (
+    "size_usddd_45_0.01_0.05_1.2",
+    "size_usddd_60_0.01_0.05_1.5",
     "size_fixed_0.01",
     "size_usd_35_0.01_0.05",
     "size_prog_0.01_0.05",
@@ -121,6 +136,10 @@ def _validate_one_digit_spacing(sp_part: str) -> None:
     elif len(parts) == 7 and parts[0] == "ewma" and parts[1] == "logret":
         checked_vals.extend((float(parts[5]), float(parts[6])))
     elif len(parts) == 7 and parts[0] == "inv" and parts[1] == "step":
+        checked_vals.extend((float(parts[2]), float(parts[5]), float(parts[6])))
+    elif len(parts) == 7 and parts[0] == "asym" and parts[1] == "vol":
+        checked_vals.extend((float(parts[5]), float(parts[6])))
+    elif len(parts) == 7 and parts[0] == "inv" and parts[1] == "convex":
         checked_vals.extend((float(parts[2]), float(parts[5]), float(parts[6])))
     for v in checked_vals:
         if abs(v - round(v, 1)) > 1e-9 or v < 0.1 - 1e-12:
@@ -182,8 +201,9 @@ def generate_novel_beta_batch(
     batch_size: int,
     *,
     exclude_specs: set[str] | None = None,
+    use_surrogate: bool = True,
 ) -> list[dict[str, Any]]:
-    """Generate `batch_size` maximally diverse, strictly unmined Beta specs (`>=0.1%` 1-digit spacing, `[0.01,0.05]` size)."""
+    """Generate `batch_size` maximally diverse, ML-surrogate-guided unmined Beta specs (`>=0.1%` 1-digit spacing, `[0.01,0.05]` size)."""
     if batch_size <= 0:
         return []
     catalog = store.load_catalog()
@@ -200,6 +220,13 @@ def generate_novel_beta_batch(
         if info.get("signal_name")
     }
 
+    # Fit Bayesian Ridge + UCB Surrogate on historical catalog (pass + fail) when enough trials exist
+    surrogate = None
+    if use_surrogate:
+        ranker, _f, _q, _p = build_beta_surrogate_from_store(store)
+        if ranker.is_ready:
+            surrogate = ranker
+
     pool = [item for item in _build_diverse_candidates() if item["spec"] not in mined_specs]
     dedup_pool: list[dict[str, str]] = []
     seen_pool: set[str] = set()
@@ -214,10 +241,22 @@ def generate_novel_beta_batch(
     batch_tfs: Counter[str] = Counter()
     batch_tps: Counter[str] = Counter()
     batch_szs: Counter[str] = Counter()
-    picked_items: list[dict[str, str]] = []
+    picked_items: list[tuple[dict[str, str], dict[str, float] | None]] = []
 
-    scan_cap = min(len(dedup_pool), max(350, batch_size * 40))
+    scan_cap = len(dedup_pool) if surrogate is not None else min(len(dedup_pool), max(350, batch_size * 40))
     remaining = dedup_pool[:scan_cap]
+
+    # Pre-score unmined pool with ML surrogate UCB (exploitation + exploration uncertainty)
+    pred_by_spec: dict[str, dict[str, float]] = {}
+    if surrogate is not None:
+        for item in remaining:
+            pred = surrogate.predict(extract_beta_features(item))
+            pred_by_spec[item["spec"]] = {
+                "mu_quality": round(pred.mu_quality, 4),
+                "sigma_quality": round(pred.sigma_quality, 4),
+                "p_pass": round(pred.p_pass, 4),
+                "ucb_score": round(pred.ucb_score, 4),
+            }
 
     while len(picked_items) < batch_size and remaining:
         best_idx = 0
@@ -237,8 +276,14 @@ def generate_novel_beta_batch(
                 + 90.0 * batch_tfs[tf]
                 + 40.0 * batch_tps[tp_spec]
                 + 40.0 * batch_szs[sz_spec]
-                + idx * 0.01
             )
+            ml_pred = pred_by_spec.get(item["spec"])
+            if ml_pred is not None:
+                # Higher UCB reduces minimization score while preserving intra-round diversity caps
+                score -= 12.0 * ml_pred["ucb_score"]
+                score += idx * 1e-6
+            else:
+                score += idx * 0.01
             if sig_fam.split("_", 1)[0] not in seen_families_global and batch_sig_fams[sig_fam] == 0:
                 score -= 50.0
             if score < best_score:
@@ -267,19 +312,29 @@ def generate_novel_beta_batch(
         batch_tfs[chosen["tf"]] += 1
         batch_tps[chosen["tp_spec"]] += 1
         batch_szs[chosen["sz_spec"]] += 1
-        picked_items.append(chosen)
+        picked_items.append((chosen, pred_by_spec.get(spec)))
 
     out: list[dict[str, Any]] = []
-    for chosen in picked_items:
+    for chosen, ml_pred in picked_items:
         next_idx += 1
         spec = chosen["spec"]
         mid = f"beta_{next_idx:03d}_{_slugify(spec)}"[:64].rstrip("_")
-        out.append(
-            {
-                "model_id": mid,
-                "signal_spec": spec,
-                "hypothesis": chosen["hypothesis"],
-                "tags": ["beta_mining", chosen["theme"]],
-            }
-        )
+        tags = ["beta_mining", chosen["theme"]]
+        hyp = chosen["hypothesis"]
+        if ml_pred is not None:
+            tags.append("ml_surrogate")
+            hyp = (
+                f"{hyp} [ML-UCB={ml_pred['ucb_score']:+.2f}, "
+                f"mu={ml_pred['mu_quality']:+.2f}, sigma={ml_pred['sigma_quality']:.2f}, "
+                f"p_pass={ml_pred['p_pass']:.0%}]"
+            )
+        entry: dict[str, Any] = {
+            "model_id": mid,
+            "signal_spec": spec,
+            "hypothesis": hyp,
+            "tags": tags,
+        }
+        if ml_pred is not None:
+            entry["ml_surrogate"] = ml_pred
+        out.append(entry)
     return out

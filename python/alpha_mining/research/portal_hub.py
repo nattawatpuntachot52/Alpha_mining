@@ -423,6 +423,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>WriteTime Research Lab — Quantitative Research Portal (Alpha &amp; Beta)</title>
+  <link rel="icon" type="image/png" href="writetime_logo.png">
   <style>
     :root {{
       --bg: #090d14;
@@ -706,11 +707,8 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
   <nav class="topnav">
     <div class="topnav-in">
       <a class="brand" href="index.html">
-        <span class="brand-mark" aria-hidden="true">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="3 17 8 11 13 14 21 5"></polyline>
-            <circle cx="21" cy="5" r="2" fill="currentColor" stroke="none"></circle>
-          </svg>
+        <span class="brand-mark" aria-hidden="true" style="padding:0;overflow:hidden;background:#000;border-color:#2d384e;">
+          <img src="writetime_logo.png" alt="WRITE TIME" style="width:100%;height:100%;object-fit:cover;display:block;">
         </span>
         <span class="brand-text">
           <span class="brand-name">WriteTime Research Lab</span>
@@ -1076,6 +1074,26 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     renderAlphaCard("stat-nas", "list-nas", DATA.alpha && DATA.alpha.nas);
     renderBetaCard();
     renderHistory();
+
+    (function () {{
+      if (!window.parent || window.parent === window) return;
+      document.documentElement.style.minHeight = "0";
+      document.body.style.minHeight = "0";
+      document.body.style.overflowY = "hidden";
+      let lastH = 0;
+      function postH() {{
+        const h = Math.ceil(Math.max(document.body.offsetHeight || 0, document.body.scrollHeight || 0));
+        if (h > 0 && Math.abs(h - lastH) > 4) {{
+          lastH = h;
+          try {{ window.parent.postMessage({{ type: "writetime-lab-height", height: h }}, "*"); }} catch (_e) {{}}
+        }}
+      }}
+      window.addEventListener("load", postH);
+      window.addEventListener("resize", postH);
+      if (typeof ResizeObserver !== "undefined") new ResizeObserver(postH).observe(document.body);
+      setTimeout(postH, 120);
+      setTimeout(postH, 500);
+    }})();
   </script>
 </body>
 </html>
