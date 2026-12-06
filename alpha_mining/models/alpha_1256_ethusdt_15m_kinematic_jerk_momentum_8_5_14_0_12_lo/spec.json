@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1256_ethusdt_15m_kinematic_jerk_momentum_8_5_14_0_12_lo",
+  "trial_number": 1256,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"kinematic_jerk_momentum\",\"params\":{\"acc_period\":5,\"atr_period\":14,\"v_thresh\":0.12,\"vel_period\":8},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "kinematic_jerk_momentum",
+  "params": {
+    "vel_period": 8,
+    "acc_period": 5,
+    "atr_period": 14,
+    "v_thresh": 0.12
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_kinematic",
+  "hypothesis": "Physics Kinematic Momentum (v=8, a=5, thr=0.12) on ETHUSDT 15m.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-06",
+  "updated_at_utc": "2026-12-06T20:27:29Z",
+  "spec_sha256": "sha256:a77f99e32edf072c1fc41b85865bd0c806b14342b11541dc91b7491dc12f9566"
+}
