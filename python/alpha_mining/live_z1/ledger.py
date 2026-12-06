@@ -119,6 +119,16 @@ class Z1Ledger:
                     status TEXT NOT NULL,
                     error TEXT DEFAULT ''
                 );
+                CREATE TABLE IF NOT EXISTS capital_events (
+                    event_id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ts_ms INTEGER NOT NULL,
+                    ts_utc TEXT NOT NULL,
+                    mode TEXT NOT NULL,
+                    delta_usdc REAL NOT NULL,
+                    capital_before_usdc REAL NOT NULL,
+                    capital_after_usdc REAL NOT NULL,
+                    note TEXT DEFAULT ''
+                );
                 """
             )
             existing_cols = {
@@ -189,6 +199,311 @@ class Z1Ledger:
             trades = [dict(row) for row in self._conn.execute("SELECT * FROM seen_trades")]
             return fifo_accounting(lots, trades)
 
+    def get_capital_base_usdc(self) -> float:
+        with self._lock:
+            raw = self.get_meta("initial_capital_usdc", "750")
+            try:
+                val = float(raw)
+            except (TypeError, ValueError):
+                return 750.0
+            return val if math.isfinite(val) and val > 0.0 else 750.0
+
+    def adjust_capital(
+        self,
+        amount_usdc: float,
+        *,
+        mode: str = "add",
+        note: str = "",
+        ts_ms: int | None = None,
+    ) -> dict[str, Any]:
+        """Add to or set the persisted bot capital base (`initial_capital_usdc`) with audit trail."""
+        op = str(mode or "add").strip().lower()
+        if op not in {"add", "set"}:
+            raise ValueError("mode must be 'add' or 'set'")
+        amt = float(amount_usdc)
+        if not math.isfinite(amt):
+            raise ValueError("amount_usdc must be finite")
+        clean_note = str(note or "").strip()[:120]
+        now_utc = _utc_now()
+        now_ms = int(ts_ms) if ts_ms is not None else int(datetime.now(timezone.utc).timestamp() * 1000)
+
+        with self._lock:
+            before = self.get_capital_base_usdc()
+            if op == "add":
+                if abs(amt) < 1e-9:
+                    raise ValueError("amount_usdc must be non-zero when adding capital")
+                after = before + amt
+                delta = amt
+            else:
+                if amt <= 0.0:
+                    raise ValueError("amount_usdc must be positive when setting capital base")
+                after = amt
+                delta = after - before
+
+            if not math.isfinite(after) or after < 1.0:
+                raise ValueError("resulting bot capital base must be at least 1.00 USDC")
+
+            after_rounded = round(after, 2)
+            delta_rounded = round(delta, 2)
+            self._conn.execute(
+                "INSERT INTO meta(key, value) VALUES('initial_capital_usdc', ?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (f"{after_rounded:.2f}",),
+            )
+            self._conn.execute(
+                """
+                INSERT INTO capital_events(
+                    ts_ms, ts_utc, mode, delta_usdc, capital_before_usdc, capital_after_usdc, note
+                ) VALUES(?,?,?,?,?,?,?)
+                """,
+                (now_ms, now_utc, op.upper(), delta_rounded, round(before, 2), after_rounded, clean_note),
+            )
+            self._conn.commit()
+            sign = "+" if delta_rounded >= 0 else ""
+            note_suffix = f" ({clean_note})" if clean_note else ""
+            self.log_event(
+                "CAPITAL_UPDATED",
+                f"Bot capital base {op.upper()}: ${before:.2f} -> ${after_rounded:.2f} ({sign}{delta_rounded:.2f} USDC){note_suffix}",
+            )
+            return {
+                "ts_ms": now_ms,
+                "ts_utc": now_utc,
+                "mode": op.upper(),
+                "delta_usdc": delta_rounded,
+                "capital_before_usdc": round(before, 2),
+                "capital_after_usdc": after_rounded,
+                "note": clean_note,
+            }
+
+    def list_capital_events(self, limit: int = 30) -> list[dict[str, Any]]:
+        with self._lock:
+            rows = self._conn.execute(
+                "SELECT * FROM capital_events ORDER BY event_id DESC LIMIT ?",
+                (int(limit),),
+            ).fetchall()
+            return [dict(r) for r in rows]
+
+    def price_zone_profile(
+        self,
+        *,
+        bin_size: float = 20.0,
+        current_price: float = 0.0,
+        zone_low: float = 1000.0,
+        zone_high: float = 2000.0,
+    ) -> dict[str, Any]:
+        """Group executed order entry & exit/TP prices into price sectors to show combat intensity."""
+        step = float(bin_size)
+        if not math.isfinite(step) or step <= 0.0:
+            step = 20.0
+
+        with self._lock:
+            lots = self._conn.execute("SELECT * FROM lots ORDER BY lot_id ASC").fetchall()
+            trades = self._conn.execute("SELECT * FROM seen_trades ORDER BY rowid ASC").fetchall()
+
+        bins: dict[float, dict[str, Any]] = {}
+        order_points: list[dict[str, Any]] = []
+        exec_prices: list[float] = []
+        total_entries = 0
+        total_exits = 0
+        total_active_lots = 0
+        total_pending_tps = 0
+
+        def _bucket(px: float) -> dict[str, Any]:
+            low = math.floor(px / step) * step
+            low = round(low, 4)
+            row = bins.get(low)
+            if row is None:
+                high = round(low + step, 4)
+                row = {
+                    "bin_low": low,
+                    "bin_high": high,
+                    "label": f"{low:,.0f}-{high:,.0f}" if step >= 1.0 else f"{low:,.2f}-{high:,.2f}",
+                    "entry_count": 0,
+                    "exit_count": 0,
+                    "active_hold_count": 0,
+                    "pending_tp_count": 0,
+                    "entry_qty": 0.0,
+                    "exit_qty": 0.0,
+                    "active_hold_qty": 0.0,
+                    "pending_tp_qty": 0.0,
+                    "entry_notional_usd": 0.0,
+                    "exit_notional_usd": 0.0,
+                    "active_hold_cost_usd": 0.0,
+                    "realized_cf_usd": 0.0,
+                }
+                bins[low] = row
+            return row
+
+        used_lots = False
+        for r in lots:
+            lot = dict(r)
+            st = str(lot.get("status") or "")
+            buy_qty = float(lot.get("filled_buy_qty") or 0.0)
+            entry_px = float(lot.get("avg_entry_price") or 0.0)
+            if buy_qty <= 1e-9 or entry_px <= 0.0:
+                continue
+            used_lots = True
+            sell_qty = float(lot.get("filled_sell_qty") or 0.0)
+            exit_px = float(lot.get("avg_exit_price") or 0.0)
+            tp_px = float(lot.get("tp_price") or 0.0)
+            rcf = float(lot.get("realized_pnl_usd") or 0.0)
+            rem_qty = max(0.0, buy_qty - sell_qty) if st in ("HOLDING", "OPEN_TP") else 0.0
+
+            eb = _bucket(entry_px)
+            eb["entry_count"] += 1
+            eb["entry_qty"] += buy_qty
+            eb["entry_notional_usd"] += buy_qty * entry_px
+            total_entries += 1
+            exec_prices.append(entry_px)
+
+            if st in ("HOLDING", "OPEN_TP") and rem_qty > 1e-9:
+                eb["active_hold_count"] += 1
+                eb["active_hold_qty"] += rem_qty
+                eb["active_hold_cost_usd"] += rem_qty * entry_px
+                total_active_lots += 1
+                if st == "OPEN_TP" and tp_px > 0.0:
+                    tb = _bucket(tp_px)
+                    tb["pending_tp_count"] += 1
+                    tb["pending_tp_qty"] += rem_qty
+                    total_pending_tps += 1
+
+            if st == "CLOSED" and exit_px > 0.0:
+                eff_sell_qty = sell_qty if sell_qty > 1e-9 else buy_qty
+                xb = _bucket(exit_px)
+                xb["exit_count"] += 1
+                xb["exit_qty"] += eff_sell_qty
+                xb["exit_notional_usd"] += eff_sell_qty * exit_px
+                xb["realized_cf_usd"] += rcf
+                total_exits += 1
+                exec_prices.append(exit_px)
+
+            order_points.append(
+                {
+                    "lot_id": int(lot["lot_id"]),
+                    "status": st,
+                    "entry_price": round(entry_px, 2),
+                    "exit_price": round(exit_px, 2) if (st == "CLOSED" and exit_px > 0.0) else 0.0,
+                    "tp_price": round(tp_px, 2) if (st == "OPEN_TP" and tp_px > 0.0) else 0.0,
+                    "buy_qty": round(buy_qty, 6),
+                    "sell_qty": round(sell_qty if sell_qty > 1e-9 else (buy_qty if st == "CLOSED" else 0.0), 6),
+                    "rem_qty": round(rem_qty, 6),
+                    "realized_cf": round(rcf, 4) if st == "CLOSED" else 0.0,
+                }
+            )
+
+        if not used_lots and trades:
+            for tr in trades:
+                side = str(tr["side"] or "").upper()
+                px = float(tr["price"] or 0.0)
+                qty = float(tr["qty"] or 0.0)
+                if px <= 0.0 or qty <= 1e-9:
+                    continue
+                b = _bucket(px)
+                exec_prices.append(px)
+                if side == "BUY":
+                    b["entry_count"] += 1
+                    b["entry_qty"] += qty
+                    b["entry_notional_usd"] += qty * px
+                    total_entries += 1
+                elif side == "SELL":
+                    b["exit_count"] += 1
+                    b["exit_qty"] += qty
+                    b["exit_notional_usd"] += qty * px
+                    b["realized_cf_usd"] += float(tr["realized_pnl"] or 0.0)
+                    total_exits += 1
+
+        total_exec_legs = total_entries + total_exits
+        rows: list[dict[str, Any]] = []
+        max_orders = max(
+            ((b["entry_count"] + b["exit_count"]) for b in bins.values()),
+            default=0,
+        )
+        for low in sorted(bins.keys(), reverse=True):
+            b = bins[low]
+            tot_ord = b["entry_count"] + b["exit_count"]
+            tot_vol = b["entry_qty"] + b["exit_qty"]
+            tot_not = b["entry_notional_usd"] + b["exit_notional_usd"]
+            intensity_pct = (tot_ord / max_orders * 100.0) if max_orders > 0 else 0.0
+            share_pct = (tot_ord / total_exec_legs * 100.0) if total_exec_legs > 0 else 0.0
+            if tot_ord == 0:
+                tier = "PENDING"
+            elif intensity_pct >= 75.0 and tot_ord >= 2:
+                tier = "HOT"
+            elif intensity_pct >= 45.0:
+                tier = "HIGH"
+            else:
+                tier = "ACTIVE"
+            is_live_sector = (
+                current_price > 0.0
+                and b["bin_low"] <= current_price < b["bin_high"]
+            )
+            rows.append(
+                {
+                    "bin_low": b["bin_low"],
+                    "bin_high": b["bin_high"],
+                    "label": b["label"],
+                    "entry_count": b["entry_count"],
+                    "exit_count": b["exit_count"],
+                    "total_orders": tot_ord,
+                    "active_hold_count": b["active_hold_count"],
+                    "pending_tp_count": b["pending_tp_count"],
+                    "entry_qty": round(b["entry_qty"], 6),
+                    "exit_qty": round(b["exit_qty"], 6),
+                    "total_volume_eth": round(tot_vol, 6),
+                    "active_hold_qty": round(b["active_hold_qty"], 6),
+                    "pending_tp_qty": round(b["pending_tp_qty"], 6),
+                    "entry_notional_usd": round(b["entry_notional_usd"], 2),
+                    "exit_notional_usd": round(b["exit_notional_usd"], 2),
+                    "total_notional_usd": round(tot_not, 2),
+                    "active_hold_cost_usd": round(b["active_hold_cost_usd"], 2),
+                    "realized_cf_usd": round(b["realized_cf_usd"], 4),
+                    "intensity_pct": round(intensity_pct, 1),
+                    "share_pct": round(share_pct, 1),
+                    "tier": tier,
+                    "is_live_sector": is_live_sector,
+                }
+            )
+
+        exec_rows = [row for row in rows if row["total_orders"] > 0]
+        poc_bin = (
+            max(exec_rows, key=lambda r: (r["total_orders"], r["total_notional_usd"], r["bin_low"]))
+            if exec_rows
+            else None
+        )
+        cf_rows = [row for row in rows if row["realized_cf_usd"] > 0.0]
+        top_cf_bin = (
+            max(cf_rows, key=lambda r: (r["realized_cf_usd"], r["exit_count"]))
+            if cf_rows
+            else None
+        )
+        hold_rows = [row for row in rows if row["active_hold_qty"] > 1e-9]
+        heaviest_hold_bin = (
+            max(hold_rows, key=lambda r: (r["active_hold_qty"], r["active_hold_count"]))
+            if hold_rows
+            else None
+        )
+        min_px = round(min(exec_prices), 2) if exec_prices else 0.0
+        max_px = round(max(exec_prices), 2) if exec_prices else 0.0
+        return {
+            "bin_size": step,
+            "zone_low": round(float(zone_low), 2),
+            "zone_high": round(float(zone_high), 2),
+            "current_price": round(float(current_price), 2),
+            "total_entries": total_entries,
+            "total_exits": total_exits,
+            "total_exec_legs": total_exec_legs,
+            "total_active_lots": total_active_lots,
+            "total_pending_tps": total_pending_tps,
+            "min_exec_price": min_px,
+            "max_exec_price": max_px,
+            "active_span_usd": round(max_px - min_px, 2) if exec_prices else 0.0,
+            "poc_bin": poc_bin,
+            "top_cf_bin": top_cf_bin,
+            "heaviest_hold_bin": heaviest_hold_bin,
+            "bins": rows,
+            "order_points": order_points,
+        }
+
     def performance_baseline(self) -> dict[str, Any]:
         with self._lock:
             anchor = self.get_meta("benchmark_anchor", "")
@@ -200,7 +515,7 @@ class Z1Ledger:
                     anchor = json.dumps(dict(first))
                     self.set_meta("benchmark_anchor", anchor)
             return {
-                "initial_capital_usdc": float(self.get_meta("initial_capital_usdc", "750")),
+                "initial_capital_usdc": self.get_capital_base_usdc(),
                 "benchmark_anchor": json.loads(anchor) if anchor else None,
             }
 
@@ -619,6 +934,20 @@ class Z1Ledger:
                 rows = self._conn.execute("SELECT * FROM lots ORDER BY lot_id DESC").fetchall()
             return [dict(r) for r in rows]
 
+    def list_snapshot_lots(self, closed_limit: int = 250) -> list[dict[str, Any]]:
+        """Return all non-canceled active lots plus recent CLOSED history (never truncated by CANCELED rows)."""
+        with self._lock:
+            active_rows = self._conn.execute(
+                "SELECT * FROM lots WHERE status IN ('OPEN_BUY', 'HOLDING', 'OPEN_TP') ORDER BY lot_id DESC"
+            ).fetchall()
+            closed_rows = self._conn.execute(
+                "SELECT * FROM lots WHERE status='CLOSED' ORDER BY lot_id DESC LIMIT ?",
+                (int(closed_limit),),
+            ).fetchall()
+            combined = [dict(r) for r in active_rows] + [dict(r) for r in closed_rows]
+            combined.sort(key=lambda item: int(item["lot_id"]), reverse=True)
+            return combined
+
     def recent_events(self, limit: int = 80) -> list[dict[str, Any]]:
         with self._lock:
             rows = self._conn.execute(
@@ -710,7 +1039,7 @@ class Z1Ledger:
             open_qty = accounting["open_qty"]
             inv_cost_usd = accounting["inventory_cost"]
             unr_pnl = eth_price * open_qty - inv_cost_usd
-            cap_usd = float(self.get_meta("initial_capital_usdc", "750"))
+            cap_usd = self.get_capital_base_usdc()
             ts_utc = datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
             self._conn.execute(
                 """
@@ -966,4 +1295,11 @@ class Z1Ledger:
                     "inception_date": inception_date,
                     "day_count": len(sorted_days),
                 },
+                "capital_events": self.list_capital_events(limit=25),
+                "price_zone_profile": self.price_zone_profile(
+                    bin_size=20.0,
+                    current_price=current_price,
+                    zone_low=zone_low,
+                    zone_high=zone_high,
+                ),
             }

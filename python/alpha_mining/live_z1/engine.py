@@ -202,6 +202,23 @@ class Z1GridEngine:
             return float(self._tp_policy.target_net_pct(spacing_pct, inventory_ratio))
         return float(self.config.tp_net_pct)
 
+    def set_max_open_qty(self, max_open_qty: float) -> float:
+        with self._lock:
+            val = float(max_open_qty)
+            if not math.isfinite(val) or val <= 0.0:
+                raise ValueError("max_open_qty must be positive and finite")
+            prev = float(self.config.max_open_qty)
+            self.config.max_open_qty = round(val, 6)
+            inv_ratio = self._current_inventory_ratio()
+            cur_sp = float(self._spacing.current_spacing_pct(inv_ratio))
+            self._telemetry.spacing_pct = cur_sp
+            self._telemetry.effective_tp_pct = round(self._compute_effective_tp_pct(cur_sp, inv_ratio), 4)
+            self.ledger.log_event(
+                "CAP_SET",
+                f"Max Bot Cap updated: {prev:.4f} -> {self.config.max_open_qty:.4f} ETH",
+            )
+            return self.config.max_open_qty
+
     def set_sizing(
         self,
         *,
@@ -210,6 +227,7 @@ class Z1GridEngine:
         min_notional_usdc: float | None = None,
         tp_mode: str | None = None,
         tp_net_pct: float | None = None,
+        max_open_qty: float | None = None,
     ) -> dict[str, Any]:
         with self._lock:
             use_min_notional = bool(auto_min_notional)
@@ -217,6 +235,7 @@ class Z1GridEngine:
             new_notional = self.config.min_notional_usdc if min_notional_usdc is None else float(min_notional_usdc)
             new_tp_mode = self.config.tp_mode if tp_mode is None else str(tp_mode).strip().lower()
             new_tp_net = self.config.tp_net_pct if tp_net_pct is None else float(tp_net_pct)
+            new_cap = self.config.max_open_qty if max_open_qty is None else float(max_open_qty)
             if not math.isfinite(new_base) or new_base <= 0.0:
                 raise ValueError("base_order_qty must be positive and finite")
             if not math.isfinite(new_notional) or (use_min_notional and new_notional <= 0.0) or new_notional < 0.0:
@@ -225,11 +244,14 @@ class Z1GridEngine:
                 raise ValueError("tp_mode must be 'net_dyn' or 'fixed'")
             if not math.isfinite(new_tp_net) or new_tp_net <= 0.0:
                 raise ValueError("tp_net_pct must be positive and finite")
+            if not math.isfinite(new_cap) or new_cap <= 0.0:
+                raise ValueError("max_open_qty must be positive and finite")
             self.config.auto_min_notional = use_min_notional
             self.config.base_order_qty = new_base
             self.config.min_notional_usdc = new_notional
             self.config.tp_mode = new_tp_mode
             self.config.tp_net_pct = new_tp_net
+            self.config.max_open_qty = round(new_cap, 6)
             ref_px = self._telemetry.best_bid or self._telemetry.mark_price or self._telemetry.last_price
             if self._filters is not None and ref_px > 0:
                 self._telemetry.next_order_qty = float(
@@ -253,11 +275,15 @@ class Z1GridEngine:
                 else f"Base Lot ({new_base:.4f} ETH)"
             )
             tp_desc = f"Dynamic net_dyn ({self._telemetry.effective_tp_pct:.2f}%)" if new_tp_mode == "net_dyn" else f"Fixed ({new_tp_net:.2f}%)"
-            self.ledger.log_event("SIZING_SET", f"Settings: {mode_desc} -> next_qty={self._telemetry.next_order_qty:.4f} ETH | TP={tp_desc}")
+            self.ledger.log_event(
+                "SIZING_SET",
+                f"Settings: {mode_desc} -> next_qty={self._telemetry.next_order_qty:.4f} ETH | Cap={self.config.max_open_qty:.3f} ETH | TP={tp_desc}",
+            )
             return {
                 "auto_min_notional": self.config.auto_min_notional,
                 "base_order_qty": self.config.base_order_qty,
                 "min_notional_usdc": self.config.min_notional_usdc,
+                "max_open_qty": self.config.max_open_qty,
                 "tp_mode": self.config.tp_mode,
                 "tp_net_pct": self.config.tp_net_pct,
                 "effective_tp_pct": self._telemetry.effective_tp_pct,
@@ -1371,7 +1397,7 @@ class Z1GridEngine:
                 "owned_open_orders": list(self._telemetry.owned_open_orders),
                 "early_exit_lots": sorted(self.ledger.get_early_exit_lots().keys()),
                 "margin_guardian": self.guardian.snapshot(),
-                "lots": self.ledger.list_lots()[:250],
+                "lots": self.ledger.list_snapshot_lots(closed_limit=250),
                 "matched_trades": self.ledger.list_matched_trades(limit=120),
                 "fifo_accounting": self.ledger.accounting(),
                 "events": self.ledger.recent_events(limit=60),
