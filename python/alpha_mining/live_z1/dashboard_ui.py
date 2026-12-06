@@ -49,8 +49,10 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   }
 
   * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; }
+  html { margin: 0; padding: 0; overflow-y: scroll; scrollbar-gutter: stable; }
   body {
+    margin: 0;
+    padding: 0;
     background: var(--void);
     color: var(--ink);
     font-family: var(--font-ui);
@@ -91,16 +93,16 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     padding: 10px 12px;
   }
 
-  /* Grid Helpers */
-  .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-  .g5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
-  .g-asymmetric { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 12px; }
-  .g-sector { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1.24fr); gap: 12px; align-items: start; }
+  /* Grid Helpers — uniform equal-width, stretch-height cells across all views */
+  .g2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .g3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .g4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+  .g5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; align-items: stretch; }
+  .g-sector { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .panel-flex { display: flex; flex-direction: column; height: 100%; }
   @media (max-width: 1200px) {
     .g5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .g4, .g3, .g-asymmetric, .g-sector { grid-template-columns: 1fr; }
+    .g4, .g3, .g-sector { grid-template-columns: 1fr; }
   }
   @media (max-width: 780px) {
     .g5, .g2 { grid-template-columns: 1fr; }
@@ -472,9 +474,8 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   }
   .cap-jump-btn:hover { background: rgba(229, 169, 60, 0.24); border-color: var(--brass); }
   .cap-log-settings {
-    max-height: 220px;
-    overflow-y: auto;
-    background: var(--recess);
+    flex: 1;
+    background: var(--hull);
     border: 1px solid var(--seam);
     border-radius: var(--r-ctrl);
     padding: 8px 10px;
@@ -499,18 +500,6 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     gap: 8px;
     align-items: center;
     margin-top: 8px;
-  }
-  .cap-log {
-    margin-top: 10px;
-    max-height: 76px;
-    overflow-y: auto;
-    background: var(--recess);
-    border: 1px solid var(--seam);
-    border-radius: var(--r-ctrl);
-    padding: 6px 8px;
-    font-family: var(--font-mono);
-    font-size: 11px;
-    color: var(--ink-2);
   }
   .cap-log-row {
     display: flex;
@@ -553,10 +542,13 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     border: 1px solid var(--seam);
     border-radius: var(--r-panel);
     padding: 12px 14px;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
   }
   .canvas-box { width: 100%; height: 185px; position: relative; }
   .canvas-box canvas { width: 100%; height: 100%; display: block; }
-  .canvas-sector { width: 100%; height: 520px; position: relative; }
+  .canvas-sector { width: 100%; flex: 1; min-height: 380px; position: relative; }
   .canvas-sector canvas { width: 100%; height: 100%; display: block; cursor: crosshair; }
 
   /* Sector Tooltip */
@@ -616,8 +608,6 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   tbody tr:hover { background: var(--console); }
 
   .log-list {
-    max-height: 270px;
-    overflow-y: auto;
     font-family: var(--font-mono);
     font-size: 11.5px;
     background: var(--recess);
@@ -637,7 +627,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
 
   /* Sector Table Intensity Mini Bar */
   .zone-bar-bg {
-    width: 48px;
+    width: 40px;
     height: 7px;
     background: var(--recess);
     border: 1px solid var(--seam);
@@ -646,7 +636,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
     display: inline-block;
     vertical-align: middle;
   }
-  .sector-tbl th, .sector-tbl td { padding: 6px 7px; font-size: 11.5px; }
+  .sector-tbl th, .sector-tbl td { padding: 6px 5px; font-size: 11px; }
   .zone-bar-fill { height: 100%; display: block; }
   .tier-tag {
     display: inline-block;
@@ -1055,11 +1045,11 @@ def render_dashboard_html(csrf_token: str = "") -> str:
       </div>
 
       <div class="g-sector">
-        <div class="panel">
+        <div class="panel panel-flex">
           <div class="sec-head">
             <div>
               <h3 class="sec-title">กราฟความเข้มข้นตามโซนราคา (Entry BUY vs Exit SELL Profile)</h3>
-              <div class="sec-sub">เขียว = ออเดอร์เปิด (Entry) · ทอง = ออเดอร์ปิดกำไร (Exit TP) · ขอบฟ้า = โซนที่ยังมีไม้ถือครอง · เส้นประฟ้า = ราคาตลาดปัจจุบัน</div>
+              <div class="sec-sub">เขียว = ออเดอร์เปิด · ทอง = ปิดกำไร · ขอบฟ้า = มีไม้ถือครอง · เส้นฟ้า = Mark ปัจจุบัน</div>
             </div>
             <span id="secTotalBadge" class="badge">0 Entries · 0 Exits</span>
           </div>
@@ -1069,7 +1059,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
           </div>
         </div>
 
-        <div class="panel">
+        <div class="panel panel-flex">
           <div class="sec-head">
             <div>
               <h3 class="sec-title">ตารางสรุปรายโซนราคา (Sector Breakdown)</h3>
@@ -1081,7 +1071,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
               <option value="holding">เฉพาะโซนที่ยังมีไม้ถืออยู่</option>
             </select>
           </div>
-          <div class="tbl-wrap" style="max-height:540px;overflow-y:auto;">
+          <div id="sectorTableWrap" class="tbl-wrap">
             <table class="sector-tbl">
               <thead>
                 <tr>
@@ -1116,8 +1106,8 @@ def render_dashboard_html(csrf_token: str = "") -> str:
           </div>
         </div>
 
-        <div class="g-asymmetric">
-          <div class="inset-box" style="padding:14px;">
+        <div class="g2">
+          <div class="inset-box panel-flex" style="padding:14px;">
             <div class="g2" style="gap:10px;margin-bottom:12px;">
               <div class="panel panel-tight" style="background:var(--hull);">
                 <div class="kpi-label"><span>ต้นทุนบอทปัจจุบัน (Capital Base)</span></div>
@@ -1152,7 +1142,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
             </div>
           </div>
 
-          <div class="inset-box" style="padding:14px;">
+          <div class="inset-box panel-flex" style="padding:14px;">
             <div class="sec-head" style="margin-bottom:8px;">
               <h3 class="sec-title">ประวัติการเพิ่ม/ปรับต้นทุน (Capital Ledger)</h3>
               <span class="sec-sub">เรียงล่าสุดไว้บนสุด</span>
@@ -1185,7 +1175,7 @@ def render_dashboard_html(csrf_token: str = "") -> str:
           <button id="btnMgSave" class="btn btn-brass" type="button">บันทึก Guardian</button>
           <button id="btnMgNow" class="btn btn-stop" type="button">เติมด่วนตอนนี้</button>
         </div>
-        <div class="tbl-wrap" style="max-height:240px;">
+        <div class="tbl-wrap">
           <table>
             <thead><tr><th>เวลา (UTC)</th><th>โหมด</th><th>เส้นทาง</th><th>จำนวน</th><th>เหตุผล</th><th>สถานะ</th></tr></thead>
             <tbody id="mgBody"></tbody>
@@ -1713,7 +1703,10 @@ def render_dashboard_html(csrf_token: str = "") -> str:
   function drawSectorCanvas(prof, bins) {
     var wrap = $("sectorCanvasWrap");
     if (wrap) {
-      var desiredH = Math.max(380, Math.min(760, bins.length * 28 + 64));
+      var tblWrap = $("sectorTableWrap");
+      var tblH = tblWrap ? Math.round(tblWrap.getBoundingClientRect().height) : 0;
+      var naturalH = Math.max(380, bins.length * 30 + 48);
+      var desiredH = tblH > 0 ? Math.max(380, tblH) : naturalH;
       wrap.style.height = desiredH + "px";
     }
     var box = prepCanvas("chartSectorMap", 320, 320);
