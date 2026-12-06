@@ -1481,22 +1481,39 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
     (function () {{
       if (!window.parent || window.parent === window) return;
       document.documentElement.style.minHeight = "0";
+      document.documentElement.style.height = "auto";
       document.body.style.minHeight = "0";
+      document.body.style.height = "auto";
       document.body.style.overflowY = "hidden";
       let lastH = 0;
-      function postH() {{
-        const h = Math.ceil(Math.max(document.body.offsetHeight || 0, document.body.scrollHeight || 0));
-        if (h > 0 && Math.abs(h - lastH) > 4) {{
+      function postH(force) {{
+        const main = document.querySelector(".wrap") || document.body;
+        const rectBottom = main ? Math.ceil(main.getBoundingClientRect().bottom + 24) : 0;
+        const h = Math.ceil(Math.max(document.body.offsetHeight || 0, rectBottom));
+        if (h > 0 && (force || Math.abs(h - lastH) > 4)) {{
           lastH = h;
           try {{ window.parent.postMessage({{ type: "writetime-lab-height", height: h }}, "*"); }} catch (_e) {{}}
         }}
       }}
-      window.addEventListener("load", postH);
-      window.addEventListener("resize", postH);
-      window.addEventListener("hashchange", function () {{ setTimeout(postH, 120); }});
-      if (typeof ResizeObserver !== "undefined") new ResizeObserver(postH).observe(document.body);
-      setTimeout(postH, 120);
-      setTimeout(postH, 500);
+      window.addEventListener("load", () => postH(true));
+      window.addEventListener("resize", () => postH(false));
+      window.addEventListener("hashchange", function () {{ setTimeout(() => postH(true), 120); }});
+      if (typeof ResizeObserver !== "undefined") {{
+        const ro = new ResizeObserver(() => postH(false));
+        ro.observe(document.body);
+        const main = document.querySelector(".wrap");
+        if (main && main !== document.body) ro.observe(main);
+      }}
+      if (typeof MutationObserver !== "undefined") {{
+        new MutationObserver(() => requestAnimationFrame(() => postH(false))).observe(document.body, {{
+          childList: true,
+          subtree: true,
+          attributes: true,
+          attributeFilter: ["class", "style"],
+        }});
+      }}
+      setTimeout(() => postH(true), 120);
+      setTimeout(() => postH(true), 500);
     }})();
   </script>
 </body>

@@ -54,3 +54,42 @@ def test_compact_series_aligns_shorter_window_by_calendar_date_and_week() -> Non
     assert short["inventory"] == [None, None, 0.0, 0.25, 0.50, None]
     assert short["capital"] == [None, None, 0.0, 750.0, 1400.0, None]
     assert short["weekly"] == [None, None, 45.0, 55.0, 65.0, None]
+
+
+def test_daily_alpha_and_beta_dashboards_emit_iframe_auto_height_and_valid_js() -> None:
+    import re
+    import shutil
+    import subprocess
+    import tempfile
+    from alpha_mining.research import alpha_dashboard, beta_dashboard
+
+    beta_html = beta_dashboard.render_dashboard_html(
+        batch_date="2026-12-06",
+        batch_metrics=[],
+        batch_series={},
+        ranking_board={"top_ranked": [], "disqualified": [], "ranking_rule": {}},
+        all_models_metrics=[],
+    )
+    alpha_html = alpha_dashboard.render_dashboard_html(
+        batch_date="2026-12-06",
+        batch_metrics=[],
+        all_models_metrics=[],
+        ranking_board={"top_ranked": [], "disqualified": [], "ranking_rule": {}},
+        batch_series={},
+    )
+
+    for label, doc in (("beta_daily", beta_html), ("alpha_daily", alpha_html)):
+        assert "writetime-lab-height" in doc, f"{label} missing writetime-lab-height postMessage"
+        assert "ResizeObserver" in doc, f"{label} missing ResizeObserver"
+        assert "MutationObserver" in doc, f"{label} missing MutationObserver"
+        node_bin = shutil.which("node")
+        if node_bin:
+            scripts = re.findall(r"<script[^>]*>([\s\S]*?)</script>", doc)
+            assert scripts, f"{label} missing <script>"
+            with tempfile.TemporaryDirectory() as tmp:
+                for idx, code in enumerate(scripts):
+                    js_file = Path(tmp) / f"{label}_{idx}.js"
+                    js_file.write_text(code, encoding="utf-8")
+                    res = subprocess.run([node_bin, "--check", str(js_file)], capture_output=True, text=True, check=False)
+                    assert res.returncode == 0, f"{label} script[{idx}] syntax error: {res.stderr}"
+
