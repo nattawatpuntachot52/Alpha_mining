@@ -1,3 +1,4 @@
+use std::collections::VecDeque;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Instant;
@@ -43,6 +44,7 @@ pub struct RuntimeTelemetry {
     pub spacing_pct: f64,
     pub effective_tp_pct: f64,
     pub next_order_qty: f64,
+    pub next_target_buy_price: f64,
     pub entry_gate_reason: String,
     pub fast_poll_ms: f64,
     pub last_loop_ms: f64,
@@ -81,6 +83,7 @@ impl Default for RuntimeTelemetry {
             spacing_pct: 0.35,
             effective_tp_pct: 0.30,
             next_order_qty: 0.012,
+            next_target_buy_price: 0.0,
             entry_gate_reason: "INIT".into(),
             fast_poll_ms: 0.0,
             last_loop_ms: 0.0,
@@ -143,6 +146,8 @@ pub struct Z1RuntimeEngine {
     last_shadow_buy_sig: Option<(Decimal, Decimal)>,
     order_send_count: u64,
     order_cancel_count: u64,
+    candles_1m: VecDeque<Bar>,
+    forming_bar_1m: Option<Bar>,
 }
 
 impl Z1RuntimeEngine {
@@ -175,7 +180,87 @@ impl Z1RuntimeEngine {
             last_shadow_buy_sig: None,
             order_send_count: 0,
             order_cancel_count: 0,
+            candles_1m: VecDeque::with_capacity(512),
+            forming_bar_1m: None,
         })
+    }
+
+    /// Aggregate stored closed 1m bars + live forming tick bar into `1m`, `5m`, or `15m` OHLCV candles.
+    #[must_use]
+    pub fn aggregated_candles(&self, tf_minutes: i64, limit: usize) -> Vec<Bar> {
+        let tf = match tf_minutes {
+            5 => 5,
+            15 => 15,
+            _ => 1,
+        };
+        let bucket_ms = tf * 60_000;
+        let mut out: Vec<Bar> = Vec::with_capacity(self.candles_1m.len() / (tf as usize) + 2);
+
+        let push_bar = |acc: &mut Vec<Bar>, bar: &Bar| {
+            let b_open = (bar.open_time_ms / bucket_ms) * bucket_ms;
+            if let Some(last) = acc.last_mut() {
+                if last.open_time_ms == b_open {
+                    last.high = last.high.max(bar.high);
+                    last.low = last.low.min(bar.low);
+                    last.close = bar.close;
+                    last.volume += bar.volume;
+                    last.close_time_ms = last.close_time_ms.max(bar.close_time_ms);
+                    return;
+                }
+            }
+            acc.push(Bar {
+                open_time_ms: b_open,
+                open: bar.open,
+                high: bar.high,
+                low: bar.low,
+                close: bar.close,
+                volume: bar.volume,
+                close_time_ms: b_open + bucket_ms - 1,
+            });
+        };
+
+        for b in &self.candles_1m {
+            push_bar(&mut out, b);
+        }
+        if let Some(ref forming) = self.forming_bar_1m {
+            if self
+                .candles_1m
+                .back()
+                .is_none_or(|last| forming.open_time_ms > last.open_time_ms)
+            {
+                push_bar(&mut out, forming);
+            }
+        }
+        let max_len = limit.clamp(10, 500);
+        if out.len() > max_len {
+            out.drain(..out.len() - max_len);
+        }
+        out
+    }
+
+    fn update_forming_bar(&mut self, mid_f: f64, now_ms: i64) {
+        if mid_f <= 0.0 || !mid_f.is_finite() {
+            return;
+        }
+        let cur_open = (now_ms / 60_000) * 60_000;
+        match &mut self.forming_bar_1m {
+            Some(b) if b.open_time_ms == cur_open => {
+                b.high = b.high.max(mid_f);
+                b.low = b.low.min(mid_f);
+                b.close = mid_f;
+            }
+            slot => {
+                *slot = Some(Bar {
+                    open_time_ms: cur_open,
+                    open: mid_f,
+                    high: mid_f,
+                    low: mid_f,
+                    close: mid_f,
+                    volume: 0.0,
+                    close_time_ms: cur_open + 59_999,
+                });
+            }
+        }
     }
 
     pub fn record_order_send_ms(&mut self, ms: f64) {
@@ -260,6 +345,24 @@ impl Z1RuntimeEngine {
     /// Feed a strictly closed 1-minute bar into causal `Hooke 5m` + `ATR spacing`.
     pub fn on_closed_bar(&mut self, bar: &Bar) -> SignalValue {
         let started = Instant::now();
+        if self
+            .candles_1m
+            .back()
+            .is_some_and(|last| last.open_time_ms == bar.open_time_ms)
+        {
+            self.candles_1m.pop_back();
+        }
+        self.candles_1m.push_back(*bar);
+        while self.candles_1m.len() > 500 {
+            self.candles_1m.pop_front();
+        }
+        if self
+            .forming_bar_1m
+            .as_ref()
+            .is_some_and(|f| f.open_time_ms <= bar.open_time_ms)
+        {
+            self.forming_bar_1m = None;
+        }
         let sig = self.signal.on_closed_bar(bar);
         self.spacing.on_closed_bar(bar);
         self.telemetry.last_bar_open_ms = bar.open_time_ms;
@@ -360,6 +463,30 @@ impl Z1RuntimeEngine {
         let mid = (bt.bid + bt.ask) / Decimal::from(2);
         self.telemetry.mark_price = mid.to_f64().unwrap_or(0.0);
         self.telemetry.last_price = self.telemetry.mark_price;
+        self.update_forming_bar(self.telemetry.mark_price, now_ms);
+
+        // Always compute live projected target BUY price so the Market Chart HUD displays
+        // the exact pending/projected limit vector even when PAUSED (-1) or read-only.
+        let held_lots_preview = self
+            .ledger
+            .list_lots(Some(&[LotStatus::Holding, LotStatus::OpenTp]))
+            .unwrap_or_default();
+        let held_entries_preview: Vec<Decimal> = held_lots_preview
+            .iter()
+            .filter_map(|l| Decimal::from_str(&format!("{:.2}", l.avg_entry_price)).ok())
+            .filter(|p| *p > Decimal::ZERO)
+            .collect();
+        let sp_preview = Decimal::from_str(&format!("{:.4}", self.telemetry.spacing_pct))
+            .unwrap_or(Decimal::new(35, 2));
+        if let Ok(proj_px) = resolve_target_buy_price(
+            &self.filters,
+            bt.bid,
+            bt.ask,
+            sp_preview,
+            &held_entries_preview,
+        ) {
+            self.telemetry.next_target_buy_price = proj_px.to_f64().unwrap_or(0.0);
+        }
 
         if !self.telemetry.running {
             self.telemetry.entry_gate_reason = "STOPPED".into();

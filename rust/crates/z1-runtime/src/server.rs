@@ -2,7 +2,7 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -243,6 +243,7 @@ impl AppState {
                 "spacing_pct": eng.telemetry.spacing_pct,
                 "effective_tp_pct": eng.telemetry.effective_tp_pct,
                 "next_order_qty": eng.telemetry.next_order_qty,
+                "next_target_buy_price": eng.telemetry.next_target_buy_price,
                 "entry_gate_reason": eng.telemetry.entry_gate_reason,
                 "deferred_tp_count": 0,
                 "fast_poll_ms": eng.telemetry.fast_poll_ms,
@@ -344,6 +345,109 @@ async fn get_health(State(state): State<Arc<AppState>>) -> Response {
 async fn get_state(State(state): State<Arc<AppState>>) -> Response {
     let snap = state.snapshot_json();
     with_security_headers((StatusCode::OK, Json(snap)).into_response(), false)
+}
+
+#[derive(Deserialize)]
+struct CandlesQuery {
+    tf: Option<String>,
+    limit: Option<usize>,
+}
+
+async fn get_candles(
+    State(state): State<Arc<AppState>>,
+    Query(q): Query<CandlesQuery>,
+) -> Response {
+    let tf_str = q.tf.as_deref().unwrap_or("5m").trim().to_ascii_lowercase();
+    let tf_min = match tf_str.as_str() {
+        "1m" | "1" => 1,
+        "15m" | "15" => 15,
+        _ => 5,
+    };
+    let limit = q.limit.unwrap_or(180).clamp(20, 400);
+    let payload = {
+        let eng = state.engine.lock().expect("engine mutex");
+        let bars = eng.aggregated_candles(tf_min, limit);
+        let candles: Vec<Value> = bars
+            .iter()
+            .map(|b| {
+                json!({
+                    "t": b.open_time_ms,
+                    "o": b.open,
+                    "h": b.high,
+                    "l": b.low,
+                    "c": b.close,
+                    "v": b.volume,
+                })
+            })
+            .collect();
+        let active_lots = eng
+            .ledger
+            .list_lots(Some(&[
+                LotStatus::OpenBuy,
+                LotStatus::Holding,
+                LotStatus::OpenTp,
+            ]))
+            .unwrap_or_default();
+        let pending_buys: Vec<Value> = active_lots
+            .iter()
+            .filter(|l| l.status == "OPEN_BUY")
+            .map(|l| {
+                json!({
+                    "lot_id": l.lot_id,
+                    "cid": l.client_buy_id,
+                    "price": l.target_buy_price,
+                    "qty": l.target_qty,
+                })
+            })
+            .collect();
+        let open_tps: Vec<Value> = active_lots
+            .iter()
+            .filter(|l| l.status == "OPEN_TP")
+            .map(|l| {
+                json!({
+                    "lot_id": l.lot_id,
+                    "cid": l.client_sell_id,
+                    "entry_price": l.avg_entry_price,
+                    "tp_price": l.tp_price,
+                    "qty": (l.filled_buy_qty - l.filled_sell_qty).max(0.0),
+                })
+            })
+            .collect();
+        let holdings: Vec<Value> = active_lots
+            .iter()
+            .filter(|l| l.status == "HOLDING" || l.status == "OPEN_TP")
+            .map(|l| {
+                json!({
+                    "lot_id": l.lot_id,
+                    "entry_price": l.avg_entry_price,
+                    "tp_price": l.tp_price,
+                    "qty": (l.filled_buy_qty - l.filled_sell_qty).max(0.0),
+                    "status": l.status,
+                })
+            })
+            .collect();
+
+        json!({
+            "symbol": eng.config.symbol,
+            "tf": format!("{tf_min}m"),
+            "candles": candles,
+            "live_price": eng.telemetry.mark_price,
+            "best_bid": eng.telemetry.best_bid,
+            "best_ask": eng.telemetry.best_ask,
+            "next_target_buy_price": eng.telemetry.next_target_buy_price,
+            "next_order_qty": eng.telemetry.next_order_qty,
+            "zone_low": eng.config.zone_low,
+            "zone_high": eng.config.zone_high,
+            "signal_value": eng.telemetry.signal_value,
+            "signal_label": eng.telemetry.signal_label,
+            "spacing_pct": eng.telemetry.spacing_pct,
+            "effective_tp_pct": eng.telemetry.effective_tp_pct,
+            "pending_buys": pending_buys,
+            "open_tps": open_tps,
+            "holdings": holdings,
+        })
+    };
+    with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
 }
 
 fn parse_body<T: for<'de> Deserialize<'de>>(bytes: &Bytes) -> Result<T, (StatusCode, Json<Value>)> {
@@ -915,6 +1019,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/index.html", get(get_index))
         .route("/api/health", get(get_health))
         .route("/api/state", get(get_state))
+        .route("/api/candles", get(get_candles))
         .route("/api/login", post(post_login))
         .route("/api/logout", post(post_logout))
         .route("/api/start", post(post_start))

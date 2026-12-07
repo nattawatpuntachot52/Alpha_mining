@@ -8,6 +8,9 @@ members = [
   "crates/exchange-binance",
   "crates/z1-runtime",
 ]
+exclude = [
+  "desktop",
+]
 default-members = [
   "crates/alpha-ovca",
   "crates/trading-core",
