@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-07T08:15:53Z",
+  "generated_at_utc": "2026-12-07T12:15:59Z",
   "latest_date": "2026-12-07",
   "total_days": 15,
   "dates": [
@@ -23,9 +23,9 @@
   "days": [
     {
       "batch_date": "2026-12-07",
-      "generated_at_utc": "2026-12-07T08:15:53Z",
-      "model_count": 18,
-      "qualified_count": 18,
+      "generated_at_utc": "2026-12-07T12:15:59Z",
+      "model_count": 23,
+      "qualified_count": 23,
       "model_ids": [
         "beta_420_tf30m_spring_hooke_60_0_7_0_5_atr_60_4_5_0_1_1_5_net_fi",
         "beta_421_tf15m_vwap_z_90_0_8_0_5_fixed_2_0_net_fixed_4_0_size_us",
@@ -44,7 +44,12 @@
         "beta_434_tf5m_rsi_trend_21_50_50_inv_convex_0_2_2_8_4_0_0_2_1_8",
         "beta_435_tf15m_rsi_reversion_14_40_60_inv_step_0_2_3_5_2_0_0_1_2",
         "beta_436_tf30m_ha_parkinson_60_4_2_0_1_1_8_net_fixed_2_0_size_eq",
-        "beta_437_tf5m_ema_20_50_asym_vol_45_2_4_5_0_0_2_1_4_net_decay_1"
+        "beta_437_tf5m_ema_20_50_asym_vol_45_2_4_5_0_0_2_1_4_net_decay_1",
+        "beta_438_tf15m_spring_hooke_45_0_5_0_6_inv_step_0_2_3_5_2_0_0_1",
+        "beta_439_tf5m_vwap_z_60_0_6_0_4_fixed_0_1_net_fixed_0_4_size_usd",
+        "beta_440_tf30m_rsi_reversion_14_40_60_ewma_logret_60_4_8_1_8_0_1",
+        "beta_441_tf15m_rsi_trend_28_50_50_atr_60_4_5_0_1_1_5_net_decay_1",
+        "beta_442_tf30m_ha_inv_convex_0_2_2_8_4_0_0_2_1_8_net_fixed_1_0_s"
       ],
       "best_cashflow_model_id": "beta_437_tf5m_ema_20_50_asym_vol_45_2_4_5_0_0_2_1_4_net_decay_1",
       "best_cashflow_usd": 2723.76,
