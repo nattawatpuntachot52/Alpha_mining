@@ -667,7 +667,7 @@ impl LedgerStore {
             .query_map(params![closed_limit as i64], row_to_lot)?
             .collect::<Result<Vec<_>, _>>()?;
         active.extend(closed);
-        active.sort_by(|a, b| b.lot_id.cmp(&a.lot_id));
+        active.sort_by_key(|a| std::cmp::Reverse(a.lot_id));
         Ok(active)
     }
 

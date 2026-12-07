@@ -1969,7 +1969,7 @@
     $("corridorRight").textContent = "แนวต้านโซน: $" + fmtComma(cfg.zone_high, 0);
 
     var unit = acc.asset_unit || "USDC";
-    $("accModeTag").textContent = isShadowReadOnly ? "SHADOW · NO API KEY" : (tel.position_mode || "-");
+    $("accModeTag").textContent = isShadowReadOnly ? ((rr.mode || "SHADOW") + " · NO API KEY") : (tel.position_mode || "-");
     $("accEquity").textContent = isShadowReadOnly ? "READ-ONLY" : (fmtComma(acc.equity, 2) + " " + unit);
     $("accWalletLine").textContent = isShadowReadOnly
       ? ("KillSwitch: " + (rr.kill_switch || "Normal") + " · 0 Real Orders")
