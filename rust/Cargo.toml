@@ -6,6 +6,7 @@ members = [
   "crates/risk-gate",
   "crates/ledger-store",
   "crates/exchange-binance",
+  "crates/z1-runtime",
 ]
 default-members = [
   "crates/alpha-ovca",
@@ -13,6 +14,7 @@ default-members = [
   "crates/risk-gate",
   "crates/ledger-store",
   "crates/exchange-binance",
+  "crates/z1-runtime",
 ]
 
 [workspace.package]
@@ -25,22 +27,28 @@ rust-version = "1.85"
 
 [workspace.dependencies]
 async-trait = "0.1"
+axum = "0.7"
 chrono = { version = "0.4", features = ["serde"] }
+clap = { version = "4", features = ["derive"] }
 futures-util = "0.3"
 hex = "0.4"
 hmac = "0.12"
 ovca-types = { git = "https://github.com/nattawatpuntachot52/ovca-reference.git", rev = "5b0726ceddc5c92ccf334e6ef94ba9875ce0c5f4" }
 ovca-workflow = { git = "https://github.com/nattawatpuntachot52/ovca-reference.git", rev = "5b0726ceddc5c92ccf334e6ef94ba9875ce0c5f4" }
 proptest = "1"
+rand = "0.8"
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "http2"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 rust_decimal = { version = "1", features = ["serde-with-str"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+subtle = "2"
 tempfile = "3"
 thiserror = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "net"] }
 tokio-tungstenite = { version = "0.24", features = ["rustls-tls-webpki-roots"] }
+tower = { version = "0.5", features = ["util"] }
 tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 zeroize = { version = "1", features = ["derive"] }
