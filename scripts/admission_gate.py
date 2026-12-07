@@ -130,7 +130,7 @@ def main(argv: list[str] | None = None) -> int:
     p_rev.add_argument("--policy", type=Path, default=DEFAULT_POLICY_PATH)
 
     p_obs = sub.add_parser("observe-github", help="Evaluate seeded GitHub proactive rules read-only in observe/off/auto mode")
-    p_obs.add_argument("-R", "--repo", default="nattawatpuntachot52/Alpha_mining")
+    p_obs.add_argument("-R", "--repo", default="nattawatpuntachot52/writetime-research-lab")
     p_obs.add_argument("--policy", type=Path, default=DEFAULT_POLICY_PATH)
     p_obs.add_argument("--default-branch", default="main")
     p_obs.add_argument("--fixtures-json", type=Path, help="Offline snapshot fixture JSON ({ci_runs_main, raw_prs})")

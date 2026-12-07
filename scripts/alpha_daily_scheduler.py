@@ -31,7 +31,7 @@ import urllib.error
 import urllib.request
 
 ICT = timezone(timedelta(hours=7))
-ALPHA_REPO = "nattawatpuntachot52/Alpha_mining"
+ALPHA_REPO = "nattawatpuntachot52/writetime-research-lab"
 HQ_REPO = "nattawatpuntachot52/Katherine-HQ"
 HQ_DIGEST_WORKFLOW = "proactive-digest.yml"
 LOG_PATH = Path(r"E:\Katherine_Local_PC\automation\alpha_daily_scheduler.log")

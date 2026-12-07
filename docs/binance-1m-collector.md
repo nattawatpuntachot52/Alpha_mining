@@ -1,6 +1,6 @@
 # Binance 1-Minute Multi-Market Collector (Singapore VPS Runbook)
 
-Lightweight, crash-safe Python collector for **Alpha_mining** (`01_Alpha_Mining`) capturing synchronized **1-minute UTC snapshots** across 4 Binance market tables, compacting daily into **Parquet (Zstd)** with SHA-256 manifests, and uploading non-destructively to Google Drive (`00_Katherine_Workspace/01_Alpha_Mining/datasets/binance_1m/`).
+Lightweight, crash-safe Python collector for **WRITE TIME Research Lab** (`writetime-research-lab`, Drive slot `01_Alpha_Mining`) capturing synchronized **1-minute UTC snapshots** across 4 Binance market tables, compacting daily into **Parquet (Zstd)** with SHA-256 manifests, and uploading non-destructively to Google Drive (`00_Katherine_Workspace/01_Alpha_Mining/datasets/binance_1m/`).
 
 ---
 
@@ -45,9 +45,9 @@ sudo apt-get update && sudo apt-get install -y git python3 python3-venv rclone
 rclone config
 rclone lsd gdrive:00_Katherine_Workspace/01_Alpha_Mining/datasets
 
-# 3. Clone Alpha_mining into /opt/alpha_mining (or your preferred path)
+# 3. Clone writetime-research-lab into /opt/alpha_mining (or your preferred path)
 sudo mkdir -p /opt/alpha_mining && sudo chown "$USER:$USER" /opt/alpha_mining
-git clone https://github.com/nattawatpuntachot52/Alpha_mining.git /opt/alpha_mining
+git clone https://github.com/nattawatpuntachot52/writetime-research-lab.git /opt/alpha_mining
 cd /opt/alpha_mining
 
 # 4. Run repeatable setup + config validation + 1-tick smoke test

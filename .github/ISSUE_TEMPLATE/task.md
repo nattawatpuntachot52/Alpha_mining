@@ -12,7 +12,7 @@ assignees: []
 - Describe the observable result that must be true when this task is accepted:
 
 ## Canonical Source
-- **Repository:** `nattawatpuntachot52/Alpha_mining`
+- **Repository:** `nattawatpuntachot52/writetime-research-lab`
 - **Relevant Paths / Modules:**
 - **Starting Branch / Commit SHA:**
 

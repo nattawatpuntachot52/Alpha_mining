@@ -26,13 +26,13 @@
   "projects": {
     "alpha_mining": {
       "slot": "01_Alpha_Mining",
-      "display_name": "Alpha Mining",
+      "display_name": "WRITE TIME Research Lab",
       "workstream": "quant_research_and_ml_trading",
       "folder_id": "1uB0PU8GvrCx5payhEufdkxFXuWf4RGFp",
       "url": "https://drive.google.com/drive/folders/1uB0PU8GvrCx5payhEufdkxFXuWf4RGFp",
       "rclone_remote": "gdrive:00_Katherine_Workspace/01_Alpha_Mining",
       "github_repos": [
-        "nattawatpuntachot52/Alpha_mining"
+        "nattawatpuntachot52/writetime-research-lab"
       ],
       "folders": {
         "00_inbox": "1omzdNDqvmWvpF3Vv6_fL_r53TuHCnuAA",

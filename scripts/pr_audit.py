@@ -22,7 +22,7 @@ from alpha_mining.control_plane.pr_audit import (  # noqa: E402
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Audit open PRs for semantic collisions and readiness")
-    parser.add_argument("-R", "--repo", default="nattawatpuntachot52/Alpha_mining")
+    parser.add_argument("-R", "--repo", default="nattawatpuntachot52/writetime-research-lab")
     parser.add_argument("--fixtures-json", type=Path, help="Optional offline PR JSON fixture path")
     parser.add_argument("--pr", type=int, help="Focus exit code (--fail-on-critical) on a single PR number")
     parser.add_argument("--no-require-agent-ack", action="store_true")

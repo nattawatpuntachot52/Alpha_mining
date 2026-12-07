@@ -77,7 +77,7 @@ Every `run-daily` and `rebuild-dashboard` call also updates the zero-CDN **Daily
 
 ### Online GitHub Pages Deployment (Automatic on `main`)
 Merging any `beta_mining/**` update into `main` (or triggering `Deploy Beta Mining Dashboard (GitHub Pages)` via `workflow_dispatch`) automatically publishes `beta_mining/index.html`, `beta_mining/daily/index.json`, `beta_mining/ranking_top9.json`, and all `beta_mining/daily/<YYYY-MM-DD>/` dashboards to:
-- **Archive Hub:** `https://nattawatpuntachot52.github.io/Alpha_mining/`
-- **Daily 9-Panel Example:** `https://nattawatpuntachot52.github.io/Alpha_mining/daily/2026-11-23/dashboard.html`
+- **Archive Hub:** `https://nattawatpuntachot52.github.io/writetime-research-lab/`
+- **Daily 9-Panel Example:** `https://nattawatpuntachot52.github.io/writetime-research-lab/daily/2026-11-23/dashboard.html`
 
 To plug a brand-new standalone custom signal into any model folder, drop a `signal.py` file inside `beta_mining/models/<model_id>/signal.py` defining `build_signal(spec: dict) -> SignalProvider` and load it via `BetaModelStore(Path("beta_mining")).load_signal_provider("<model_id>")`.

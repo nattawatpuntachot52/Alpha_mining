@@ -1,8 +1,8 @@
-# Separate Bot / GitHub App Account Setup (`Review Quorum >= 1`) — `Alpha_mining`
+# Separate Bot / GitHub App Account Setup (`Review Quorum >= 1`) — `writetime-research-lab` (formerly `Alpha_mining`)
 
 ## สถานะปัจจุบัน (`Independently Verified Result` ล่าสุด `2026-11-24`)
 
-- **ปลดล็อกและใช้งานจริงแล้วบน `nattawatpuntachot52/Alpha_mining`:**
+- **ปลดล็อกและใช้งานจริงแล้วบน `nattawatpuntachot52/writetime-research-lab` (เดิม `Alpha_mining`):**
   - GitHub App: **`alpha-mining-ovca-reviewer`** (`OVCA_REVIEWER_APP_ID = 5800517` + Repository Secret `OVCA_REVIEWER_APP_PRIVATE_KEY` ตั้งค่าตั้งแต่ `2026-11-17`)
   - Live Rulesets บน `main` (ตรวจผ่าน `python3 scripts/github_ruleset.py verify`):
     1. [standard-main-protection.json](../config/github/rulesets/standard-main-protection.json) (Live Ruleset ID `27447738`): **`required_approving_review_count: 1`**, `dismiss_stale_reviews_on_push: true`, `required_review_thread_resolution: true`
@@ -16,7 +16,7 @@
 
 GitHub ไม่อนุญาตให้ **ผู้เปิด Pull Request (PR Author)** กด approve PR ของตัวเองได้
 
-ในระยะแรกที่ repository `nattawatpuntachot52/Alpha_mining` มี collaborator เพียง 1 บัญชีคือ `nattawatpuntachot52` การตั้ง `required_approving_review_count >= 1` ทันทีจะทำให้เกิด **Self-Approval Deadlock** (merge ไม่ได้) ระบบจึงวาง Ruleset 2 ชั้นและสลับเป็น `1` หลังติดตั้ง Separate GitHub App สำเร็จแล้ว คู่มือด้านล่างเก็บไว้สำหรับการหมุนเวียนกุญแจ (key rotation) หรือตั้งค่าซ้ำใน repository อื่นค่ะ
+ในระยะแรกที่ repository `nattawatpuntachot52/writetime-research-lab` มี collaborator เพียง 1 บัญชีคือ `nattawatpuntachot52` การตั้ง `required_approving_review_count >= 1` ทันทีจะทำให้เกิด **Self-Approval Deadlock** (merge ไม่ได้) ระบบจึงวาง Ruleset 2 ชั้นและสลับเป็น `1` หลังติดตั้ง Separate GitHub App สำเร็จแล้ว คู่มือด้านล่างเก็บไว้สำหรับการหมุนเวียนกุญแจ (key rotation) หรือตั้งค่าซ้ำใน repository อื่นค่ะ
 
 ---
 
@@ -26,14 +26,14 @@ GitHub App ปลอดภัยกว่า Machine User PAT เพราะไ
 
 1. เปิด **GitHub Settings → Developer settings → GitHub Apps → New GitHub App**:
    - **GitHub App name**: เช่น `alpha-mining-ovca-reviewer`
-   - **Homepage URL**: `https://github.com/nattawatpuntachot52/Alpha_mining`
+   - **Homepage URL**: `https://github.com/nattawatpuntachot52/writetime-research-lab`
    - **Webhook**: ปิด **Active** (ไม่จำเป็นต้องเปิด webhook server)
    - **Repository permissions**:
      - `Pull requests`: **Read and write** (เพื่อให้ `ovca-reviewer[bot]` โพสต์ผล `pr_audit.py` และ submit review ได้)
      - `Checks` / `Statuses`: **Read-only**
      - `Metadata`: **Read-only** (ค่า default)
    - กดสร้าง App → จด **App ID** → กด **Generate a private key** (จะได้ไฟล์ `.pem`)
-2. กด **Install App** ลงเฉพาะ repository `nattawatpuntachot52/Alpha_mining`
+2. กด **Install App** ลงเฉพาะ repository `nattawatpuntachot52/writetime-research-lab`
 3. ใส่ค่าใน GitHub Repository Settings (**Settings → Secrets and variables → Actions**):
    - **Variables**: `OVCA_REVIEWER_APP_ID` = `<App ID>`
    - **Secrets**: `OVCA_REVIEWER_APP_PRIVATE_KEY` = เนื้อหาไฟล์ `.pem` ทั้งหมด

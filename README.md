@@ -1,6 +1,6 @@
-# Alpha_mining
+# WRITE TIME Research Lab (`writetime-research-lab`)
 
-**Alpha_mining** is the central Quant Research, Trading Systems Engineering, and AI Agent Governance Hub built around **Katherine (OVCA Front Door / Conditioner)** and **OVCA v1.0** ([`nattawatpuntachot52/ovca-reference`](https://github.com/nattawatpuntachot52/ovca-reference)).
+**WRITE TIME Research Lab** (formerly `Alpha_mining`) is the central Quant Research, Trading Systems Engineering, and AI Agent Governance Hub built around **Katherine (OVCA Front Door / Conditioner)** and **OVCA v1.0** ([`nattawatpuntachot52/ovca-reference`](https://github.com/nattawatpuntachot52/ovca-reference)).
 
 ## Architecture Overview
 
@@ -80,7 +80,7 @@ python3 scripts/vault_sync.py pull-drive --manifest workflows/vault_manifests/sa
 
 ## Syncing Skills to Codex (GitHub SSOT)
 
-Keep `nattawatpuntachot52/Alpha_mining` on GitHub as the Single Source of Truth. After cloning or running `git pull --ff-only`, sync `skills/` (`conditioner-ovca`, `zoom-out`, and any future skills) into `${CODEX_HOME:-$HOME/.codex}/skills/`:
+Keep `nattawatpuntachot52/writetime-research-lab` on GitHub as the Single Source of Truth. After cloning or running `git pull --ff-only`, sync `skills/` (`conditioner-ovca`, `zoom-out`, and any future skills) into `${CODEX_HOME:-$HOME/.codex}/skills/`:
 
 **macOS / Linux:**
 
@@ -112,6 +112,6 @@ Keep `nattawatpuntachot52/Alpha_mining` on GitHub as the Single Source of Truth.
 
 ## Scope & Honest Limitations
 
-- `Alpha_mining` enforces workflow conformance, pre-intake conditioning checks, PR semantic audits, and architectural boundaries.
+- `WRITE TIME Research Lab` (`writetime-research-lab`) enforces workflow conformance, pre-intake conditioning checks, PR semantic audits, and architectural boundaries.
 - Passing `alpha-ovca verify-stream` proves deterministic contract/reducer conformance only — **not** statistical validity or live trading profitability.
 - No live trading execution adapters, historical market datasets, or production strategies are included in this initial hub setup.

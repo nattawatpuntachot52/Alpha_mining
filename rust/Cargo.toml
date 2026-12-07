@@ -25,7 +25,7 @@ authors = ["Nattawatpuntachot"]
 edition = "2021"
 license = "Apache-2.0"
 publish = false
-repository = "https://github.com/nattawatpuntachot52/Alpha_mining"
+repository = "https://github.com/nattawatpuntachot52/writetime-research-lab"
 rust-version = "1.85"
 
 [workspace.dependencies]
