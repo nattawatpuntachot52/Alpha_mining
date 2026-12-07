@@ -1,554 +1,501 @@
 <!doctype html>
 <html lang="th">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PLAN Z1 · ORBITAL COMMAND · Rust Execution HUD</title>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>PLAN Z1 · HYPER-ORBITAL COMMAND BRIDGE</title>
 <style>
   :root {
-    /* Deep Orbital Flight Deck Palette (OKLCH-tuned single cool-indigo ramp) */
-    --void-deep: #04070e;
-    --deck-base: #070d19;
-    --deck-panel: #0b1324;
-    --deck-elev: #101c34;
-    --deck-inset: #050912;
+    /* Deep Space Cosmic Palette */
+    --void-abyss: #02050d;
+    --void-deep: #040916;
+    --hull-panel: rgba(7, 15, 31, 0.88);
+    --hull-elev: rgba(11, 23, 46, 0.94);
+    --hull-inset: rgba(3, 8, 19, 0.92);
 
-    --hairline: rgba(130, 185, 255, 0.14);
-    --hairline-soft: rgba(130, 185, 255, 0.08);
-    --hairline-strong: rgba(56, 189, 248, 0.36);
+    /* Hyper-Sci-Fi Luminous Accents */
+    --ion-cyan: #00f0ff;
+    --ion-cyan-soft: rgba(0, 240, 255, 0.14);
+    --ion-cyan-glow: rgba(0, 240, 255, 0.45);
+    --plasma-blue: #2563eb;
+    --plasma-green: #00ffa3;
+    --plasma-green-soft: rgba(0, 255, 163, 0.13);
+    --solar-gold: #ffb800;
+    --solar-gold-soft: rgba(255, 184, 0, 0.14);
+    --laser-red: #ff2a6d;
+    --laser-red-soft: rgba(255, 42, 109, 0.15);
+    --nebula-violet: #a855f7;
 
-    --ink-starlight: #edf5ff;
-    --ink-telemetry: #9cb4d4;
-    --ink-orbit: #728fb3;
+    /* High-Contrast Starlight Typography */
+    --ink-starlight: #eef8ff;
+    --ink-telemetry: #9ec0df;
+    --ink-orbit: #5f83a8;
 
-    /* Functional Semantic Telemetry Colors */
-    --ion-cyan: #22d3ee;
-    --ion-cyan-dim: rgba(34, 211, 238, 0.14);
-    --plasma-green: #10b981;
-    --plasma-green-dim: rgba(16, 185, 129, 0.14);
-    --solar-amber: #f59e0b;
-    --solar-amber-dim: rgba(245, 158, 11, 0.14);
-    --crimson-alert: #ef4444;
-    --crimson-alert-dim: rgba(239, 68, 68, 0.14);
+    /* HUD Vectors & Framing */
+    --hud-line: rgba(0, 240, 255, 0.24);
+    --hud-line-bright: rgba(0, 240, 255, 0.56);
+    --hud-line-dim: rgba(0, 240, 255, 0.11);
 
-    --radius-sm: 6px;
-    --radius-md: 10px;
-    --radius-lg: 14px;
+    --font-display: "Bahnschrift", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+    --font-ui: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
 
-    --font-ui: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
-    --font-mono: "JetBrains Mono", "Cascadia Mono", "Consolas", ui-monospace, monospace;
+    --chamfer-md: polygon(14px 0, calc(100% - 14px) 0, 100% 14px, 100% calc(100% - 14px), calc(100% - 14px) 100%, 14px 100%, 0 calc(100% - 14px), 0 14px);
+    --chamfer-sm: polygon(8px 0, calc(100% - 8px) 0, 100% 8px, 100% calc(100% - 8px), calc(100% - 8px) 100%, 8px 100%, 0 calc(100% - 8px), 0 8px);
+    --chamfer-tab: polygon(10px 0, calc(100% - 6px) 0, 100% 100%, 0 100%);
 
-    --z-sticky: 20;
-    --z-modal: 50;
-    --z-toast: 70;
+    --z-bg: 0;
+    --z-base: 1;
+    --z-sticky: 30;
+    --z-modal: 80;
+    --z-toast: 100;
   }
 
   * { box-sizing: border-box; }
+
   html, body {
     margin: 0;
     padding: 0;
     min-height: 100%;
-    background-color: var(--void-deep);
+    background-color: var(--void-abyss);
     background-image:
-      radial-gradient(ellipse 80% 45% at 50% -10%, rgba(34, 211, 238, 0.09), transparent 65%),
-      radial-gradient(ellipse 55% 40% at 92% 8%, rgba(59, 130, 246, 0.07), transparent 60%);
+      radial-gradient(ellipse 75% 42% at 50% -8%, rgba(0, 240, 255, 0.16), transparent 64%),
+      radial-gradient(ellipse 48% 36% at 88% 12%, rgba(168, 85, 247, 0.11), transparent 62%),
+      radial-gradient(ellipse 52% 40% at 12% 92%, rgba(0, 255, 163, 0.07), transparent 64%);
     color: var(--ink-starlight);
     font-family: var(--font-ui);
     font-size: 13px;
-    line-height: 1.45;
+    line-height: 1.42;
     -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
   }
 
+  /* Deep Space Live Starfield & Scanline Visor */
+  #spaceBgCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: var(--z-bg);
+    pointer-events: none;
+  }
+  .visor-scanlines {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-bg);
+    pointer-events: none;
+    background: repeating-linear-gradient(
+      to bottom,
+      rgba(0, 240, 255, 0.022) 0px,
+      rgba(0, 240, 255, 0.022) 1px,
+      transparent 1px,
+      transparent 4px
+    );
+  }
+
+  .app-layer { position: relative; z-index: var(--z-base); }
   .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+  .display { font-family: var(--font-display); letter-spacing: 0.06em; text-transform: uppercase; }
   .hidden { display: none !important; }
   .pos { color: var(--plasma-green); }
-  .neg { color: var(--crimson-alert); }
-  .amber { color: var(--solar-amber); }
+  .neg { color: var(--laser-red); }
+  .amber { color: var(--solar-gold); }
   .cyan { color: var(--ion-cyan); }
   .muted { color: var(--ink-telemetry); }
   .dim { color: var(--ink-orbit); }
 
-  /* ==================== TOP ORBITAL COMMAND BAR ==================== */
-  .topbar {
+  /* ==================== CHAMFERED SCI-FI ARMOR PANELS ==================== */
+  .hud-shell {
+    position: relative;
+    filter: drop-shadow(0 0 12px rgba(0, 240, 255, 0.07));
+  }
+  .hud-panel {
+    position: relative;
+    background: linear-gradient(165deg, rgba(10, 22, 46, 0.92) 0%, rgba(4, 10, 23, 0.94) 100%);
+    clip-path: var(--chamfer-md);
+    border: 1px solid var(--hud-line);
+    padding: 11px 13px 13px;
+    box-shadow: inset 0 0 28px rgba(0, 240, 255, 0.05), inset 0 1px 0 rgba(0, 240, 255, 0.35);
+  }
+  .hud-panel::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 20px;
+    right: 20px;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--ion-cyan) 30%, var(--ion-cyan) 70%, transparent);
+    opacity: 0.72;
+    pointer-events: none;
+  }
+  .hud-panel.amber-accent::before {
+    background: linear-gradient(90deg, transparent, var(--solar-gold) 30%, var(--solar-gold) 70%, transparent);
+  }
+  .hud-panel.green-accent::before {
+    background: linear-gradient(90deg, transparent, var(--plasma-green) 30%, var(--plasma-green) 70%, transparent);
+  }
+  .hud-panel.red-accent::before {
+    background: linear-gradient(90deg, transparent, var(--laser-red) 30%, var(--laser-red) 70%, transparent);
+  }
+
+  /* Corner HUD Targeting Brackets (placed on .hud-shell outside clip-path) */
+  .hud-bracket {
+    position: absolute;
+    width: 13px;
+    height: 13px;
+    pointer-events: none;
+    z-index: 3;
+  }
+  .hud-bracket.tl { top: -1px; left: -1px; border-top: 2px solid var(--ion-cyan); border-left: 2px solid var(--ion-cyan); }
+  .hud-bracket.tr { top: -1px; right: -1px; border-top: 2px solid var(--ion-cyan); border-right: 2px solid var(--ion-cyan); }
+  .hud-bracket.bl { bottom: -1px; left: -1px; border-bottom: 2px solid var(--ion-cyan); border-left: 2px solid var(--ion-cyan); }
+  .hud-bracket.br { bottom: -1px; right: -1px; border-bottom: 2px solid var(--ion-cyan); border-right: 2px solid var(--ion-cyan); }
+
+  .sec-tag {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    letter-spacing: 0.14em;
+    color: var(--ion-cyan);
+    opacity: 0.85;
+    text-transform: uppercase;
+  }
+  .sec-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--hud-line-dim);
+  }
+  .sec-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-starlight);
+  }
+  .sec-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-orbit); }
+
+  .panel-inset {
+    background: var(--hull-inset);
+    border: 1px solid var(--hud-line-dim);
+    clip-path: var(--chamfer-sm);
+    padding: 8px 10px;
+  }
+
+  /* ==================== TOP ORBITAL COMMAND BRIDGE ==================== */
+  .command-bridge {
     position: sticky;
     top: 0;
     z-index: var(--z-sticky);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 8px 16px;
-    background: rgba(7, 13, 25, 0.94);
-    border-bottom: 1px solid var(--hairline);
-    flex-wrap: wrap;
+    background: linear-gradient(180deg, rgba(3, 9, 22, 0.96) 0%, rgba(4, 11, 26, 0.92) 100%);
+    border-bottom: 1px solid var(--hud-line-bright);
+    box-shadow: 0 4px 24px rgba(0, 240, 255, 0.10);
+    padding: 7px 14px;
   }
-  .brand-cluster {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-  .orbital-emblem {
-    width: 32px;
-    height: 32px;
-    border-radius: var(--radius-sm);
-    background: var(--deck-elev);
-    border: 1px solid var(--hairline-strong);
-    display: grid;
-    place-items: center;
-    color: var(--ion-cyan);
-    font-family: var(--font-mono);
-    font-weight: 800;
-    font-size: 12.5px;
-    letter-spacing: 0.04em;
-    flex-shrink: 0;
-  }
-  .brand-title {
-    margin: 0;
-    font-size: 13.5px;
-    font-weight: 700;
-    letter-spacing: 0.02em;
-    color: var(--ink-starlight);
-  }
-  .brand-sub {
-    font-size: 10px;
-    color: var(--ink-orbit);
-    font-family: var(--font-mono);
-    margin-top: 1px;
-  }
-
-  .pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 7px;
-    border-radius: 999px;
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    font-weight: 600;
-    border: 1px solid var(--hairline);
-    background: var(--deck-panel);
-    color: var(--ink-telemetry);
-    white-space: nowrap;
-  }
-  .pill.cyan { border-color: rgba(34, 211, 238, 0.35); background: var(--ion-cyan-dim); color: var(--ion-cyan); }
-  .pill.green { border-color: rgba(16, 185, 129, 0.38); background: var(--plasma-green-dim); color: var(--plasma-green); }
-  .pill.amber { border-color: rgba(245, 158, 11, 0.38); background: var(--solar-amber-dim); color: var(--solar-amber); }
-  .pill.red { border-color: rgba(239, 68, 68, 0.42); background: var(--crimson-alert-dim); color: var(--crimson-alert); }
-
-  .pulse-dot {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: currentColor;
-  }
-  @keyframes telemetryPulse {
-    0%, 100% { opacity: 1; transform: scale(1); }
-    50% { opacity: 0.45; transform: scale(0.82); }
-  }
-  .pill.green .pulse-dot, .pill.cyan .pulse-dot {
-    animation: telemetryPulse 1.8s ease-in-out infinite;
-  }
-
-  .nav-bar {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: 3px;
-    border-radius: var(--radius-md);
-    background: var(--deck-inset);
-    border: 1px solid var(--hairline-soft);
-  }
-  .nav-btn {
-    border: 1px solid transparent;
-    background: transparent;
-    color: var(--ink-telemetry);
-    padding: 6px 12px;
-    border-radius: 7px;
-    font-size: 12px;
-    font-weight: 600;
-    font-family: var(--font-ui);
-    cursor: pointer;
-    transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-  }
-  .nav-btn:hover { color: var(--ink-starlight); background: rgba(130, 185, 255, 0.06); }
-  .nav-btn.active {
-    background: var(--deck-elev);
-    color: var(--ion-cyan);
-    border-color: var(--hairline-strong);
-  }
-  .nav-cnt {
-    font-family: var(--font-mono);
-    font-size: 10px;
-    padding: 1px 5px;
-    border-radius: 999px;
-    background: rgba(34, 211, 238, 0.14);
-    color: var(--ion-cyan);
-  }
-
-  .action-cluster {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  /* ==================== BUTTONS & INPUTS ==================== */
-  .btn {
-    appearance: none;
-    border: 1px solid var(--hairline);
-    background: var(--deck-elev);
-    color: var(--ink-starlight);
-    padding: 6px 12px;
-    border-radius: var(--radius-sm);
-    font-family: var(--font-ui);
-    font-size: 12px;
-    font-weight: 600;
-    cursor: pointer;
-    transition: background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
-    white-space: nowrap;
-  }
-  .btn:hover:not(:disabled) { border-color: var(--hairline-strong); background: #152544; }
-  .btn:focus-visible { outline: 2px solid var(--ion-cyan); outline-offset: 2px; }
-  .btn:disabled { opacity: 0.42; cursor: not-allowed; }
-  .btn-sm { padding: 4px 9px; font-size: 11px; }
-  .btn-ion {
-    background: var(--ion-cyan);
-    color: #03131c;
-    border-color: var(--ion-cyan);
-    font-weight: 700;
-  }
-  .btn-ion:hover:not(:disabled) { background: #4de1f5; border-color: #4de1f5; color: #03131c; }
-  .btn-plasma {
-    background: var(--plasma-green-dim);
-    border-color: rgba(16, 185, 129, 0.45);
-    color: var(--plasma-green);
-  }
-  .btn-plasma:hover:not(:disabled) { background: rgba(16, 185, 129, 0.24); }
-  .btn-amber {
-    background: var(--solar-amber-dim);
-    border-color: rgba(245, 158, 11, 0.45);
-    color: var(--solar-amber);
-  }
-  .btn-amber:hover:not(:disabled) { background: rgba(245, 158, 11, 0.24); }
-  .btn-danger {
-    background: var(--crimson-alert-dim);
-    border-color: rgba(239, 68, 68, 0.45);
-    color: var(--crimson-alert);
-  }
-  .btn-danger:hover:not(:disabled) { background: rgba(239, 68, 68, 0.25); }
-
-  input, select {
-    background: var(--deck-inset);
-    color: var(--ink-starlight);
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius-sm);
-    padding: 7px 10px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    width: 100%;
-    transition: border-color 150ms ease;
-  }
-  input::placeholder { color: var(--ink-orbit); opacity: 0.85; }
-  input:focus, select:focus { outline: none; border-color: var(--ion-cyan); }
-  label {
-    display: block;
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--ink-telemetry);
-    margin-bottom: 4px;
-  }
-
-  /* ==================== LAYOUT SHELL ==================== */
-  .shell {
-    max-width: 1620px;
-    margin: 0 auto;
-    padding: 14px 18px 28px;
-  }
-  .panel {
-    background: var(--deck-panel);
-    border: 1px solid var(--hairline);
-    border-radius: var(--radius-md);
-    padding: 14px;
-  }
-  .panel-inset {
-    background: var(--deck-inset);
-    border: 1px solid var(--hairline-soft);
-    border-radius: var(--radius-sm);
-    padding: 10px 12px;
-  }
-
-  .err-banner {
-    margin-bottom: 12px;
-    padding: 9px 13px;
-    border-radius: var(--radius-sm);
-    background: var(--crimson-alert-dim);
-    border: 1px solid rgba(239, 68, 68, 0.45);
-    color: #fecaca;
-    font-family: var(--font-mono);
-    font-size: 12px;
-  }
-
-  /* ==================== LOGIN COCKPIT (LIVE/CANARY ENTRY) ==================== */
-  .login-stage {
-    min-height: 100vh;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-  }
-  .login-cockpit {
-    width: 100%;
-    max-width: 780px;
-    background: var(--deck-panel);
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--radius-lg);
-    padding: 24px 26px;
-  }
-  .cockpit-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding-bottom: 14px;
-    border-bottom: 1px solid var(--hairline);
-    margin-bottom: 16px;
-  }
-  .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
-  .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .form-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
-
-  /* ==================== TAB 1: MARKET, BROKER ORDER BOOK & FLIGHT DECK ==================== */
-  .flight-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.55fr) 308px 316px;
-    gap: 12px;
-    align-items: start;
-  }
-
-  /* Broker-Style Depth of Market (DOM) Order Book */
-  .ob-panel {
-    position: relative;
-    background: var(--deck-panel);
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--radius-md);
-    padding: 10px 10px 10px;
-    display: flex;
-    flex-direction: column;
-    gap: 7px;
-  }
-  .ob-toolbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-  .ob-col-head {
-    display: grid;
-    grid-template-columns: 74px 48px 50px minmax(0, 1fr);
-    gap: 4px;
-    padding: 3px 6px;
-    font-family: var(--font-mono);
-    font-size: 9.5px;
-    color: var(--ink-orbit);
-    border-bottom: 1px solid var(--hairline-soft);
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
-    white-space: nowrap;
-  }
-  .ob-col-head span:nth-child(2),
-  .ob-col-head span:nth-child(3),
-  .ob-col-head span:nth-child(4) { text-align: right; }
-  .ob-side {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    max-height: 296px;
-    overflow-y: auto;
-    padding-right: 2px;
-  }
-  .ob-row {
-    position: relative;
-    display: grid;
-    grid-template-columns: 74px 48px 50px minmax(0, 1fr);
-    gap: 4px;
-    align-items: center;
-    flex-shrink: 0;
-    min-height: 23px;
-    padding: 3px 6px;
-    border-radius: 4px;
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    line-height: 1.25;
-    font-variant-numeric: tabular-nums;
-    overflow: hidden;
-    background: rgba(5, 9, 18, 0.58);
-    border: 1px solid transparent;
-  }
-  .ob-row > span { position: relative; z-index: 1; white-space: nowrap; }
-  .ob-row > span:nth-child(2),
-  .ob-row > span:nth-child(3),
-  .ob-row > span:nth-child(4) { text-align: right; }
-  .ob-bar {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 0;
-    pointer-events: none;
-    transition: width 140ms ease-out;
-  }
-  .ob-row.ask .ob-bar { background: rgba(239, 68, 68, 0.16); }
-  .ob-row.ask-mine .ob-bar { background: rgba(245, 158, 11, 0.22); }
-  .ob-row.bid .ob-bar { background: rgba(16, 185, 129, 0.16); }
-  .ob-row.bid-mine .ob-bar { background: rgba(16, 185, 129, 0.26); }
-  .ob-row.mine-highlight {
-    border-color: rgba(245, 158, 11, 0.45);
-    background: rgba(245, 158, 11, 0.08);
-  }
-  .ob-row.mine-buy-highlight {
-    border-color: rgba(16, 185, 129, 0.50);
-    background: rgba(16, 185, 129, 0.09);
-  }
-  .ob-row.projected-row {
-    border: 1px dashed rgba(16, 185, 129, 0.48);
-    background: rgba(16, 185, 129, 0.06);
-  }
-  .ob-px-ask { color: #fb7185; font-weight: 700; }
-  .ob-px-tp { color: var(--solar-amber); font-weight: 700; }
-  .ob-px-bid { color: var(--plasma-green); font-weight: 700; }
-  .ob-tag {
-    display: inline-block;
-    padding: 0 4px;
-    border-radius: 3px;
-    font-size: 9.5px;
-    font-weight: 700;
-  }
-  .ob-tag.tp { background: rgba(245, 158, 11, 0.18); color: var(--solar-amber); }
-  .ob-tag.buy { background: rgba(16, 185, 129, 0.18); color: var(--plasma-green); }
-  .ob-tag.star { background: rgba(34, 211, 238, 0.18); color: var(--ion-cyan); }
-  .ob-spread {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-    padding: 7px 9px;
-    border-radius: var(--radius-sm);
-    background: rgba(34, 211, 238, 0.09);
-    border: 1px solid rgba(34, 211, 238, 0.32);
-    font-family: var(--font-mono);
-  }
-  .ob-spread-px {
-    font-size: 16px;
-    font-weight: 800;
-    color: var(--ion-cyan);
-    font-variant-numeric: tabular-nums;
-  }
-  .ob-banner-link {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 7px;
-    border-radius: 4px;
-    background: rgba(245, 158, 11, 0.10);
-    border: 1px dashed rgba(245, 158, 11, 0.38);
-    color: var(--solar-amber);
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    cursor: pointer;
-  }
-  .ob-banner-link:hover { background: rgba(245, 158, 11, 0.18); }
-  .ob-ratio-bar {
-    display: flex;
-    height: 5px;
-    border-radius: 999px;
-    overflow: hidden;
-    background: var(--deck-inset);
-    border: 1px solid var(--hairline-soft);
-  }
-  .ob-ratio-bid { background: var(--plasma-green); height: 100%; }
-  .ob-ratio-ask { background: #fb7185; height: 100%; }
-  .ob-summary {
-    display: flex;
-    justify-content: space-between;
-    gap: 6px;
-    font-family: var(--font-mono);
-    font-size: 10.5px;
-    color: var(--ink-telemetry);
-    padding-top: 2px;
-  }
-
-  /* Signature Orbital Market Radar Panel */
-  .radar-panel {
-    position: relative;
-    background: var(--deck-panel);
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--radius-md);
-    padding: 12px 14px 14px;
-  }
-  .radar-corner {
-    position: absolute;
-    width: 10px;
-    height: 10px;
-    pointer-events: none;
-  }
-  .radar-corner.tl { top: -1px; left: -1px; border-top: 2px solid var(--ion-cyan); border-left: 2px solid var(--ion-cyan); border-radius: 3px 0 0 0; }
-  .radar-corner.tr { top: -1px; right: -1px; border-top: 2px solid var(--ion-cyan); border-right: 2px solid var(--ion-cyan); border-radius: 0 3px 0 0; }
-  .radar-corner.bl { bottom: -1px; left: -1px; border-bottom: 2px solid var(--ion-cyan); border-left: 2px solid var(--ion-cyan); border-radius: 0 0 0 3px; }
-  .radar-corner.br { bottom: -1px; right: -1px; border-bottom: 2px solid var(--ion-cyan); border-right: 2px solid var(--ion-cyan); border-radius: 0 0 3px 0; }
-
-  .radar-toolbar {
+  .bridge-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 10px;
     flex-wrap: wrap;
+  }
+  .bridge-row + .bridge-row {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(0, 240, 255, 0.12);
+  }
+
+  /* Animated Spinning Orbital Emblem */
+  .brand-cluster { display: flex; align-items: center; gap: 10px; }
+  .orbital-core {
+    position: relative;
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+  }
+  .orbital-core svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .spin-cw { transform-origin: 50% 50%; animation: spinCw 14s linear infinite; }
+  .spin-ccw { transform-origin: 50% 50%; animation: spinCcw 9s linear infinite; }
+  @keyframes spinCw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+  @keyframes spinCcw { from { transform: rotate(360deg); } to { transform: rotate(0deg); } }
+  .orbital-core-txt {
+    font-family: var(--font-display);
+    font-weight: 800;
+    font-size: 12px;
+    color: var(--ion-cyan);
+    text-shadow: 0 0 8px var(--ion-cyan-glow);
+    letter-spacing: 0.05em;
+  }
+  .brand-title {
+    margin: 0;
+    font-family: var(--font-display);
+    font-size: 14.5px;
+    font-weight: 700;
+    letter-spacing: 0.10em;
+    color: var(--ink-starlight);
+    text-shadow: 0 0 12px rgba(0, 240, 255, 0.30);
+  }
+  .brand-sub {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--ink-telemetry);
+    margin-top: 1px;
+  }
+
+  /* Telemetry LED Array & HUD Badges */
+  .telemetry-strip { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .hud-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    clip-path: var(--chamfer-sm);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    border: 1px solid var(--hud-line);
+    background: rgba(6, 17, 36, 0.90);
+    color: var(--ink-telemetry);
+    white-space: nowrap;
+  }
+  .hud-badge.cyan { border-color: rgba(0, 240, 255, 0.50); background: rgba(0, 240, 255, 0.11); color: var(--ion-cyan); text-shadow: 0 0 8px rgba(0, 240, 255, 0.35); }
+  .hud-badge.green { border-color: rgba(0, 255, 163, 0.50); background: rgba(0, 255, 163, 0.11); color: var(--plasma-green); text-shadow: 0 0 8px rgba(0, 255, 163, 0.35); }
+  .hud-badge.amber { border-color: rgba(255, 184, 0, 0.50); background: rgba(255, 184, 0, 0.11); color: var(--solar-gold); text-shadow: 0 0 8px rgba(255, 184, 0, 0.30); }
+  .hud-badge.red { border-color: rgba(255, 42, 109, 0.55); background: rgba(255, 42, 109, 0.13); color: var(--laser-red); text-shadow: 0 0 8px rgba(255, 42, 109, 0.35); }
+
+  .led-cluster {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 9px;
+    clip-path: var(--chamfer-sm);
+    background: rgba(3, 10, 23, 0.92);
+    border: 1px solid var(--hud-line);
+    font-family: var(--font-mono);
+    font-size: 10px;
+  }
+  .led-item { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-orbit); }
+  .led-item.on { color: var(--ink-starlight); }
+  .led-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #334155;
+  }
+  .led-item.on .led-dot {
+    background: var(--plasma-green);
+    box-shadow: 0 0 8px var(--plasma-green);
+  }
+  .led-item.cyan-on .led-dot {
+    background: var(--ion-cyan);
+    box-shadow: 0 0 8px var(--ion-cyan);
+  }
+  .pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 8px currentColor;
+    animation: pulseGlow 1.6s ease-in-out infinite;
+  }
+  @keyframes pulseGlow {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.4; transform: scale(0.78); }
+  }
+
+  /* Trapezoid Sci-Fi Nav Tabs */
+  .nav-bar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+  .nav-btn {
+    position: relative;
+    border: 1px solid var(--hud-line-dim);
+    background: rgba(5, 13, 28, 0.85);
+    color: var(--ink-telemetry);
+    clip-path: var(--chamfer-tab);
+    padding: 5px 15px 5px 17px;
+    font-family: var(--font-display);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: background 140ms, color 140ms, border-color 140ms;
+  }
+  .nav-btn:hover { color: var(--ink-starlight); background: rgba(0, 240, 255, 0.08); }
+  .nav-btn.active {
+    background: linear-gradient(180deg, rgba(0, 240, 255, 0.22), rgba(0, 240, 255, 0.08));
+    border-color: var(--ion-cyan);
+    color: var(--ion-cyan);
+    text-shadow: 0 0 10px rgba(0, 240, 255, 0.5);
+    box-shadow: inset 0 -2px 0 var(--ion-cyan);
+  }
+
+  /* Tactile Sci-Fi Action Switches */
+  .btn {
+    border: 1px solid var(--hud-line);
+    background: linear-gradient(180deg, rgba(12, 27, 54, 0.92), rgba(5, 13, 29, 0.95));
+    color: var(--ink-starlight);
+    clip-path: var(--chamfer-sm);
+    padding: 6px 12px;
+    font-family: var(--font-display);
+    font-size: 11.5px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    cursor: pointer;
+    transition: filter 120ms, transform 80ms, box-shadow 140ms;
+    white-space: nowrap;
+  }
+  .btn:hover:not(:disabled) { filter: brightness(1.18); border-color: var(--ion-cyan); }
+  .btn:active:not(:disabled) { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.38; cursor: not-allowed; }
+  .btn-sm { padding: 4px 10px; font-size: 11px; }
+  .btn-ion {
+    background: linear-gradient(135deg, #00f0ff 0%, #0ea5e9 100%);
+    border-color: #7dd3fc;
+    color: #020814;
+    box-shadow: 0 0 14px rgba(0, 240, 255, 0.32);
+  }
+  .btn-green {
+    background: linear-gradient(135deg, #00ffa3 0%, #10b981 100%);
+    border-color: #6ee7b7;
+    color: #02120b;
+    box-shadow: 0 0 12px rgba(0, 255, 163, 0.25);
+  }
+  .btn-amber {
+    background: rgba(255, 184, 0, 0.14);
+    border-color: rgba(255, 184, 0, 0.55);
+    color: var(--solar-gold);
+  }
+  .btn-danger {
+    background: repeating-linear-gradient(
+      -45deg,
+      rgba(255, 42, 109, 0.18),
+      rgba(255, 42, 109, 0.18) 6px,
+      rgba(255, 42, 109, 0.09) 6px,
+      rgba(255, 42, 109, 0.09) 12px
+    );
+    border-color: rgba(255, 42, 109, 0.65);
+    color: #ff6b98;
+  }
+
+  /* ==================== MAIN SHELL ==================== */
+  .shell { max-width: 1680px; margin: 0 auto; padding: 11px 14px 24px; }
+  .err-banner {
+    padding: 8px 12px;
+    clip-path: var(--chamfer-sm);
+    border: 1px solid rgba(255, 42, 109, 0.55);
+    background: rgba(255, 42, 109, 0.14);
+    color: #ffb3c9;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
     margin-bottom: 10px;
   }
+
+  /* ==================== LOGIN COCKPIT & API MODAL ==================== */
+  .login-stage {
+    min-height: 100vh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .login-cockpit {
+    width: 100%;
+    max-width: 780px;
+  }
+  .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .form-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+
+  label {
+    display: block;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-telemetry);
+    margin-bottom: 4px;
+  }
+  input, select {
+    width: 100%;
+    background: rgba(2, 7, 17, 0.94);
+    border: 1px solid var(--hud-line);
+    color: var(--ink-starlight);
+    padding: 6px 9px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    outline: none;
+  }
+  input:focus, select:focus {
+    border-color: var(--ion-cyan);
+    box-shadow: 0 0 10px rgba(0, 240, 255, 0.22);
+  }
+
+  /* ==================== TAB 1: 3-COLUMN HYPER-ORBITAL COCKPIT ==================== */
+  .flight-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.52fr) 312px 324px;
+    gap: 12px;
+    align-items: start;
+  }
+
   .tf-group {
     display: inline-flex;
-    gap: 3px;
+    gap: 2px;
     padding: 2px;
-    border-radius: var(--radius-sm);
-    background: var(--deck-inset);
-    border: 1px solid var(--hairline-soft);
+    background: rgba(2, 7, 17, 0.92);
+    border: 1px solid var(--hud-line-dim);
   }
   .tf-btn {
-    border: 0;
+    border: 1px solid transparent;
     background: transparent;
     color: var(--ink-telemetry);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 700;
-    padding: 4px 9px;
-    border-radius: 4px;
+    padding: 3px 8px;
     cursor: pointer;
+    letter-spacing: 0.04em;
   }
   .tf-btn:hover { color: var(--ink-starlight); }
-  .tf-btn.active { background: var(--ion-cyan-dim); color: var(--ion-cyan); }
+  .tf-btn.active {
+    background: rgba(0, 240, 255, 0.16);
+    border-color: rgba(0, 240, 255, 0.55);
+    color: var(--ion-cyan);
+    text-shadow: 0 0 8px rgba(0, 240, 255, 0.45);
+  }
 
+  .radar-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 8px;
+  }
   .legend-row {
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--ink-telemetry);
   }
   .leg-item { display: inline-flex; align-items: center; gap: 5px; }
-  .leg-swatch { width: 10px; height: 3px; border-radius: 2px; display: inline-block; }
+  .leg-swatch { width: 10px; height: 3px; display: inline-block; box-shadow: 0 0 6px currentColor; }
 
   .market-canvas-wrap {
     position: relative;
     width: 100%;
-    height: 430px;
-    background: var(--deck-inset);
-    border: 1px solid var(--hairline-soft);
-    border-radius: var(--radius-sm);
+    height: 438px;
+    background: radial-gradient(ellipse 85% 60% at 50% 100%, rgba(0, 240, 255, 0.07), rgba(2, 6, 15, 0.96) 72%);
+    border: 1px solid var(--hud-line);
     overflow: hidden;
   }
   .market-canvas-wrap canvas {
@@ -563,215 +510,391 @@
     left: 10px;
     pointer-events: none;
     display: flex;
-    gap: 12px;
+    gap: 10px;
     flex-wrap: wrap;
     padding: 4px 10px;
-    border-radius: var(--radius-sm);
-    background: rgba(5, 9, 18, 0.86);
-    border: 1px solid var(--hairline);
+    clip-path: var(--chamfer-sm);
+    background: rgba(2, 8, 20, 0.90);
+    border: 1px solid rgba(0, 240, 255, 0.36);
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 10.5px;
     color: var(--ink-telemetry);
   }
 
-  /* Tactical Telemetry Rail */
-  .rail-stack { display: flex; flex-direction: column; gap: 12px; }
-  .hero-price-row {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-  }
-  .hero-price {
-    font-family: var(--font-mono);
-    font-size: 30px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    color: var(--ink-starlight);
-    font-variant-numeric: tabular-nums;
-  }
-  .kv-grid {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-    margin-top: 10px;
-  }
-  .kv-cell {
-    background: var(--deck-inset);
-    border: 1px solid var(--hairline-soft);
-    border-radius: var(--radius-sm);
-    padding: 8px 10px;
-  }
-  .kv-lbl { font-size: 11px; color: var(--ink-orbit); }
-  .kv-val { font-family: var(--font-mono); font-size: 14px; font-weight: 700; margin-top: 2px; }
-  .kv-sub { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-orbit); margin-top: 2px; }
-
-  .meter-track {
-    height: 7px;
-    border-radius: 999px;
-    background: var(--deck-inset);
-    border: 1px solid var(--hairline-soft);
-    overflow: hidden;
-    margin: 6px 0;
-  }
-  .meter-fill {
-    height: 100%;
-    border-radius: 999px;
-    background: var(--ion-cyan);
-    transition: width 200ms ease;
-  }
-  .meter-fill.hot { background: var(--solar-amber); }
-
-  .pending-list {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    max-height: 150px;
-    overflow-y: auto;
-    margin-top: 8px;
-  }
-  .pending-row {
+  /* ==================== SEC-02: QUANTUM BROKER ORDER BOOK (DOM) ==================== */
+  .ob-toolbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    padding: 6px 9px;
-    border-radius: var(--radius-sm);
-    background: var(--deck-inset);
-    border: 1px solid var(--hairline-soft);
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+  }
+  .ob-col-head {
+    display: grid;
+    grid-template-columns: 74px 48px 50px minmax(0, 1fr);
+    gap: 4px;
+    padding: 4px 6px;
     font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 9.5px;
+    color: var(--ion-cyan);
+    opacity: 0.85;
+    border-bottom: 1px solid var(--hud-line);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  .ob-col-head span:nth-child(2),
+  .ob-col-head span:nth-child(3),
+  .ob-col-head span:nth-child(4) { text-align: right; }
+  .ob-side {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 294px;
+    overflow-y: auto;
+    padding: 4px 2px 4px 0;
+  }
+  .ob-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 74px 48px 50px minmax(0, 1fr);
+    gap: 4px;
+    align-items: center;
+    flex-shrink: 0;
+    min-height: 23px;
+    padding: 3px 6px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    background: rgba(3, 9, 22, 0.72);
+    border-left: 2px solid transparent;
+    transition: background 110ms;
+  }
+  .ob-row:hover { background: rgba(0, 240, 255, 0.09); }
+  .ob-row > span { position: relative; z-index: 1; white-space: nowrap; }
+  .ob-row > span:nth-child(2),
+  .ob-row > span:nth-child(3),
+  .ob-row > span:nth-child(4) { text-align: right; }
+  .ob-bar {
+    position: absolute;
+    top: 1px;
+    right: 0;
+    bottom: 1px;
+    z-index: 0;
+    pointer-events: none;
+    transition: width 140ms ease-out;
+  }
+  .ob-row.ask .ob-bar {
+    background: linear-gradient(90deg, rgba(255, 42, 109, 0.04) 0%, rgba(255, 42, 109, 0.24) 94%, rgba(255, 42, 109, 0.82) 100%);
+  }
+  .ob-row.ask-mine .ob-bar {
+    background: linear-gradient(90deg, rgba(255, 184, 0, 0.05) 0%, rgba(255, 184, 0, 0.25) 94%, rgba(255, 184, 0, 0.90) 100%);
+  }
+  .ob-row.bid .ob-bar {
+    background: linear-gradient(90deg, rgba(0, 255, 163, 0.04) 0%, rgba(0, 255, 163, 0.22) 94%, rgba(0, 255, 163, 0.85) 100%);
+  }
+  .ob-row.bid-mine .ob-bar {
+    background: linear-gradient(90deg, rgba(0, 255, 163, 0.06) 0%, rgba(0, 255, 163, 0.30) 94%, rgba(0, 255, 163, 0.95) 100%);
+  }
+  .ob-row.mine-highlight { border-left-color: var(--solar-gold); }
+  .ob-row.mine-buy-highlight { border-left-color: var(--plasma-green); }
+  .ob-row.projected-row {
+    border: 1px dashed rgba(0, 255, 163, 0.55);
+    border-left: 2px solid var(--plasma-green);
+    background: rgba(0, 255, 163, 0.07);
+  }
+  .ob-px-ask { color: var(--laser-red); font-weight: 700; text-shadow: 0 0 6px rgba(255, 42, 109, 0.3); }
+  .ob-px-tp { color: var(--solar-gold); font-weight: 700; text-shadow: 0 0 6px rgba(255, 184, 0, 0.35); }
+  .ob-px-bid { color: var(--plasma-green); font-weight: 700; text-shadow: 0 0 6px rgba(0, 255, 163, 0.35); }
+  .ob-tag {
+    display: inline-block;
+    padding: 0 4px;
+    font-size: 9.5px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+  }
+  .ob-tag.tp { background: rgba(255, 184, 0, 0.20); color: var(--solar-gold); border: 1px solid rgba(255, 184, 0, 0.40); }
+  .ob-tag.buy { background: rgba(0, 255, 163, 0.18); color: var(--plasma-green); border: 1px solid rgba(0, 255, 163, 0.40); }
+  .ob-tag.star { background: rgba(0, 240, 255, 0.18); color: var(--ion-cyan); border: 1px solid rgba(0, 240, 255, 0.45); }
+
+  /* Core Energy Spread Divider */
+  .ob-spread {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 10px;
+    margin: 2px 0;
+    clip-path: var(--chamfer-sm);
+    background: linear-gradient(90deg, rgba(0, 240, 255, 0.16), rgba(37, 99, 235, 0.14), rgba(0, 240, 255, 0.16));
+    border-top: 1px solid rgba(0, 240, 255, 0.60);
+    border-bottom: 1px solid rgba(0, 240, 255, 0.60);
+    box-shadow: 0 0 14px rgba(0, 240, 255, 0.15);
+    font-family: var(--font-mono);
+  }
+  .ob-spread-px {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--ion-cyan);
+    text-shadow: 0 0 12px rgba(0, 240, 255, 0.60);
+    font-variant-numeric: tabular-nums;
+  }
+  .ob-banner-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 8px;
+    margin-bottom: 3px;
+    background: rgba(255, 184, 0, 0.12);
+    border: 1px dashed rgba(255, 184, 0, 0.55);
+    color: var(--solar-gold);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+  }
+  .ob-banner-link:hover { background: rgba(255, 184, 0, 0.22); }
+  .ob-ratio-bar {
+    display: flex;
+    height: 6px;
+    margin-top: 4px;
+    background: rgba(2, 7, 17, 0.9);
+    border: 1px solid var(--hud-line-dim);
+    overflow: hidden;
+  }
+  .ob-ratio-bid { background: linear-gradient(90deg, #059669, var(--plasma-green)); height: 100%; box-shadow: 0 0 10px rgba(0, 255, 163, 0.45); }
+  .ob-ratio-ask { background: linear-gradient(90deg, var(--laser-red), var(--solar-gold)); height: 100%; box-shadow: 0 0 10px rgba(255, 184, 0, 0.40); }
+  .ob-summary {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding-top: 4px;
   }
 
-  .inline-controls {
+  /* ==================== SEC-03: HOLOGRAPHIC RADAR SCOPE & ARC REACTOR RAIL ==================== */
+  .rail-stack { display: flex; flex-direction: column; gap: 12px; }
+
+  .telemetry-hero-wrap {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 86px;
+    gap: 10px;
+    align-items: center;
+  }
+  .hero-price {
+    font-family: var(--font-display);
+    font-size: 31px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    color: var(--ink-starlight);
+    text-shadow: 0 0 16px rgba(0, 240, 255, 0.35);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.05;
+  }
+
+  /* Animated Mini Radar Scope (Hooke 5m Signal) */
+  .radar-scope {
+    position: relative;
+    width: 84px;
+    height: 84px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(0, 240, 255, 0.45);
+    background:
+      radial-gradient(circle, rgba(0, 240, 255, 0.14) 0%, rgba(2, 9, 22, 0.96) 72%);
+    box-shadow: 0 0 16px rgba(0, 240, 255, 0.18), inset 0 0 14px rgba(0, 240, 255, 0.14);
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+  }
+  .radar-scope.armed {
+    border-color: rgba(0, 255, 163, 0.72);
+    box-shadow: 0 0 20px rgba(0, 255, 163, 0.30), inset 0 0 16px rgba(0, 255, 163, 0.22);
+  }
+  .radar-scope.paused {
+    border-color: rgba(255, 42, 109, 0.65);
+    box-shadow: 0 0 18px rgba(255, 42, 109, 0.24), inset 0 0 14px rgba(255, 42, 109, 0.18);
+  }
+  .radar-sweep {
+    position: absolute;
+    inset: -2px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, rgba(0, 240, 255, 0.48) 0deg, rgba(0, 240, 255, 0.0) 72deg, transparent 360deg);
+    animation: spinCw 3.2s linear infinite;
+  }
+  .radar-scope.armed .radar-sweep {
+    background: conic-gradient(from 0deg, rgba(0, 255, 163, 0.62) 0deg, rgba(0, 255, 163, 0.0) 80deg, transparent 360deg);
+  }
+  .radar-scope.paused .radar-sweep {
+    background: conic-gradient(from 0deg, rgba(255, 42, 109, 0.55) 0deg, rgba(255, 42, 109, 0.0) 68deg, transparent 360deg);
+  }
+  .radar-rings {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+  .radar-label {
+    position: relative;
+    z-index: 2;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 2px 5px;
+    background: rgba(2, 6, 15, 0.85);
+    border: 1px solid currentColor;
+  }
+
+  /* Arc Reactor Exposure Gauge */
+  .reactor-row {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    gap: 10px;
+    align-items: center;
+    margin-top: 6px;
+  }
+  .reactor-ring {
+    position: relative;
+    width: 90px;
+    height: 90px;
+    display: grid;
+    place-items: center;
+  }
+  .reactor-ring svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .reactor-center {
+    position: relative;
+    z-index: 2;
+    text-align: center;
+    font-family: var(--font-mono);
+  }
+  .reactor-pct {
+    font-family: var(--font-display);
+    font-size: 17px;
+    font-weight: 800;
+    color: var(--ion-cyan);
+    text-shadow: 0 0 10px rgba(0, 240, 255, 0.50);
+    line-height: 1;
+  }
+  .reactor-sub { font-size: 8.5px; color: var(--ink-orbit); letter-spacing: 0.08em; margin-top: 2px; }
+
+  .kv-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: 7px;
     margin-top: 8px;
   }
+  .kv-cell {
+    background: rgba(2, 8, 20, 0.88);
+    border: 1px solid var(--hud-line-dim);
+    border-left: 2px solid rgba(0, 240, 255, 0.35);
+    padding: 7px 9px;
+  }
+  .kv-lbl { font-family: var(--font-mono); font-size: 9.5px; color: var(--ink-orbit); letter-spacing: 0.05em; text-transform: uppercase; }
+  .kv-val { font-family: var(--font-mono); font-size: 13.5px; font-weight: 700; margin-top: 2px; }
+  .kv-sub { font-family: var(--font-mono); font-size: 10px; color: var(--ink-orbit); margin-top: 2px; }
 
-  /* ==================== LEDGER & ANALYTICS TABLES / CHARTS ==================== */
+  /* ==================== MISSION LEDGER TABLES ==================== */
   .subtab-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
-  .tbl-wrap {
-    width: 100%;
-    overflow-x: auto;
-    border: 1px solid var(--hairline-soft);
-    border-radius: var(--radius-sm);
-    background: var(--deck-inset);
+  .tbl-wrap { max-height: 280px; overflow: auto; border: 1px solid var(--hud-line-dim); background: rgba(2, 7, 17, 0.85); }
+  table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 11px; }
+  thead th {
+    position: sticky;
+    top: 0;
+    background: rgba(6, 17, 36, 0.96);
+    color: var(--ion-cyan);
+    font-weight: 700;
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--hud-line);
+    letter-spacing: 0.04em;
+    font-size: 10px;
+    text-transform: uppercase;
   }
-  table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 11.5px; }
-  th, td { padding: 7px 10px; text-align: left; border-bottom: 1px solid var(--hairline-soft); white-space: nowrap; }
-  th { color: var(--ink-orbit); font-weight: 600; background: rgba(16, 28, 52, 0.55); font-size: 11px; }
-  tr:last-child td { border-bottom: 0; }
-  tbody tr:hover { background: rgba(34, 211, 238, 0.04); }
+  tbody td {
+    padding: 5px 8px;
+    border-bottom: 1px solid rgba(0, 240, 255, 0.07);
+    white-space: nowrap;
+  }
+  tbody tr:hover { background: rgba(0, 240, 255, 0.06); }
 
   .event-feed {
-    max-height: 240px;
-    overflow-y: auto;
+    max-height: 260px;
+    overflow: auto;
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    padding: 8px;
-    background: var(--deck-inset);
-    border: 1px solid var(--hairline-soft);
-    border-radius: var(--radius-sm);
+    gap: 4px;
     font-family: var(--font-mono);
     font-size: 11px;
   }
-  .event-row { display: flex; gap: 10px; align-items: baseline; padding: 3px 4px; border-bottom: 1px solid rgba(130, 185, 255, 0.05); }
-  .event-row:last-child { border-bottom: 0; }
-
-  .charts-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-  .charts-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
-  .chart-box {
-    width: 100%;
-    height: 190px;
-    background: var(--deck-inset);
-    border: 1px solid var(--hairline-soft);
-    border-radius: var(--radius-sm);
-    margin-top: 8px;
-    overflow: hidden;
-  }
-  .chart-box canvas { display: block; width: 100%; height: 100%; }
-
-  .sec-head {
+  .event-row {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
     gap: 8px;
-    flex-wrap: wrap;
+    padding: 4px 8px;
+    background: rgba(2, 7, 17, 0.88);
+    border-left: 2px solid var(--hud-line);
   }
-  .sec-title { margin: 0; font-size: 13px; font-weight: 700; color: var(--ink-starlight); }
-  .sec-sub { font-family: var(--font-mono); font-size: 11px; color: var(--ink-orbit); }
 
-  .sector-grid {
-    display: grid;
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-    gap: 14px;
-    margin-top: 12px;
-  }
-  .tier-tag {
-    display: inline-block;
-    padding: 2px 6px;
-    border-radius: 4px;
-    font-size: 10px;
-    font-weight: 700;
-  }
-  .tier-HOT { background: var(--solar-amber-dim); color: var(--solar-amber); }
-  .tier-HIGH { background: var(--plasma-green-dim); color: var(--plasma-green); }
-  .tier-ACTIVE { background: var(--ion-cyan-dim); color: var(--ion-cyan); }
-  .tier-PENDING { background: rgba(130, 185, 255, 0.08); color: var(--ink-orbit); }
+  /* ==================== ANALYTICS & SECTOR HEATMAP ==================== */
+  .charts-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 12px; }
+  .charts-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .chart-box { height: 215px; background: rgba(2, 7, 17, 0.88); border: 1px solid var(--hud-line-dim); padding: 4px; }
+  .chart-box canvas { width: 100%; height: 100%; display: block; }
+  .sector-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
 
-  /* ==================== LIVE API CONNECT MODAL ==================== */
+  .inline-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+
+  /* ==================== MODAL & TOAST ==================== */
   .modal-backdrop {
     position: fixed;
     inset: 0;
     z-index: var(--z-modal);
-    background: rgba(3, 6, 12, 0.78);
-    display: grid;
-    place-items: center;
-    padding: 20px;
+    background: rgba(1, 4, 12, 0.82);
+    backdrop-filter: blur(4px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
   }
-  .modal-card {
-    width: 100%;
-    max-width: 720px;
-    background: var(--deck-panel);
-    border: 1px solid var(--hairline-strong);
-    border-radius: var(--radius-lg);
-    padding: 20px 22px;
-  }
-
+  .modal-card { width: 100%; max-width: 580px; }
   .toast {
     position: fixed;
     right: 18px;
     bottom: 18px;
     z-index: var(--z-toast);
-    padding: 9px 14px;
-    border-radius: var(--radius-sm);
-    background: var(--deck-elev);
-    border: 1px solid var(--hairline-strong);
-    color: var(--ink-starlight);
+    padding: 9px 15px;
+    clip-path: var(--chamfer-sm);
+    background: rgba(6, 20, 42, 0.96);
+    border: 1px solid var(--ion-cyan);
+    box-shadow: 0 0 18px rgba(0, 240, 255, 0.28);
+    color: var(--ion-cyan);
     font-family: var(--font-mono);
-    font-size: 12px;
+    font-size: 11.5px;
   }
 
+  /* Custom Sci-Fi Scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: rgba(2, 7, 17, 0.9); }
+  ::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, 0.32); }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(0, 240, 255, 0.62); }
+
   @media (max-width: 1220px) {
-    .flight-grid { grid-template-columns: minmax(0, 1.45fr) 310px; }
+    .flight-grid { grid-template-columns: minmax(0, 1.45fr) 312px; }
     .rail-stack { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   }
   @media (max-width: 960px) {
     .flight-grid { grid-template-columns: 1fr; }
     .rail-stack { display: flex; flex-direction: column; }
-    .charts-grid-3 { grid-template-columns: 1fr; }
-    .charts-grid-2 { grid-template-columns: 1fr; }
-    .sector-grid { grid-template-columns: 1fr; }
+    .charts-grid-3, .charts-grid-2, .sector-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 720px) {
     .form-grid-3, .form-grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -784,361 +907,456 @@
 </head>
 <body>
 
-<!-- ==================== INITIAL LIVE/CANARY LOGIN COCKPIT ==================== -->
+<canvas id="spaceBgCanvas"></canvas>
+<div class="visor-scanlines"></div>
+
+<div class="app-layer">
+
+<!-- ==================== INITIAL LIVE/CANARY AUTHORIZATION TERMINAL ==================== -->
 <div id="loginWrap" class="login-stage">
-  <div class="login-cockpit">
-    <div class="cockpit-head">
-      <div class="brand-cluster">
-        <div class="orbital-emblem">Z1</div>
+  <div class="login-cockpit hud-shell">
+    <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+    <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+    <div class="hud-panel">
+      <div class="sec-head">
+        <div class="brand-cluster">
+          <div class="orbital-core">
+            <svg viewBox="0 0 40 40" fill="none">
+              <circle cx="20" cy="20" r="17" stroke="rgba(0,240,255,0.45)" stroke-width="1.2" stroke-dasharray="14 6" class="spin-cw"/>
+              <circle cx="20" cy="20" r="12" stroke="rgba(0,255,163,0.55)" stroke-width="1" stroke-dasharray="8 5" class="spin-ccw"/>
+            </svg>
+            <span class="orbital-core-txt">Z1</span>
+          </div>
+          <div>
+            <div class="sec-tag">// AUTHORIZATION TERMINAL · RUST KERNEL</div>
+            <h1 class="brand-title">PLAN Z1 · HYPER-ORBITAL COMMAND BRIDGE</h1>
+          </div>
+        </div>
+        <span id="loginModePill" class="hud-badge cyan">MANAGED_ONLY · ZEROIZED RAM</span>
+      </div>
+
+      <div id="loginErr" class="err-banner hidden"></div>
+
+      <div class="form-grid-3" style="margin-bottom:10px;">
         <div>
-          <h1 class="brand-title">PLAN Z1 · ORBITAL COMMAND DECK</h1>
-          <div class="brand-sub">Rust Execution Engine · RAM-Only Zeroized API · MANAGED_ONLY Prefix Guard</div>
+          <label for="accountType">Account Venue</label>
+          <select id="accountType">
+            <option value="PORTFOLIO_MARGIN">Binance Portfolio Margin (PAPI)</option>
+            <option value="STANDARD">Binance Standard USD-M (FAPI)</option>
+            <option value="TESTNET">Binance USD-M Testnet</option>
+          </select>
+        </div>
+        <div>
+          <label for="loginSizeMode">Order Sizing</label>
+          <select id="loginSizeMode">
+            <option value="true">Min Notional (USDC)</option>
+            <option value="false">Fixed Base Lot (ETH)</option>
+          </select>
+        </div>
+        <div>
+          <label for="loginSpeed">Cadence</label>
+          <select id="loginSpeed">
+            <option value="0.25">0.25s (Hyper)</option>
+            <option value="0.5" selected>0.50s (Fast · แนะนำ)</option>
+            <option value="1">1.00s (Standard)</option>
+            <option value="2">2.00s (Relaxed)</option>
+          </select>
         </div>
       </div>
-      <span id="loginModePill" class="pill cyan">MANAGED_ONLY · RUST</span>
-    </div>
 
-    <div id="loginErr" class="err-banner hidden"></div>
+      <div class="form-grid-2" style="margin-bottom:10px;">
+        <div>
+          <label for="apiKey">Binance API Key (RAM-only · ไม่ลงดิสก์)</label>
+          <input id="apiKey" type="password" autocomplete="off" placeholder="กรอก Binance API Key">
+        </div>
+        <div>
+          <label for="apiSecret">Binance API Secret (Zeroize เมื่อออกระบบ)</label>
+          <input id="apiSecret" type="password" autocomplete="off" placeholder="กรอก Binance API Secret">
+        </div>
+      </div>
 
-    <div class="form-grid-3" style="margin-bottom:10px;">
-      <div>
-        <label for="accountType">Account Mode</label>
-        <select id="accountType">
-          <option value="PORTFOLIO_MARGIN">Binance Portfolio Margin (PAPI)</option>
-          <option value="STANDARD">Binance Standard USD-M (FAPI)</option>
-          <option value="TESTNET">Binance USD-M Testnet</option>
-        </select>
+      <div class="form-grid-4" style="margin-bottom:10px;">
+        <div><label for="loginSymbol">Symbol</label><input id="loginSymbol" value="ETHUSDC"></div>
+        <div><label for="loginZoneLow">Zone Low ($)</label><input id="loginZoneLow" type="number" step="10" value="1000"></div>
+        <div><label for="loginZoneHigh">Zone High ($)</label><input id="loginZoneHigh" type="number" step="10" value="2000"></div>
+        <div><label for="loginMaxCap">Max Bot Cap (ETH)</label><input id="loginMaxCap" type="number" step="0.01" value="0.20"></div>
       </div>
-      <div>
-        <label for="loginSizeMode">Order Sizing Mode</label>
-        <select id="loginSizeMode">
-          <option value="true">Min Notional (USDC)</option>
-          <option value="false">Fixed Base Lot (ETH)</option>
-        </select>
-      </div>
-      <div>
-        <label for="loginSpeed">Execution Cadence</label>
-        <select id="loginSpeed">
-          <option value="0.25">0.25s (Turbo)</option>
-          <option value="0.5" selected>0.50s (Fast · แนะนำ)</option>
-          <option value="1">1.00s (Standard)</option>
-          <option value="2">2.00s (Relaxed)</option>
-        </select>
-      </div>
-    </div>
 
-    <div class="form-grid-2" style="margin-bottom:10px;">
-      <div>
-        <label for="apiKey">Binance API Key (RAM-only · ไม่ลงดิสก์)</label>
-        <input id="apiKey" type="password" autocomplete="off" placeholder="กรอก Binance API Key">
+      <div class="form-grid-4" style="margin-bottom:14px;">
+        <div><label for="loginCapitalUsdc">Capital Base ($)</label><input id="loginCapitalUsdc" type="number" step="50" value="2600"></div>
+        <div><label for="loginMinNotional">Min Notional ($)</label><input id="loginMinNotional" type="number" step="0.5" value="20.5"></div>
+        <div>
+          <label for="loginTpMode">TP Policy</label>
+          <select id="loginTpMode">
+            <option value="net_dyn">Dyn TP (net_dyn)</option>
+            <option value="fixed">Fixed TP (%)</option>
+          </select>
+        </div>
+        <div><label for="loginTpPct">Fixed TP (%)</label><input id="loginTpPct" type="number" step="0.1" value="1.5"></div>
       </div>
-      <div>
-        <label for="apiSecret">Binance API Secret (Zeroize เมื่อออกระบบ)</label>
-        <input id="apiSecret" type="password" autocomplete="off" placeholder="กรอก Binance API Secret">
+
+      <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <button id="btnLogin" class="btn btn-ion" style="flex:1;" type="button">เชื่อมต่อ API &amp; เปิดสะพานเดินเรือ</button>
+        <button id="btnPreviewRadar" class="btn" type="button">ดูเรดาร์ตลาดสดก่อน (Read-Only Preview)</button>
       </div>
-    </div>
-
-    <div class="form-grid-4" style="margin-bottom:10px;">
-      <div><label for="loginSymbol">Symbol</label><input id="loginSymbol" value="ETHUSDC"></div>
-      <div><label for="loginZoneLow">Zone Low ($)</label><input id="loginZoneLow" type="number" step="10" value="1000"></div>
-      <div><label for="loginZoneHigh">Zone High ($)</label><input id="loginZoneHigh" type="number" step="10" value="2000"></div>
-      <div><label for="loginMaxCap">Max Bot Cap (ETH)</label><input id="loginMaxCap" type="number" step="0.01" value="0.20"></div>
-    </div>
-
-    <div class="form-grid-4" style="margin-bottom:16px;">
-      <div><label for="loginCapitalUsdc">Capital Base (USDC)</label><input id="loginCapitalUsdc" type="number" step="10" value="750"></div>
-      <div><label for="loginMinNotional">Min Notional ($)</label><input id="loginMinNotional" type="number" step="0.5" value="20.5"></div>
-      <div>
-        <label for="loginTpMode">TP Policy</label>
-        <select id="loginTpMode">
-          <option value="net_dyn">Dynamic TP (B-206 net_dyn)</option>
-          <option value="fixed">Fixed Net TP (%)</option>
-        </select>
-      </div>
-      <div><label for="loginTpPct">Fixed TP (%)</label><input id="loginTpPct" type="number" step="0.1" value="1.5"></div>
-    </div>
-
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-      <button id="btnPreviewRadar" class="btn" type="button">ดูเรดาร์ตลาดสดก่อน (Read-Only Preview)</button>
-      <button id="btnLogin" class="btn btn-ion" type="button">เชื่อมต่อ API · เข้าสู่สมรภูมิ</button>
     </div>
   </div>
 </div>
 
-<!-- ==================== MAIN ORBITAL COMMAND DASHBOARD ==================== -->
-<div id="dashView" class="hidden">
-  <header class="topbar">
-    <div class="brand-cluster">
-      <div class="orbital-emblem">Z1</div>
-      <div>
-        <h1 id="dashTitle" class="brand-title">PLAN Z1 · ORBITAL COMMAND · ETHUSDC</h1>
-        <div id="marketLine" class="brand-sub">กำลังเชื่อมเรดาร์ WebSocket...</div>
+<!-- ==================== MAIN HYPER-ORBITAL COMMAND BRIDGE ==================== -->
+<div id="dashWrap" class="hidden">
+  <header class="command-bridge">
+    <div class="bridge-row">
+      <div class="brand-cluster">
+        <div class="orbital-core">
+          <svg viewBox="0 0 40 40" fill="none">
+            <circle cx="20" cy="20" r="17" stroke="rgba(0,240,255,0.55)" stroke-width="1.3" stroke-dasharray="16 5 4 5" class="spin-cw"/>
+            <circle cx="20" cy="20" r="11.5" stroke="rgba(0,255,163,0.65)" stroke-width="1" stroke-dasharray="9 6" class="spin-ccw"/>
+            <circle cx="20" cy="3" r="2" fill="#ffb800" class="spin-cw"/>
+          </svg>
+          <span class="orbital-core-txt">Z1</span>
+        </div>
+        <div>
+          <h1 id="hdrTitle" class="brand-title">PLAN Z1 · HYPER-ORBITAL BRIDGE · ETHUSDC</h1>
+          <div id="marketLine" class="brand-sub">Initializing Orbital Telemetry...</div>
+        </div>
       </div>
-      <span id="runBadge" class="pill cyan"><span class="pulse-dot"></span>INIT</span>
-      <span id="sigBadge" class="pill">SIGNAL: WARMUP</span>
-      <span id="modeBadge" class="pill">BOOK… 1m…</span>
-      <span id="speedModeBadge" class="pill cyan">WS PUSH</span>
+
+      <div class="telemetry-strip">
+        <span id="statusPill" class="hud-badge cyan"><span class="pulse-dot"></span>BOOTING</span>
+        <span id="sigPill" class="hud-badge">SIG: WARMUP</span>
+        <div class="led-cluster" title="Real-Time Telemetry Streams">
+          <span id="ledBook" class="led-item"><span class="led-dot"></span>BOOK</span>
+          <span id="led1m" class="led-item"><span class="led-dot"></span>1M</span>
+          <span id="ledL2" class="led-item"><span class="led-dot"></span>L2</span>
+          <span id="ledDb" class="led-item"><span class="led-dot"></span>DB</span>
+          <span id="wsTicksMini" class="dim">0t</span>
+        </div>
+        <span id="latencyPill" class="hud-badge cyan">WS 0.00 ms</span>
+        <span id="missionClock" class="hud-badge">UTC --:--:--</span>
+      </div>
     </div>
 
-    <nav class="nav-bar" aria-label="Mission Views">
-      <button id="navMarket" class="nav-btn active" type="button">ตลาด &amp; เรดาร์</button>
-      <button id="navAnalytics" class="nav-btn" type="button">วิเคราะห์ &amp; พอร์ต</button>
-      <button id="navSectors" class="nav-btn" type="button">โซนรบเข้มข้น <span id="navSectorCnt" class="nav-cnt">0</span></button>
-      <button id="navSettings" class="nav-btn" type="button">ตั้งค่า &amp; ควบคุม</button>
-    </nav>
+    <div class="bridge-row">
+      <nav class="nav-bar" aria-label="Mission Views">
+        <button id="navMarket" class="nav-btn active" type="button">01 · ตลาด &amp; เรดาร์</button>
+        <button id="navAnalytics" class="nav-btn" type="button">02 · วิเคราะห์ &amp; พอร์ต</button>
+        <button id="navSectors" class="nav-btn" type="button">03 · โซนรบเข้มข้น <span id="secNavCount" class="cyan mono">0</span></button>
+        <button id="navSettings" class="nav-btn" type="button">04 · ตั้งค่า &amp; ควบคุม</button>
+      </nav>
 
-    <div class="action-cluster">
-      <button id="btnOpenConnect" class="btn btn-ion btn-sm hidden" type="button">เชื่อมต่อ API รันจริง</button>
-      <button id="btnStart" class="btn btn-plasma btn-sm" type="button">เริ่มรัน</button>
-      <button id="btnStop" class="btn btn-amber btn-sm" type="button">หยุด</button>
-      <button id="btnCancelOwned" class="btn btn-danger btn-sm" type="button">ถอดออเดอร์บอท</button>
-      <button id="btnLogout" class="btn btn-sm" type="button">ออกระบบ</button>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <button id="btnOpenConnect" class="btn btn-ion btn-sm" type="button">เชื่อมต่อ API รันจริง</button>
+        <button id="btnStart" class="btn btn-green btn-sm" type="button">เริ่มรัน</button>
+        <button id="btnStop" class="btn btn-amber btn-sm" type="button">หยุด</button>
+        <button id="btnCancelOwned" class="btn btn-danger btn-sm" type="button">ถอดออเดอร์บอท</button>
+        <button id="btnLogout" class="btn btn-sm" type="button">ออกระบบ</button>
+      </div>
     </div>
   </header>
 
   <main class="shell">
     <div id="dashErr" class="err-banner hidden"></div>
 
-    <!-- ==================== VIEW 1: LIVE MARKET RADAR & FLIGHT DECK ==================== -->
+    <!-- ==================== VIEW 1: MARKET RADAR + QUANTUM ORDER BOOK + REACTOR RAIL ==================== -->
     <section id="viewMarket">
       <div class="flight-grid">
-        <!-- LEFT: SIGNATURE LIVE CANDLESTICK + PENDING ORDERS CHART -->
-        <div style="display:flex;flex-direction:column;gap:14px;">
-          <div class="radar-panel">
-            <span class="radar-corner tl"></span><span class="radar-corner tr"></span>
-            <span class="radar-corner bl"></span><span class="radar-corner br"></span>
 
-            <div class="radar-toolbar">
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <span class="sec-title">ORBITAL MARKET TRAJECTORY · <span id="chartSymbol" class="cyan mono">ETHUSDC</span></span>
-                <div class="tf-group" role="group" aria-label="Timeframe">
-                  <button class="tf-btn" data-tf="1m" type="button">1m</button>
-                  <button class="tf-btn active" data-tf="5m" type="button">5m</button>
-                  <button class="tf-btn" data-tf="15m" type="button">15m</button>
+        <!-- SEC-01: LEFT — NEON TRAJECTORY CHART + MISSION LEDGER -->
+        <div style="display:flex;flex-direction:column;gap:12px;">
+          <div class="hud-shell">
+            <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+            <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+            <div class="hud-panel">
+              <div class="radar-toolbar">
+                <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap;">
+                  <div>
+                    <div class="sec-tag">// SEC-01 · ORBITAL TRAJECTORY RADAR</div>
+                    <div class="sec-title"><span id="chartSymbol" class="cyan">ETHUSDC</span> · LIVE PLASMA CANDLES</div>
+                  </div>
+                  <div class="tf-group" role="group" aria-label="Timeframe">
+                    <button class="tf-btn" data-tf="1m" type="button">1M</button>
+                    <button class="tf-btn active" data-tf="5m" type="button">5M</button>
+                    <button class="tf-btn" data-tf="15m" type="button">15M</button>
+                  </div>
+                  <button id="btnZoomOut" class="btn btn-sm mono" type="button" title="Zoom Out">-</button>
+                  <button id="btnZoomIn" class="btn btn-sm mono" type="button" title="Zoom In">+</button>
+                  <button id="btnFitOrders" class="btn btn-sm" type="button">FIT ALL TP</button>
                 </div>
-                <button id="btnZoomOut" class="btn btn-sm mono" type="button" title="Zoom Out">-</button>
-                <button id="btnZoomIn" class="btn btn-sm mono" type="button" title="Zoom In">+</button>
-                <button id="btnFitOrders" class="btn btn-sm" type="button">Fit All TP</button>
+                <div class="legend-row">
+                  <span class="leg-item"><span class="leg-swatch" style="background:var(--ion-cyan);color:var(--ion-cyan);"></span>MARK BEAM</span>
+                  <span class="leg-item"><span class="leg-swatch" style="background:var(--plasma-green);color:var(--plasma-green);"></span>BUY LOCK</span>
+                  <span class="leg-item"><span class="leg-swatch" style="background:var(--solar-gold);color:var(--solar-gold);"></span>TP TARGET</span>
+                </div>
               </div>
-              <div class="legend-row">
-                <span class="leg-item"><span class="leg-swatch" style="background:var(--ion-cyan);"></span>Live Mark</span>
-                <span class="leg-item"><span class="leg-swatch" style="background:var(--plasma-green);"></span>Pending / Target BUY</span>
-                <span class="leg-item"><span class="leg-swatch" style="background:var(--solar-amber);"></span>Open TP Target</span>
-                <span class="leg-item"><span class="leg-swatch" style="background:rgba(56,189,248,0.45);"></span>Entry Waypoint</span>
-              </div>
-            </div>
 
-            <div class="market-canvas-wrap">
-              <canvas id="chartMarket"></canvas>
-              <div id="crosshairHud" class="crosshair-hud">
-                <span id="hudTime">เลื่อนเมาส์บนกราฟเพื่อดูแท่งเทียน</span>
-                <span id="hudOhlc"></span>
-                <span id="hudDist" class="cyan"></span>
+              <div class="market-canvas-wrap">
+                <canvas id="chartMarket"></canvas>
+                <div id="crosshairHud" class="crosshair-hud">
+                  <span id="hudTime">SCANNING TRAJECTORY...</span>
+                  <span id="hudOhlc"></span>
+                  <span id="hudDist" class="cyan"></span>
+                </div>
               </div>
             </div>
           </div>
 
-          <!-- BELOW CHART: LIVE MISSION LEDGER -->
-          <div class="panel">
-            <div class="subtab-bar">
-              <div class="tf-group">
-                <button id="tabActive" class="tf-btn active" type="button">Active &amp; Pending Lots (<span id="cntActive">0</span>)</button>
-                <button id="tabHistory" class="tf-btn" type="button">ปิดกำไรแล้ว (<span id="cntHistory">0</span>)</button>
-                <button id="tabEvents" class="tf-btn" type="button">Telemetry &amp; Audit Log</button>
+          <!-- SEC-04: LIVE MISSION LEDGER -->
+          <div class="hud-shell">
+            <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+            <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+            <div class="hud-panel">
+              <div class="subtab-bar">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <span class="sec-tag">// SEC-04</span>
+                  <div class="tf-group">
+                    <button id="tabActive" class="tf-btn active" type="button">ACTIVE &amp; PENDING (<span id="cntActive">0</span>)</button>
+                    <button id="tabHistory" class="tf-btn" type="button">ปิดกำไรแล้ว (<span id="cntHistory">0</span>)</button>
+                    <button id="tabEvents" class="tf-btn" type="button">AUDIT &amp; TELEMETRY</button>
+                  </div>
+                </div>
+                <div class="sec-sub">
+                  POLL <span id="spdPoll" class="cyan">0.00ms</span> ·
+                  LOOP <span id="spdLoop" class="cyan">0.00ms</span> ·
+                  SEND <span id="spdSend">0.0ms</span> ·
+                  CXL <span id="spdCancel">0.0ms</span>
+                </div>
               </div>
-              <div class="sec-sub">
-                Poll <span id="spdPoll" class="cyan">0.00 ms</span> ·
-                Loop <span id="spdLoop" class="cyan">0.00 ms</span> ·
-                Send <span id="spdSend">0.0 ms</span> ·
-                Cancel <span id="spdCancel">0.0 ms</span>
+
+              <div id="paneActive" class="tbl-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Lot</th><th>Status</th><th>Entry / Limit</th><th>TP Target</th><th>Qty (ETH)</th><th>Dist to Mark</th><th>ClientOrderId</th>
+                    </tr>
+                  </thead>
+                  <tbody id="activeBody"></tbody>
+                </table>
               </div>
-            </div>
 
-            <div id="paneActive" class="tbl-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Lot</th><th>Status</th><th>Entry / Limit</th><th>TP Target</th><th>Qty (ETH)</th><th>Dist to Mark</th><th>ClientOrderId</th>
-                  </tr>
-                </thead>
-                <tbody id="activeBody"></tbody>
-              </table>
-            </div>
+              <div id="paneHistory" class="tbl-wrap hidden">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Lot</th><th>Closed (UTC)</th><th>Entry</th><th>Exit</th><th>Qty (ETH)</th><th>Fees ($)</th><th>Net CF ($)</th><th>Order Pair</th>
+                    </tr>
+                  </thead>
+                  <tbody id="historyBody"></tbody>
+                </table>
+              </div>
 
-            <div id="paneHistory" class="tbl-wrap hidden">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Lot</th><th>Closed (UTC)</th><th>Entry</th><th>Exit</th><th>Qty (ETH)</th><th>Fees ($)</th><th>Net CF ($)</th><th>Order Pair</th>
-                  </tr>
-                </thead>
-                <tbody id="historyBody"></tbody>
-              </table>
-            </div>
-
-            <div id="paneEvents" class="hidden">
-              <div id="eventLog" class="event-feed"></div>
+              <div id="paneEvents" class="hidden">
+                <div id="eventLog" class="event-feed"></div>
+              </div>
             </div>
           </div>
         </div>
 
-        <!-- CENTER: BROKER-STYLE ORDER BOOK (DOM PRICE LADDER) -->
-        <section id="brokerOrderbookPanel" class="ob-panel">
-          <span class="radar-corner tl"></span><span class="radar-corner tr"></span>
-          <span class="radar-corner bl"></span><span class="radar-corner br"></span>
-          <div class="ob-toolbar">
-            <div>
-              <div class="sec-title" style="font-size:12.5px;">BROKER ORDER BOOK</div>
-              <div id="obSubLine" class="sec-sub" style="font-size:10px;">DOM Price Ladder · ETHUSDC</div>
+        <!-- SEC-02: CENTER — QUANTUM BROKER ORDER BOOK (DOM) -->
+        <div class="hud-shell">
+          <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+          <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+          <section id="brokerOrderbookPanel" class="hud-panel amber-accent">
+            <div class="ob-toolbar">
+              <div>
+                <div class="sec-tag">// SEC-02 · DOM MATRIX</div>
+                <div class="sec-title">QUANTUM ORDER BOOK</div>
+                <div id="obSubLine" class="sec-sub" style="font-size:10px;">DOM Price Ladder · ETHUSDC</div>
+              </div>
+              <span id="holdTpTag" class="hud-badge amber">0B · 0H · 0TP</span>
             </div>
-            <span id="holdTpTag" class="pill amber">0B · 0H · 0TP</span>
-          </div>
 
-          <div class="ob-toolbar">
-            <div class="tf-group" role="group" aria-label="Orderbook Mode">
-              <button id="obModeMine" class="tf-btn active" type="button">My Ladder</button>
-              <button id="obModeLive" class="tf-btn" type="button">Live L2 + Mine</button>
+            <div class="ob-toolbar">
+              <div class="tf-group" role="group" aria-label="Orderbook Mode">
+                <button id="obModeMine" class="tf-btn active" type="button">MY LADDER</button>
+                <button id="obModeLive" class="tf-btn" type="button">LIVE L2 + MINE</button>
+              </div>
+              <select id="obTickGroup" style="width:auto;padding:3px 6px;font-size:10px;" title="Tick Grouping (Live L2)">
+                <option value="0.01">$0.01</option>
+                <option value="0.1">$0.10</option>
+                <option value="1">$1.00</option>
+                <option value="5">$5.00</option>
+                <option value="10">$10.00</option>
+              </select>
             </div>
-            <select id="obTickGroup" style="width:auto;padding:3px 6px;font-size:10.5px;" title="Tick Grouping (Live L2)">
-              <option value="0.01">$0.01</option>
-              <option value="0.1">$0.10</option>
-              <option value="1">$1.00</option>
-              <option value="5">$5.00</option>
-              <option value="10">$10.00</option>
-            </select>
-          </div>
 
-          <div class="ob-col-head">
-            <span>Price</span><span>Size</span><span>Total</span><span id="obCol4Head">Lot / Dist</span>
-          </div>
-
-          <div id="obTopBanner" class="ob-banner-link hidden" title="คลิกเพื่อดูบันได TP ของบอททั้งหมด"></div>
-          <div id="obAsks" class="ob-side"></div>
-
-          <div class="ob-spread">
-            <div>
-              <div id="obMarkPx" class="ob-spread-px">$0.00</div>
-              <div id="obSpreadInfo" class="sec-sub" style="font-size:10px;">Spread -</div>
+            <div class="ob-col-head">
+              <span>Price</span><span>Size</span><span>Total</span><span id="obCol4Head">Lot / Dist</span>
             </div>
-            <div style="text-align:right;">
-              <div id="obClosestTp" class="amber" style="font-size:10.5px;font-weight:700;">TP: -</div>
-              <div id="obClosestBuy" class="pos" style="font-size:10.5px;font-weight:700;">BUY: -</div>
+
+            <div id="obTopBanner" class="ob-banner-link hidden" title="คลิกเพื่อดูบันได TP ของบอททั้งหมด"></div>
+            <div id="obAsks" class="ob-side"></div>
+
+            <div class="ob-spread">
+              <div>
+                <div id="obMarkPx" class="ob-spread-px">$0.00</div>
+                <div id="obSpreadInfo" class="sec-sub" style="font-size:9.5px;">Spread -</div>
+              </div>
+              <div style="text-align:right;">
+                <div id="obClosestTp" class="amber" style="font-size:10px;font-weight:700;">TP: -</div>
+                <div id="obClosestBuy" class="pos" style="font-size:10px;font-weight:700;">BUY: -</div>
+              </div>
             </div>
-          </div>
 
-          <div id="obBids" class="ob-side"></div>
+            <div id="obBids" class="ob-side"></div>
 
-          <div class="ob-ratio-bar" title="Bid vs Ask Volume Balance">
-            <div id="obRatioBid" class="ob-ratio-bid" style="width:50%;"></div>
-            <div id="obRatioAsk" class="ob-ratio-ask" style="width:50%;"></div>
-          </div>
-          <div class="ob-summary">
-            <span id="obSumLeft" class="pos">BUY 0.000E</span>
-            <span id="obSumRight" class="amber">TP 0.000E</span>
-          </div>
-        </section>
+            <div class="ob-ratio-bar" title="Bid vs Ask Volume Energy Balance">
+              <div id="obRatioBid" class="ob-ratio-bid" style="width:50%;"></div>
+              <div id="obRatioAsk" class="ob-ratio-ask" style="width:50%;"></div>
+            </div>
+            <div class="ob-summary">
+              <span id="obSumLeft" class="pos">BUY 0.000E</span>
+              <span id="obSumRight" class="amber">TP 0.000E</span>
+            </div>
+          </section>
+        </div>
 
-        <!-- RIGHT: FLIGHT DECK TELEMETRY & EXECUTION RAIL -->
+        <!-- SEC-03: RIGHT — HOLOGRAPHIC RADAR SCOPE, ARC REACTOR & FLIGHT CONTROL -->
         <aside class="rail-stack">
-          <div class="panel">
-            <div class="sec-head">
-              <span class="sec-sub">LIVE MARK TELEMETRY</span>
-              <span id="heroTickTime" class="sec-sub">Tick: -</span>
-            </div>
-            <div class="hero-price-row" style="margin-top:4px;">
-              <div id="heroMarkPx" class="hero-price">$0.00</div>
-              <div id="heroSpread" class="mono muted" style="font-size:11.5px;">BID - / ASK -</div>
-            </div>
-            <div id="heroGate" class="mono cyan" style="font-size:11.5px;margin-top:4px;">GATE: INIT</div>
+          <!-- TELEMETRY + ANIMATED SIGNAL RADAR -->
+          <div class="hud-shell">
+            <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+            <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+            <div class="hud-panel">
+              <div class="sec-head" style="margin-bottom:6px;">
+                <span class="sec-tag">// SEC-03 · MARK &amp; SIGNAL RADAR</span>
+                <span id="heroTickTime" class="sec-sub">TICK --:--:--</span>
+              </div>
 
-            <div class="kv-grid">
-              <div class="kv-cell">
-                <div class="kv-lbl">Pending / Target BUY</div>
-                <div id="railTargetBuy" class="kv-val pos">$0.00</div>
-                <div id="railBuyDist" class="kv-sub">Dist: -</div>
+              <div class="telemetry-hero-wrap">
+                <div>
+                  <div id="heroMarkPx" class="hero-price">$0.00</div>
+                  <div id="heroSpread" class="mono muted" style="font-size:10.5px;margin-top:3px;">BID - / ASK -</div>
+                  <div id="heroGate" class="mono cyan" style="font-size:10px;margin-top:4px;word-break:break-word;">GATE: INIT</div>
+                </div>
+                <div id="radarScope" class="radar-scope" title="Hooke 5m Live Signal Radar">
+                  <div class="radar-sweep"></div>
+                  <svg class="radar-rings" viewBox="0 0 84 84" fill="none">
+                    <circle cx="42" cy="42" r="30" stroke="rgba(0,240,255,0.22)" stroke-width="0.8"/>
+                    <circle cx="42" cy="42" r="18" stroke="rgba(0,240,255,0.22)" stroke-width="0.8"/>
+                    <line x1="42" y1="4" x2="42" y2="80" stroke="rgba(0,240,255,0.18)" stroke-width="0.8"/>
+                    <line x1="4" y1="42" x2="80" y2="42" stroke="rgba(0,240,255,0.18)" stroke-width="0.8"/>
+                  </svg>
+                  <span id="radarStateText" class="radar-label cyan">SCAN</span>
+                </div>
               </div>
-              <div class="kv-cell">
-                <div class="kv-lbl">ATR Spacing · Dyn TP</div>
-                <div id="railSpacingTp" class="kv-val cyan">0.00% · 0.00%</div>
-                <div id="railNextQty" class="kv-sub">Next Shot: 0.012 ETH</div>
-              </div>
-              <div class="kv-cell">
-                <div class="kv-lbl">Realized Cashflow</div>
-                <div id="botRealized" class="kv-val pos">+0.00 USDC</div>
-                <div id="closedCntTag" class="kv-sub">0 closed</div>
-              </div>
-              <div class="kv-cell">
-                <div class="kv-lbl">Unrealized MTM</div>
-                <div id="botUpnl" class="kv-val">+0.00 USDC</div>
-                <div id="botMtmLine" class="kv-sub">Total MTM: +0.00</div>
+
+              <div class="kv-grid">
+                <div class="kv-cell" style="border-left-color:var(--plasma-green);">
+                  <div class="kv-lbl">Pending / Target BUY</div>
+                  <div id="railTargetBuy" class="kv-val pos">$0.00</div>
+                  <div id="railBuyDist" class="kv-sub">Dist: -</div>
+                </div>
+                <div class="kv-cell" style="border-left-color:var(--ion-cyan);">
+                  <div class="kv-lbl">ATR Spacing · Dyn TP</div>
+                  <div id="railSpacingTp" class="kv-val cyan">0.00% · 0.00%</div>
+                  <div id="railNextQty" class="kv-sub">Shot: 0.012 ETH</div>
+                </div>
+                <div class="kv-cell" style="border-left-color:var(--plasma-green);">
+                  <div class="kv-lbl">Realized Cashflow</div>
+                  <div id="botRealized" class="kv-val pos">+0.00 USDC</div>
+                  <div id="closedCntTag" class="kv-sub">0 closed</div>
+                </div>
+                <div class="kv-cell" style="border-left-color:var(--solar-gold);">
+                  <div class="kv-lbl">Unrealized MTM</div>
+                  <div id="botUpnl" class="kv-val">+0.00 USDC</div>
+                  <div id="botMtmLine" class="kv-sub">Total MTM: +0.00</div>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="panel">
-            <div class="sec-head">
-              <span class="sec-title">Thruster Capacity &amp; Wallet</span>
-              <span id="accModeTag" class="pill">READ-ONLY</span>
-            </div>
-            <div id="dbSyncTag" class="sec-sub cyan" style="margin-top:4px;"></div>
-            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;">
-              <span class="muted" style="font-size:12px;">Bot Exposure Cap</span>
-              <span id="botQty" class="mono" style="font-weight:700;">0.000 / 0.20 ETH</span>
-            </div>
-            <div class="meter-track"><div id="capFill" class="meter-fill" style="width:0%;"></div></div>
-            <div id="botUtilLine" class="sec-sub">Inv $0.00 + Pend $0.00 (0.0%)</div>
-
-            <div class="kv-grid">
-              <div class="kv-cell">
-                <div class="kv-lbl">Account Equity</div>
-                <div id="accEquity" class="kv-val">READ-ONLY</div>
-                <div id="accWalletLine" class="kv-sub">KillSwitch: Normal</div>
+          <!-- ARC REACTOR EXPOSURE CORE & MIRROR STATUS -->
+          <div class="hud-shell">
+            <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+            <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+            <div class="hud-panel green-accent">
+              <div class="sec-head" style="margin-bottom:4px;">
+                <span class="sec-tag">// REACTOR EXPOSURE CORE</span>
+                <span id="accModeTag" class="hud-badge">READ-ONLY</span>
               </div>
-              <div class="kv-cell">
-                <div class="kv-lbl">Available / Sim</div>
-                <div id="accAvail" class="kv-val cyan">0 sim</div>
-                <div id="accPosLine" class="kv-sub">WS Ticks: 0</div>
+              <div id="dbSyncTag" class="sec-sub cyan" style="font-size:10px;"></div>
+
+              <div class="reactor-row">
+                <div class="reactor-ring" title="Bot Exposure Capacity Arc Reactor">
+                  <svg viewBox="0 0 100 100" fill="none">
+                    <circle cx="50" cy="50" r="45" stroke="rgba(0,240,255,0.22)" stroke-width="1.2" stroke-dasharray="6 4" class="spin-cw"/>
+                    <circle cx="50" cy="50" r="36" stroke="rgba(0,240,255,0.12)" stroke-width="7"/>
+                    <circle id="reactorArc" cx="50" cy="50" r="36" stroke="#00f0ff" stroke-width="7" stroke-linecap="butt"
+                      stroke-dasharray="226.2" stroke-dashoffset="226.2" transform="rotate(-90 50 50)"
+                      style="transition:stroke-dashoffset 260ms ease, stroke 260ms ease; filter:drop-shadow(0 0 6px rgba(0,240,255,0.6));"/>
+                  </svg>
+                  <div class="reactor-center">
+                    <div id="reactorPctVal" class="reactor-pct">0%</div>
+                    <div class="reactor-sub">CAP LOAD</div>
+                  </div>
+                </div>
+
+                <div style="display:flex;flex-direction:column;gap:5px;">
+                  <div>
+                    <div class="kv-lbl">EXPOSURE CAP</div>
+                    <div id="botQty" class="mono" style="font-size:14px;font-weight:800;color:var(--ink-starlight);">0.000 / 0.20 ETH</div>
+                    <div id="botUtilLine" class="sec-sub" style="font-size:10px;">Inv $0.00 + Pend $0.00</div>
+                  </div>
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:5px;">
+                    <div class="panel-inset" style="padding:5px 7px;">
+                      <div class="kv-lbl">EQUITY</div>
+                      <div id="accEquity" class="mono" style="font-size:11px;font-weight:700;">READ-ONLY</div>
+                      <div id="accWalletLine" class="kv-sub" style="font-size:9px;">KS: Normal</div>
+                    </div>
+                    <div class="panel-inset" style="padding:5px 7px;">
+                      <div class="kv-lbl">FEED / SIM</div>
+                      <div id="accAvail" class="mono cyan" style="font-size:11px;font-weight:700;">0 sim</div>
+                      <div id="accPosLine" class="kv-sub" style="font-size:9px;">Ticks: 0</div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          <div class="panel">
-            <div class="sec-head">
-              <span class="sec-title">Quick Flight Tuning</span>
-              <span id="capBaseTag" class="sec-sub">Base $750</span>
-            </div>
-            <div class="inline-controls">
-              <div>
-                <label for="liveSizeMode">Sizing Mode</label>
-                <select id="liveSizeMode">
-                  <option value="true">Notional (USDC)</option>
-                  <option value="false">Fixed ETH</option>
-                </select>
+          <!-- QUICK THRUSTER TUNING -->
+          <div class="hud-shell">
+            <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+            <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+            <div class="hud-panel">
+              <div class="sec-head" style="margin-bottom:4px;">
+                <span class="sec-tag">// THRUSTER TUNING</span>
+                <span id="capBaseTag" class="hud-badge cyan">BASE $2,600</span>
               </div>
-              <div>
-                <label for="liveSizeVal">Size Value</label>
-                <input id="liveSizeVal" type="number" step="0.5" value="20.5">
+              <div class="inline-controls">
+                <div>
+                  <label for="liveSizeMode">Sizing Mode</label>
+                  <select id="liveSizeMode">
+                    <option value="true">Notional (USDC)</option>
+                    <option value="false">Fixed ETH</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="liveSizeVal">Size Value</label>
+                  <input id="liveSizeVal" type="number" step="0.5" value="20.5">
+                </div>
+                <div>
+                  <label for="liveTpMode">TP Policy</label>
+                  <select id="liveTpMode">
+                    <option value="net_dyn">Dyn (net_dyn)</option>
+                    <option value="fixed">Fixed (%)</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="liveSpeedSel">Loop Cadence</label>
+                  <select id="liveSpeedSel">
+                    <option value="0.25">0.25s</option>
+                    <option value="0.5">0.50s</option>
+                    <option value="1">1.00s</option>
+                    <option value="2">2.00s</option>
+                  </select>
+                </div>
               </div>
-              <div>
-                <label for="liveTpMode">TP Policy</label>
-                <select id="liveTpMode">
-                  <option value="net_dyn">Dyn (net_dyn)</option>
-                  <option value="fixed">Fixed (%)</option>
-                </select>
+              <div style="display:flex;gap:8px;margin-top:9px;">
+                <button id="btnSaveTuning" class="btn btn-ion" style="flex:1;" type="button">บันทึกค่า SIZING &amp; SPEED</button>
+                <button id="btnRefreshNow" class="btn" type="button">SYNC</button>
               </div>
-              <div>
-                <label for="liveSpeedSel">Loop Cadence</label>
-                <select id="liveSpeedSel">
-                  <option value="0.25">0.25s</option>
-                  <option value="0.5">0.50s</option>
-                  <option value="1">1.00s</option>
-                  <option value="2">2.00s</option>
-                </select>
-              </div>
-            </div>
-            <div style="display:flex;gap:8px;margin-top:10px;">
-              <button id="btnSaveTuning" class="btn btn-ion" style="flex:1;" type="button">บันทึกค่า Sizing &amp; Speed</button>
-              <button id="btnRefreshNow" class="btn" type="button">Sync</button>
             </div>
           </div>
         </aside>
@@ -1148,78 +1366,97 @@
     <!-- ==================== VIEW 2: ANALYTICS & PORTFOLIO ==================== -->
     <section id="viewAnalytics" class="hidden">
       <div class="charts-grid-3">
-        <div class="panel">
-          <div class="sec-head"><h2 class="sec-title">Weekly Realized Cashflow</h2><span id="subWeekly" class="sec-sub">Mean: $0.00/wk</span></div>
-          <div class="chart-box"><canvas id="chartWeekly"></canvas></div>
+        <div class="hud-shell"><span class="hud-bracket tl"></span><span class="hud-bracket br"></span>
+          <div class="hud-panel">
+            <div class="sec-head"><h2 class="sec-title">Weekly Realized Cashflow</h2><span id="subWeekly" class="sec-sub">Mean: $0.00/wk</span></div>
+            <div class="chart-box"><canvas id="chartWeekly"></canvas></div>
+          </div>
         </div>
-        <div class="panel">
-          <div class="sec-head"><h2 class="sec-title">Accumulated Realized CF</h2><span class="sec-sub">Closed Profit Only</span></div>
-          <div class="chart-box"><canvas id="chartAccCf"></canvas></div>
+        <div class="hud-shell"><span class="hud-bracket tl"></span><span class="hud-bracket br"></span>
+          <div class="hud-panel green-accent">
+            <div class="sec-head"><h2 class="sec-title">Accumulated Realized CF</h2><span class="sec-sub">Closed Profit Only</span></div>
+            <div class="chart-box"><canvas id="chartAccCf"></canvas></div>
+          </div>
         </div>
-        <div class="panel">
-          <div class="sec-head"><h2 class="sec-title">Equity Returns vs ETH</h2><span id="subEqEth" class="sec-sub">Bot (Cyan) vs ETH (Amber)</span></div>
-          <div class="chart-box"><canvas id="chartEqEth"></canvas></div>
+        <div class="hud-shell"><span class="hud-bracket tl"></span><span class="hud-bracket br"></span>
+          <div class="hud-panel">
+            <div class="sec-head"><h2 class="sec-title">Equity Returns vs ETH</h2><span id="subEqEth" class="sec-sub">Bot (Cyan) vs ETH (Gold)</span></div>
+            <div class="chart-box"><canvas id="chartEqEth"></canvas></div>
+          </div>
         </div>
       </div>
 
       <div class="charts-grid-2">
-        <div class="panel">
-          <div class="sec-head"><h2 class="sec-title">Capital Utilization ($)</h2><span id="subCapUtil" class="sec-sub">Util 0.0%</span></div>
-          <div class="chart-box"><canvas id="chartCapUtil"></canvas></div>
+        <div class="hud-shell"><span class="hud-bracket tl"></span><span class="hud-bracket br"></span>
+          <div class="hud-panel amber-accent">
+            <div class="sec-head"><h2 class="sec-title">Capital Utilization ($)</h2><span id="subCapUtil" class="sec-sub">Util 0.0%</span></div>
+            <div class="chart-box"><canvas id="chartCapUtil"></canvas></div>
+          </div>
         </div>
-        <div class="panel">
-          <div class="sec-head"><h2 class="sec-title">Executed Buy / Sell Volume</h2><span id="subVol" class="sec-sub">0.000 ETH</span></div>
-          <div class="chart-box"><canvas id="chartVolume"></canvas></div>
+        <div class="hud-shell"><span class="hud-bracket tl"></span><span class="hud-bracket br"></span>
+          <div class="hud-panel">
+            <div class="sec-head"><h2 class="sec-title">Executed Buy / Sell Volume</h2><span id="subVol" class="sec-sub">0.000 ETH</span></div>
+            <div class="chart-box"><canvas id="chartVolume"></canvas></div>
+          </div>
         </div>
       </div>
 
-      <div class="panel" style="margin-top:12px;">
-        <div class="form-grid-4">
-          <div class="panel-inset"><div class="kv-lbl">Realized Beta vs ETH</div><div id="kpiRealBeta" class="kv-val cyan">0.000</div><div id="kpiSamples" class="kv-sub">0 snapshots</div></div>
-          <div class="panel-inset"><div class="kv-lbl">Instant Exposure Beta</div><div id="kpiInstBeta" class="kv-val">0.000</div><div id="kpiCorr" class="kv-sub">Corr vs ETH: 0.000</div></div>
-          <div class="panel-inset"><div class="kv-lbl">Turnover &amp; Fees</div><div id="kpiVolFees" class="kv-sub" style="margin-top:4px;font-size:11.5px;color:var(--ink-starlight);">-</div></div>
-          <div class="panel-inset"><div class="kv-lbl">Zone Corridor</div><div id="kpiZoneRange" class="kv-val">$1,000 – $2,000</div><div id="botBetaLine" class="kv-sub">Signal: -</div></div>
+      <div class="hud-shell" style="margin-top:12px;">
+        <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+        <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+        <div class="hud-panel">
+          <div class="form-grid-4">
+            <div class="panel-inset"><div class="kv-lbl">Realized Beta vs ETH</div><div id="kpiRealBeta" class="kv-val cyan">0.000</div><div id="kpiSamples" class="kv-sub">0 snapshots</div></div>
+            <div class="panel-inset"><div class="kv-lbl">Instant Exposure Beta</div><div id="kpiInstBeta" class="kv-val">0.000</div><div id="kpiCorr" class="kv-sub">Corr vs ETH: 0.000</div></div>
+            <div class="panel-inset"><div class="kv-lbl">Turnover &amp; Fees</div><div id="kpiVolFees" class="kv-sub" style="margin-top:4px;font-size:11px;color:var(--ink-starlight);">-</div></div>
+            <div class="panel-inset"><div class="kv-lbl">Zone Corridor</div><div id="kpiZoneRange" class="kv-val">$1,000 – $2,000</div><div id="botBetaLine" class="kv-sub">Signal: -</div></div>
+          </div>
         </div>
       </div>
     </section>
 
     <!-- ==================== VIEW 3: SECTOR HEATMAP ==================== -->
     <section id="viewSectors" class="hidden">
-      <div class="panel">
-        <div class="sec-head">
-          <div>
-            <h2 class="sec-title">Order Price-Zone Combat Heatmap</h2>
-            <div id="secTotalBadge" class="sec-sub">0 Entries · 0 Exits · 0 Sectors</div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
-            <div class="tf-group">
-              <button class="tf-btn sec-step-btn" data-step="5" type="button">$5</button>
-              <button class="tf-btn sec-step-btn" data-step="10" type="button">$10</button>
-              <button class="tf-btn sec-step-btn active" data-step="20" type="button">$20</button>
-              <button class="tf-btn sec-step-btn" data-step="50" type="button">$50</button>
+      <div class="hud-shell">
+        <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+        <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+        <div class="hud-panel amber-accent">
+          <div class="sec-head">
+            <div>
+              <div class="sec-tag">// SEC-06 · COMBAT DENSITY SCANNER</div>
+              <h2 class="sec-title">Order Price-Zone Combat Heatmap</h2>
+              <div id="secTotalBadge" class="sec-sub">0 Entries · 0 Exits · 0 Sectors</div>
             </div>
-            <div class="tf-group">
-              <button class="tf-btn sec-filter-btn active" data-filter="all" type="button">All</button>
-              <button class="tf-btn sec-filter-btn" data-filter="hot" type="button">HOT / HIGH</button>
-              <button class="tf-btn sec-filter-btn" data-filter="holding" type="button">Holding</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <div class="tf-group">
+                <button class="tf-btn sec-step-btn" data-step="5" type="button">$5</button>
+                <button class="tf-btn sec-step-btn" data-step="10" type="button">$10</button>
+                <button class="tf-btn sec-step-btn active" data-step="20" type="button">$20</button>
+                <button class="tf-btn sec-step-btn" data-step="50" type="button">$50</button>
+              </div>
+              <div class="tf-group">
+                <button class="tf-btn sec-filter-btn active" data-filter="all" type="button">ALL</button>
+                <button class="tf-btn sec-filter-btn" data-filter="hot" type="button">HOT / HIGH</button>
+                <button class="tf-btn sec-filter-btn" data-filter="holding" type="button">HOLDING</button>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div class="form-grid-4" style="margin-top:12px;">
-          <div class="panel-inset"><div class="kv-lbl">Point of Control (POC)</div><div id="secPocVal" class="kv-val amber">-</div><div id="secPocSub" class="kv-sub">รอข้อมูลออเดอร์</div></div>
-          <div class="panel-inset"><div class="kv-lbl">Top Harvest Sector</div><div id="secCfVal" class="kv-val pos">-</div><div id="secCfSub" class="kv-sub">รอไม้ปิดกำไร</div></div>
-          <div class="panel-inset"><div class="kv-lbl">Heaviest Holding</div><div id="secHoldVal" class="kv-val cyan">Clear</div><div id="secHoldSub" class="kv-sub">ไม่มีไม้ค้าง</div></div>
-          <div class="panel-inset"><div class="kv-lbl">Active Battle Span</div><div id="secSpanVal" class="kv-val">-</div><div id="secSpanSub" class="kv-sub">-</div></div>
-        </div>
+          <div class="form-grid-4" style="margin-top:10px;">
+            <div class="panel-inset"><div class="kv-lbl">Point of Control (POC)</div><div id="secPocVal" class="kv-val amber">-</div><div id="secPocSub" class="kv-sub">รอข้อมูลออเดอร์</div></div>
+            <div class="panel-inset"><div class="kv-lbl">Top Harvest Sector</div><div id="secCfVal" class="kv-val pos">-</div><div id="secCfSub" class="kv-sub">รอไม้ปิดกำไร</div></div>
+            <div class="panel-inset"><div class="kv-lbl">Heaviest Holding</div><div id="secHoldVal" class="kv-val cyan">Clear</div><div id="secHoldSub" class="kv-sub">ไม่มีไม้ค้าง</div></div>
+            <div class="panel-inset"><div class="kv-lbl">Active Battle Span</div><div id="secSpanVal" class="kv-val">-</div><div id="secSpanSub" class="kv-sub">-</div></div>
+          </div>
 
-        <div class="sector-grid">
-          <div class="panel-inset" style="min-height:360px;"><canvas id="chartSectorMap" style="width:100%;height:360px;display:block;"></canvas></div>
-          <div class="tbl-wrap" style="max-height:380px;overflow-y:auto;">
-            <table>
-              <thead><tr><th>Zone ($)</th><th>Tier</th><th>Share</th><th>Entry</th><th>Exit</th><th>Hold ETH</th><th>Net CF</th></tr></thead>
-              <tbody id="sectorTableBody"></tbody>
-            </table>
+          <div class="sector-grid">
+            <div class="panel-inset" style="min-height:360px;"><canvas id="chartSectorMap" style="width:100%;height:360px;display:block;"></canvas></div>
+            <div class="tbl-wrap" style="max-height:382px;">
+              <table>
+                <thead><tr><th>Sector</th><th>Heat</th><th>Entries</th><th>Exits</th><th>Holding</th><th>Realized CF</th></tr></thead>
+                <tbody id="secTableBody"></tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -1227,37 +1464,56 @@
 
     <!-- ==================== VIEW 4: SETTINGS, CAPITAL & KILL SWITCH ==================== -->
     <section id="viewSettings" class="hidden">
-      <div class="charts-grid-2" style="margin-top:0;">
-        <div class="panel">
-          <div class="sec-head"><h2 class="sec-title">Capital Base &amp; Exposure Cap</h2><span id="capCostUtilBadge" class="pill cyan">Cost Util: 0.0%</span></div>
-          <div id="capSummaryLine" class="sec-sub" style="margin:6px 0 12px;">-</div>
-          <div class="form-grid-3">
-            <div><label for="capAmtInput">Amount (USDC)</label><input id="capAmtInput" type="number" step="10" placeholder="เช่น 500"></div>
-            <div><label for="capNoteInput">Note</label><input id="capNoteInput" type="text" placeholder="เติมทุน / ปรับฐาน"></div>
-            <div><label for="liveCapInput">Max Cap (ETH)</label><input id="liveCapInput" type="number" step="0.01" value="0.20"></div>
+      <div class="charts-grid-2">
+        <div class="hud-shell">
+          <span class="hud-bracket tl"></span><span class="hud-bracket br"></span>
+          <div class="hud-panel">
+            <div class="sec-head">
+              <div>
+                <div class="sec-tag">// SEC-07 · CAPITAL REACTOR</div>
+                <h2 class="sec-title">Capital Base &amp; Exposure Cap</h2>
+              </div>
+              <span id="capCostUtilBadge" class="hud-badge cyan">Cost Util: 0.0%</span>
+            </div>
+            <div id="capSummaryLine" class="sec-sub" style="margin-bottom:10px;">-</div>
+            <div class="form-grid-2">
+              <div><label for="capAmtInput">จำนวนเงิน USDC</label><input id="capAmtInput" type="number" step="50" placeholder="เช่น 500"></div>
+              <div><label for="capNoteInput">หมายเหตุ</label><input id="capNoteInput" type="text" placeholder="topup / set_base"></div>
+            </div>
+            <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+              <button id="btnAddCapital" class="btn btn-green" type="button">+ เพิ่มต้นทุนบอท</button>
+              <button id="btnSetCapital" class="btn" type="button">ตั้งฐานต้นทุนใหม่</button>
+            </div>
+            <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--hud-line-dim);display:flex;gap:8px;align-items:flex-end;">
+              <div style="flex:1;"><label for="liveCapInput">Max Bot Cap (ETH)</label><input id="liveCapInput" type="number" step="0.01" value="0.20"></div>
+              <button id="btnSaveCapQty" class="btn btn-ion" type="button">อัปเดต Max Cap</button>
+            </div>
+            <div id="capLogBox" class="event-feed" style="margin-top:12px;max-height:150px;"></div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;">
-            <button id="btnAddCapital" class="btn btn-plasma" type="button">+ เพิ่มต้นทุนบอท</button>
-            <button id="btnSetCapital" class="btn" type="button">ตั้งฐานใหม่</button>
-            <button id="btnSaveCapQty" class="btn btn-ion" type="button">อัปเดต Max Cap ETH</button>
-          </div>
-          <div id="capLogBox" class="event-feed" style="margin-top:12px;max-height:160px;"></div>
         </div>
 
-        <div class="panel">
-          <div class="sec-head"><h2 class="sec-title">Kill Switch &amp; RiskGate Kernel</h2><span id="ksStatusPill" class="pill green">Normal</span></div>
-          <p class="muted" style="margin:8px 0 12px;font-size:12px;">
-            ทุกคำสั่งซื้อ/ขายต้องผ่าน Compile-time Type-State <span class="mono cyan">ApprovedOrder</span> (ห้าม Naked Short, ล็อก Prefix <span class="mono">Z1B218</span>, Watchdog 5 วิ).
-          </p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button id="btnKsNormal" class="btn btn-plasma" type="button">Normal (เปิดระบบ)</button>
-            <button id="btnKsSoft" class="btn btn-amber" type="button">Soft Kill (หยุดซื้อ คง TP)</button>
-            <button id="btnKsHard" class="btn btn-danger" type="button">Hard Kill (หยุดทุกคำสั่ง)</button>
-          </div>
-
-          <div class="panel-inset" style="margin-top:14px;">
-            <div class="sec-head"><span class="sec-title">Runtime Engine Status</span><span id="rtModeTag" class="pill cyan">-</span></div>
-            <div id="rtSummaryText" class="sec-sub" style="margin-top:6px;">-</div>
+        <div class="hud-shell">
+          <span class="hud-bracket tl"></span><span class="hud-bracket br"></span>
+          <div class="hud-panel red-accent">
+            <div class="sec-head">
+              <div>
+                <div class="sec-tag">// EMERGENCY INTERLOCK</div>
+                <h2 class="sec-title">Kill Switch &amp; RiskGate Kernel</h2>
+              </div>
+              <span id="ksStatusPill" class="hud-badge green">Normal</span>
+            </div>
+            <div class="sec-sub" style="margin-bottom:12px;">
+              Compile-time RiskGate บังคับเพดาน Exposure, Prefix Guard (`Z1B218`), และ Stale-Feed Watchdog (&gt;5s) ทุกออเดอร์
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px;">
+              <button id="btnKsNormal" class="btn btn-green" type="button">Normal (เปิดระบบ)</button>
+              <button id="btnKsSoft" class="btn btn-amber" type="button">SoftKillCarry (หยุดซื้อ · ปล่อย TP)</button>
+              <button id="btnKsHard" class="btn btn-danger" type="button">HardKillAll (หยุดฉุกเฉิน)</button>
+            </div>
+            <div class="panel-inset">
+              <div class="sec-head" style="margin-bottom:4px;"><span class="sec-title">Runtime Engine Status</span><span id="rtModeTag" class="hud-badge cyan">RUST</span></div>
+              <div id="rtSummaryText" class="mono muted" style="font-size:11px;line-height:1.6;"></div>
+            </div>
           </div>
         </div>
       </div>
@@ -1266,40 +1522,49 @@
 </div>
 
 <!-- ==================== LIVE API CONNECT MODAL ==================== -->
-<div id="connectModal" class="modal-backdrop hidden">
-  <div class="modal-card">
-    <div class="cockpit-head">
-      <div>
-        <h2 class="brand-title">เชื่อมต่อ Binance API (RAM-Only Zeroized)</h2>
-        <div class="brand-sub">กรอกเฉพาะเมื่อพร้อมรัน Canary / Live · หากบอท Python 8787 ยังรันอยู่ กรุณาหยุดฝั่ง Python ก่อนเพื่อป้องกันออเดอร์ชนกัน</div>
+<div id="connectModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+  <div class="modal-card hud-shell">
+    <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+    <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+    <div class="hud-panel">
+      <div class="sec-head">
+        <div>
+          <div class="sec-tag">// LIVE EXCHANGE UPLINK</div>
+          <h2 id="modalTitle" class="sec-title">เชื่อมต่อ Binance API สำหรับรันจริง</h2>
+        </div>
+        <button id="btnCloseModal" class="btn btn-sm" type="button">ปิด</button>
       </div>
-      <button id="btnCloseModal" class="btn btn-sm" type="button">ปิด</button>
-    </div>
-    <div id="modalErr" class="err-banner hidden"></div>
-    <div class="form-grid-3" style="margin-bottom:10px;">
-      <div>
-        <label for="mAccountType">Account Mode</label>
-        <select id="mAccountType">
-          <option value="PORTFOLIO_MARGIN">Portfolio Margin (PAPI)</option>
-          <option value="STANDARD">Standard USD-M (FAPI)</option>
-          <option value="TESTNET">USD-M Testnet</option>
-        </select>
+      <div class="sec-sub" style="margin-bottom:12px;">
+        API Key / Secret ถูกเก็บใน RAM-only (`ZeroizedCredentials`) ไม่เขียนลงดิสก์ และป้องกันออเดอร์มือของคุณด้วย `MANAGED_ONLY` Prefix Guard
       </div>
-      <div><label for="mMaxCap">Max Cap (ETH)</label><input id="mMaxCap" type="number" step="0.01" value="0.20"></div>
-      <div><label for="mCapital">Capital Base ($)</label><input id="mCapital" type="number" step="10" value="750"></div>
-    </div>
-    <div class="form-grid-2" style="margin-bottom:14px;">
-      <div><label for="mApiKey">API Key</label><input id="mApiKey" type="password" autocomplete="off" placeholder="Binance API Key"></div>
-      <div><label for="mApiSecret">API Secret</label><input id="mApiSecret" type="password" autocomplete="off" placeholder="Binance API Secret"></div>
-    </div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;">
-      <button id="btnModalCancel" class="btn" type="button">ยกเลิก</button>
-      <button id="btnModalSubmit" class="btn btn-ion" type="button">เชื่อมต่อ API ทันที</button>
+      <div id="modalErr" class="err-banner hidden"></div>
+      <div class="form-grid-2" style="margin-bottom:10px;">
+        <div><label for="mApiKey">Binance API Key</label><input id="mApiKey" type="password" autocomplete="off"></div>
+        <div><label for="mApiSecret">Binance API Secret</label><input id="mApiSecret" type="password" autocomplete="off"></div>
+      </div>
+      <div class="form-grid-3" style="margin-bottom:14px;">
+        <div>
+          <label for="mAccountType">Account Mode</label>
+          <select id="mAccountType">
+            <option value="PORTFOLIO_MARGIN">Portfolio Margin (PAPI)</option>
+            <option value="STANDARD">Standard USD-M (FAPI)</option>
+            <option value="TESTNET">Testnet</option>
+          </select>
+        </div>
+        <div><label for="mMaxCap">Max Cap (ETH)</label><input id="mMaxCap" type="number" step="0.01" value="0.20"></div>
+        <div><label for="mCapital">Capital Base ($)</label><input id="mCapital" type="number" step="50" value="2600"></div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button id="btnModalCancel" class="btn" type="button">ยกเลิก</button>
+        <button id="btnModalSubmit" class="btn btn-ion" type="button">เชื่อมต่อ API ทันที</button>
+      </div>
     </div>
   </div>
 </div>
 
 <div id="toast" class="toast hidden"></div>
+
+</div><!-- /.app-layer -->
 
 <script>
 (function () {
@@ -1354,6 +1619,101 @@
     toastTimer = setTimeout(function () { el.classList.add("hidden"); }, 3200);
   }
 
+  /* ==================== DEEP COSMIC STARFIELD & ORBITAL HORIZON CANVAS ==================== */
+  (function initSpaceCanvas() {
+    var c = $("spaceBgCanvas");
+    if (!c) return;
+    var ctx = c.getContext("2d");
+    var stars = [];
+    var reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var w = 0, h = 0, tick = 0;
+
+    function resize() {
+      w = c.width = window.innerWidth;
+      h = c.height = window.innerHeight;
+      if (!stars.length) {
+        for (var i = 0; i < 95; i++) {
+          stars.push({
+            x: Math.random() * w,
+            y: Math.random() * h,
+            r: 0.5 + Math.random() * 1.4,
+            s: 0.08 + Math.random() * 0.25,
+            a: 0.2 + Math.random() * 0.65,
+            p: Math.random() * Math.PI * 2,
+            tint: i % 5 === 0 ? "#00f0ff" : (i % 7 === 0 ? "#a855f7" : "#d8f3ff")
+          });
+        }
+      }
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    function frame() {
+      tick += 0.015;
+      ctx.clearRect(0, 0, w, h);
+
+      // Subtle Perspective Cyber-Horizon Grid at bottom
+      ctx.save();
+      var horizY = h * 0.72;
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.055)";
+      ctx.lineWidth = 1;
+      for (var row = 0; row <= 6; row++) {
+        var frac = Math.pow(row / 6, 1.7);
+        var gy = horizY + frac * (h - horizY);
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(w, gy);
+        ctx.stroke();
+      }
+      var cols = 14;
+      for (var col = -cols; col <= cols; col++) {
+        var xTop = w / 2 + col * (w * 0.045);
+        var xBot = w / 2 + col * (w * 0.14);
+        ctx.beginPath();
+        ctx.moveTo(xTop, horizY);
+        ctx.lineTo(xBot, h);
+        ctx.stroke();
+      }
+
+      // Faint Celestial Orbital Vector Rings in top-right void
+      var rx = w * 0.88, ry = h * 0.18;
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.05)";
+      ctx.beginPath(); ctx.arc(rx, ry, 190, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([6, 10]);
+      ctx.beginPath(); ctx.arc(rx, ry, 250, tick * 0.15, tick * 0.15 + Math.PI * 1.5); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // Parallax Drifting Starfield
+      for (var i = 0; i < stars.length; i++) {
+        var st = stars[i];
+        if (!reduceMotion) {
+          st.y += st.s;
+          if (st.y > h) { st.y = 0; st.x = Math.random() * w; }
+        }
+        var alpha = st.a * (0.65 + 0.35 * Math.sin(tick * 1.8 + st.p));
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = st.tint;
+        ctx.beginPath();
+        ctx.arc(st.x, st.y, st.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      if (!reduceMotion) requestAnimationFrame(frame);
+    }
+    frame();
+  })();
+
+  /* Live UTC Mission Clock */
+  setInterval(function () {
+    var el = $("missionClock");
+    if (el) {
+      var iso = new Date().toISOString();
+      el.textContent = "UTC " + iso.slice(11, 19);
+    }
+  }, 1000);
+
   async function apiPost(path, payload) {
     var resp = await fetch(path, {
       method: "POST",
@@ -1382,7 +1742,7 @@
     return { ctx: ctx, w: w, h: h };
   }
 
-  /* ==================== SIGNATURE ORBITAL MARKET CANDLESTICK CHART ==================== */
+  /* ==================== SEC-01: NEON PLASMA CANDLESTICK CHART ==================== */
   function drawMarketChart() {
     var box = prepCanvas("chartMarket");
     if (!box) return;
@@ -1394,14 +1754,13 @@
 
     var allBars = (cd && cd.candles) ? cd.candles.slice() : [];
     if (allBars.length === 0) {
-      ctx.fillStyle = "#728fb3";
-      ctx.font = "12px " + getComputedStyle(document.body).getPropertyValue("--font-mono");
+      ctx.fillStyle = "#00f0ff";
+      ctx.font = "12px Consolas, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("กำลังรับข้อมูลแท่งเทียนสดจาก Binance WebSocket...", w / 2, h / 2);
+      ctx.fillText("ESTABLISHING BINANCE KLINE UPLINK...", w / 2, h / 2);
       return;
     }
 
-    // Live-patch the rightmost candle with freshest WebSocket mark price
     var livePx = Number(tel.mark_price || tel.last_price || (cd && cd.live_price) || 0);
     if (livePx > 0 && allBars.length > 0) {
       var lastB = Object.assign({}, allBars[allBars.length - 1]);
@@ -1438,17 +1797,11 @@
       }
       for (var t = 0; t < openTps.length; t++) {
         var tp = Number(openTps[t].tp_price || 0);
-        if (tp > 0) {
-          minP = Math.min(minP, tp);
-          maxP = Math.max(maxP, tp);
-        }
+        if (tp > 0) { minP = Math.min(minP, tp); maxP = Math.max(maxP, tp); }
       }
       for (var hl = 0; hl < holdings.length; hl++) {
         var ep = Number(holdings[hl].avg_entry_price || 0);
-        if (ep > 0) {
-          minP = Math.min(minP, ep);
-          maxP = Math.max(maxP, ep);
-        }
+        if (ep > 0) { minP = Math.min(minP, ep); maxP = Math.max(maxP, ep); }
       }
     } else {
       for (var b2 = 0; b2 < pendingBuys.length; b2++) {
@@ -1467,79 +1820,90 @@
     minP -= padSpan;
     maxP += padSpan;
 
-    var padL = 14, padR = 84, padT = 34, padB = 26;
-    var plotW = Math.max(120, w - padL - padR);
-    var plotH = Math.max(100, h - padT - padB);
-    var py = function (px) { return padT + ((maxP - px) / Math.max(1e-9, maxP - minP)) * plotH; };
+    var padL = 12, padR = 72, padT = 36, padB = 26;
+    var plotW = w - padL - padR;
+    var plotH = h - padT - padB;
+    var volH = Math.min(48, plotH * 0.16);
 
-    // Subtle measurement coordinate lines (only inside measurement canvas)
-    ctx.strokeStyle = "rgba(130, 185, 255, 0.07)";
+    function py(price) {
+      return padT + ((maxP - price) / Math.max(1e-9, maxP - minP)) * plotH;
+    }
+
+    // Sci-Fi Holographic Coordinate Grid
+    ctx.strokeStyle = "rgba(0, 240, 255, 0.08)";
     ctx.lineWidth = 1;
     ctx.font = "10.5px Consolas, monospace";
-    ctx.fillStyle = "#728fb3";
-    ctx.textAlign = "left";
-    var gridRows = 5;
-    for (var g = 0; g <= gridRows; g++) {
-      var gy = padT + (plotH * g / gridRows);
-      var gPx = maxP - ((maxP - minP) * g / gridRows);
+    var gridSteps = 5;
+    for (var g = 0; g <= gridSteps; g++) {
+      var gy = padT + (plotH * g / gridSteps);
+      var gp = maxP - ((maxP - minP) * g / gridSteps);
       ctx.beginPath(); ctx.moveTo(padL, gy); ctx.lineTo(w - padR, gy); ctx.stroke();
-      ctx.fillText(gPx.toFixed(2), w - padR + 8, gy + 3.5);
+      ctx.fillStyle = "#5f83a8";
+      ctx.textAlign = "left";
+      ctx.fillText(gp.toFixed(2), w - padR + 7, gy + 3.5);
     }
 
-    // Zone High / Low corridor lines if inside visible range
-    var zLow = Number(cfg.zone_low || 1000), zHigh = Number(cfg.zone_high || 2000);
-    if (zLow >= minP && zLow <= maxP) {
-      var yl = py(zLow);
-      ctx.strokeStyle = "rgba(34, 211, 238, 0.35)";
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath(); ctx.moveTo(padL, yl); ctx.lineTo(w - padR, yl); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    if (zHigh >= minP && zHigh <= maxP) {
-      var yh = py(zHigh);
-      ctx.strokeStyle = "rgba(245, 158, 11, 0.35)";
-      ctx.setLineDash([4, 4]);
-      ctx.beginPath(); ctx.moveTo(padL, yh); ctx.lineTo(w - padR, yh); ctx.stroke();
-      ctx.setLineDash([]);
+    // Vertical Telemetry Coordinate Lines
+    var vLines = 6;
+    for (var vl = 1; vl < vLines; vl++) {
+      var vx = padL + (plotW * vl / vLines);
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.045)";
+      ctx.beginPath(); ctx.moveTo(vx, padT); ctx.lineTo(vx, padT + plotH); ctx.stroke();
     }
 
-    // Candlesticks + subtle volume bars
-    var stepX = plotW / Math.max(1, bars.length);
-    var candleW = Math.max(2, Math.min(11, stepX * 0.66));
+    // Zone corridor limits if in view
+    var zLow = Number(cfg.zone_low || 0);
+    var zHigh = Number(cfg.zone_high || 0);
+    [zLow, zHigh].forEach(function (zv) {
+      if (zv >= minP && zv <= maxP) {
+        var zy = py(zv);
+        ctx.save();
+        ctx.setLineDash([4, 6]);
+        ctx.strokeStyle = "rgba(0, 240, 255, 0.30)";
+        ctx.beginPath(); ctx.moveTo(padL, zy); ctx.lineTo(w - padR, zy); ctx.stroke();
+        ctx.restore();
+      }
+    });
+
+    // Volume + Neon Plasma Candlesticks
     var maxVol = 0;
     for (var v = 0; v < bars.length; v++) { if (bars[v].v > maxVol) maxVol = bars[v].v; }
+    var stepX = plotW / Math.max(1, bars.length);
+    var bodyW = Math.max(2, Math.min(11, stepX * 0.64));
+    var lastCandleX = padL;
 
     for (var k = 0; k < bars.length; k++) {
       var bar = bars[k];
-      var cx = padL + k * stepX + stepX / 2;
-      var bull = bar.c >= bar.o;
-      var col = bull ? "#10b981" : "#ef4444";
+      var cx = padL + k * stepX + stepX * 0.5;
+      lastCandleX = cx;
+      var up = bar.c >= bar.o;
+      var col = up ? "#00ffa3" : "#ff2a6d";
 
       if (maxVol > 0 && bar.v > 0) {
-        var vh = (bar.v / maxVol) * (plotH * 0.16);
-        ctx.fillStyle = bull ? "rgba(16,185,129,0.13)" : "rgba(239,68,68,0.13)";
-        ctx.fillRect(cx - candleW / 2, padT + plotH - vh, candleW, vh);
+        var vh = (bar.v / maxVol) * volH;
+        ctx.fillStyle = up ? "rgba(0, 255, 163, 0.16)" : "rgba(255, 42, 109, 0.16)";
+        ctx.fillRect(cx - bodyW * 0.45, padT + plotH - vh, Math.max(1.5, bodyW * 0.9), vh);
       }
 
+      var yH = py(bar.h), yL = py(bar.l), yO = py(bar.o), yC = py(bar.c);
+      ctx.save();
+      ctx.shadowColor = up ? "rgba(0, 255, 163, 0.42)" : "rgba(255, 42, 109, 0.42)";
+      ctx.shadowBlur = k >= bars.length - 12 ? 7 : 3;
       ctx.strokeStyle = col;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(cx, py(bar.h));
-      ctx.lineTo(cx, py(bar.l));
-      ctx.stroke();
+      ctx.lineWidth = 1.25;
+      ctx.beginPath(); ctx.moveTo(cx, yH); ctx.lineTo(cx, yL); ctx.stroke();
 
-      var yO = py(bar.o), yC = py(bar.c);
-      var top = Math.min(yO, yC);
-      var bodyH = Math.max(1.5, Math.abs(yC - yO));
       ctx.fillStyle = col;
-      ctx.fillRect(cx - candleW / 2, top, candleW, bodyH);
+      var topY = Math.min(yO, yC);
+      var bh = Math.max(1.8, Math.abs(yC - yO));
+      ctx.fillRect(cx - bodyW / 2, topY, bodyW, bh);
+      ctx.restore();
 
-      // X-axis timestamp ticks
       if (k === 0 || k === bars.length - 1 || k % Math.max(1, Math.floor(bars.length / 6)) === 0) {
         var dt = new Date(bar.t);
         var hh = String(dt.getUTCHours()).padStart(2, "0");
         var mm = String(dt.getUTCMinutes()).padStart(2, "0");
-        ctx.fillStyle = "#728fb3";
+        ctx.fillStyle = "#5f83a8";
         ctx.textAlign = "center";
         ctx.fillText(hh + ":" + mm + "Z", cx, h - 8);
       }
@@ -1550,43 +1914,39 @@
       var y = py(price);
       ctx.save();
       ctx.strokeStyle = color;
-      ctx.lineWidth = isPrimary ? 1.5 : 1.2;
-      if (dashed) ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.moveTo(padL, y);
-      ctx.lineTo(w - padR, y);
-      ctx.stroke();
+      ctx.shadowColor = color;
+      ctx.shadowBlur = isPrimary ? 8 : 4;
+      ctx.lineWidth = isPrimary ? 1.5 : 1.15;
+      if (dashed) ctx.setLineDash([7, 4]);
+      ctx.beginPath(); ctx.moveTo(padL, y); ctx.lineTo(w - padR, y); ctx.stroke();
       ctx.setLineDash([]);
+      ctx.shadowBlur = 0;
 
-      // Reticle diamond & opaque high-contrast HUD badge on left edge
       if (labelText) {
+        // Target Lock Reticle on left edge
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath(); ctx.arc(padL + 7, y, 4.5, 0, Math.PI * 2); ctx.stroke();
         ctx.fillStyle = color;
-        ctx.beginPath();
-        ctx.moveTo(padL + 6, y - 4);
-        ctx.lineTo(padL + 10, y);
-        ctx.lineTo(padL + 6, y + 4);
-        ctx.lineTo(padL + 2, y);
-        ctx.closePath();
-        ctx.fill();
+        ctx.beginPath(); ctx.arc(padL + 7, y, 1.8, 0, Math.PI * 2); ctx.fill();
 
-        ctx.font = "bold 10.5px Consolas, monospace";
-        var tw = ctx.measureText(labelText).width + 14;
+        ctx.font = "bold 10px Consolas, monospace";
+        var tw = ctx.measureText(labelText).width + 16;
         var badgeY = Math.max(padT + 4, Math.min(padT + plotH - 22, y - 22));
-        ctx.fillStyle = "#040a14";
-        ctx.fillRect(padL + 14, badgeY, tw, 19);
+        ctx.fillStyle = "#030917";
+        ctx.fillRect(padL + 16, badgeY, tw, 19);
         ctx.strokeStyle = color;
         ctx.lineWidth = 1;
-        ctx.strokeRect(padL + 14, badgeY, tw, 19);
+        ctx.strokeRect(padL + 16, badgeY, tw, 19);
         ctx.fillStyle = color;
         ctx.textAlign = "left";
-        ctx.fillText(labelText, padL + 21, badgeY + 13);
+        ctx.fillText(labelText, padL + 24, badgeY + 13);
       }
 
-      // Right price axis pill
       if (drawRightPill !== false) {
         ctx.fillStyle = color;
-        ctx.fillRect(w - padR + 2, y - 9, padR - 5, 18);
-        ctx.fillStyle = "#04070e";
+        ctx.fillRect(w - padR + 2, y - 9, padR - 4, 18);
+        ctx.fillStyle = "#02050d";
         ctx.font = "bold 10.5px Consolas, monospace";
         ctx.textAlign = "center";
         ctx.fillText(rightTag || price.toFixed(2), w - padR / 2, y + 3.5);
@@ -1601,24 +1961,30 @@
       if (hpx >= minP && hpx <= maxP) {
         var hy = py(hpx);
         ctx.save();
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.30)";
-        ctx.setLineDash([2, 4]);
+        ctx.strokeStyle = "rgba(0, 240, 255, 0.25)";
+        ctx.setLineDash([2, 5]);
         ctx.beginPath(); ctx.moveTo(padL, hy); ctx.lineTo(w - padR, hy); ctx.stroke();
         ctx.setLineDash([]);
-        ctx.fillStyle = "#38bdf8";
-        ctx.beginPath();
-        ctx.arc(w - padR - 14 - (hi % 4) * 9, hy, 3.5, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.fillStyle = "#00f0ff";
+        ctx.beginPath(); ctx.arc(w - padR - 14 - (hi % 4) * 9, hy, 3, 0, Math.PI * 2); ctx.fill();
         ctx.restore();
       }
     }
 
-    // 2. Live Mark Price Beam (Ion Cyan — drawn BEFORE order badges so beam never slices text)
+    // 2. Live Ion Mark Price Beam + Target Beacon Ring on latest bar
     if (livePx > 0) {
-      drawPriceVector(livePx, "#22d3ee", true, "", livePx.toFixed(2), true, true);
+      drawPriceVector(livePx, "#00f0ff", true, "", livePx.toFixed(2), true, true);
+      var my = py(livePx);
+      ctx.save();
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(lastCandleX, my, 7.5, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = "#00f0ff";
+      ctx.beginPath(); ctx.arc(lastCandleX, my, 2.8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
 
-    // 3. Open TP Target Vectors (Solar Amber)
+    // 3. Open TP Target Vectors (Solar Gold)
     var drawnTpY = [];
     for (var ti = 0; ti < openTps.length; ti++) {
       var tLot = openTps[ti];
@@ -1627,12 +1993,12 @@
         var ty = py(tpx);
         var tooClose = drawnTpY.some(function (prevY) { return Math.abs(prevY - ty) < 22; });
         var tLabel = tooClose ? "" : ("TP #" + tLot.lot_id + " · $" + tpx.toFixed(2) + " (" + Number(tLot.filled_buy_qty || 0).toFixed(3) + "E)");
-        drawPriceVector(tpx, "#f59e0b", true, tLabel, tpx.toFixed(2), false, true);
+        drawPriceVector(tpx, "#ffb800", true, tLabel, tpx.toFixed(2), false, true);
         drawnTpY.push(ty);
       }
     }
 
-    // 4. Pending BUY Vector (or Projected Target BUY when paused/shadow)
+    // 4. Pending BUY / Projected Target BUY (Hyper Plasma Green)
     var liveY = livePx > 0 ? py(livePx) : -999;
     if (pendingBuys.length > 0) {
       for (var pi = 0; pi < pendingBuys.length; pi++) {
@@ -1641,33 +2007,31 @@
         var dist = livePx > 0 ? (((ppx - livePx) / livePx) * 100).toFixed(2) + "%" : "";
         var showRight = Math.abs(py(ppx) - liveY) >= 18;
         drawPriceVector(
-          ppx,
-          "#10b981",
-          false,
-          "PENDING BUY #" + pb.lot_id + " · $" + ppx.toFixed(2) + " (" + Number(pb.target_qty || 0).toFixed(3) + "E · " + dist + ")",
-          ppx.toFixed(2),
-          true,
-          showRight
+          ppx, "#00ffa3", false,
+          "BUY LOCK #" + pb.lot_id + " · $" + ppx.toFixed(2) + " (" + Number(pb.target_qty || 0).toFixed(3) + "E · " + dist + ")",
+          ppx.toFixed(2), true, showRight
         );
       }
     } else if (projBuyPx > 0) {
       var sigPaused = Number(tel.signal_value || 0) <= 0;
       var pDist = livePx > 0 ? (((projBuyPx - livePx) / livePx) * 100).toFixed(2) + "%" : "";
-      var tagTxt = (sigPaused ? "PROJECTED BUY (PAUSED) · $" : "NEXT PENDING BUY · $") +
+      var tagTxt = (sigPaused ? "TARGET BUY (PAUSED) · $" : "NEXT BUY LOCK · $") +
         projBuyPx.toFixed(2) + " (" + fmt(tel.next_order_qty, 3) + "E · " + pDist + ")";
       var showProjRight = Math.abs(py(projBuyPx) - liveY) >= 18;
-      drawPriceVector(projBuyPx, "#10b981", true, tagTxt, projBuyPx.toFixed(2), true, showProjRight);
+      drawPriceVector(projBuyPx, "#00ffa3", true, tagTxt, projBuyPx.toFixed(2), true, showProjRight);
     }
 
-    // 5. Interactive Mouse Crosshair
+    // 5. Sci-Fi Targeting Crosshair
     lastChartMeta = { bars: bars, padL: padL, padR: padR, padT: padT, plotW: plotW, plotH: plotH, stepX: stepX, minP: minP, maxP: maxP, livePx: livePx, refBuy: pendingBuys.length ? Number(pendingBuys[0].target_buy_price) : projBuyPx };
     if (hoverPos && hoverPos.x >= padL && hoverPos.x <= w - padR && hoverPos.y >= padT && hoverPos.y <= padT + plotH) {
       ctx.save();
-      ctx.strokeStyle = "rgba(237, 245, 255, 0.28)";
-      ctx.setLineDash([3, 3]);
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.42)";
+      ctx.setLineDash([4, 4]);
       ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(hoverPos.x, padT); ctx.lineTo(hoverPos.x, padT + plotH); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(padL, hoverPos.y); ctx.lineTo(w - padR, hoverPos.y); ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath(); ctx.arc(hoverPos.x, hoverPos.y, 10, 0, Math.PI * 2); ctx.stroke();
       ctx.restore();
 
       var idx = Math.max(0, Math.min(bars.length - 1, Math.floor((hoverPos.x - padL) / stepX)));
@@ -1678,21 +2042,21 @@
       $("hudOhlc").textContent = "O " + hb.o.toFixed(2) + "  H " + hb.h.toFixed(2) + "  L " + hb.l.toFixed(2) + "  C " + hb.c.toFixed(2);
       if (lastChartMeta.refBuy > 0) {
         var dp = ((curPx - lastChartMeta.refBuy) / lastChartMeta.refBuy) * 100;
-        $("hudDist").textContent = "Cursor $" + curPx.toFixed(2) + " (" + (dp >= 0 ? "+" : "") + dp.toFixed(2) + "% vs Buy)";
+        $("hudDist").textContent = "CURSOR $" + curPx.toFixed(2) + " (" + (dp >= 0 ? "+" : "") + dp.toFixed(2) + "% vs BUY)";
       } else {
-        $("hudDist").textContent = "Cursor $" + curPx.toFixed(2);
+        $("hudDist").textContent = "CURSOR $" + curPx.toFixed(2);
       }
     } else {
       var lb = bars[bars.length - 1];
-      $("hudTime").textContent = "TF " + chartTf.toUpperCase() + " · " + bars.length + " bars";
+      $("hudTime").textContent = "TF " + chartTf.toUpperCase() + " · " + bars.length + " BARS";
       $("hudOhlc").textContent = "O " + lb.o.toFixed(2) + "  H " + lb.h.toFixed(2) + "  L " + lb.l.toFixed(2) + "  C " + lb.c.toFixed(2);
       $("hudDist").textContent = openTps.length
-        ? ("Open TP: " + openTps.length + (fitOrdersMode ? " (All Fitted)" : " · กด Fit All TP เพื่อดูบนกราฟ"))
-        : (pendingBuys.length ? ("Active Pending BUY: " + pendingBuys.length) : "Projected BUY Vector Active");
+        ? ("OPEN TP: " + openTps.length + (fitOrdersMode ? " [ALL FITTED]" : " · กด FIT ALL TP เพื่อซูมดูบนกราฟ"))
+        : (pendingBuys.length ? ("BUY LOCKS: " + pendingBuys.length) : "BUY VECTOR TRACKING");
     }
   }
 
-  /* ==================== BROKER-STYLE ORDER BOOK (DOM PRICE LADDER) ==================== */
+  /* ==================== SEC-02: QUANTUM BROKER ORDER BOOK ==================== */
   function groupBookLevels(levels, tick, isAsk) {
     var step = Math.max(0.01, Number(tick || 0.01));
     var map = {};
@@ -1703,14 +2067,10 @@
       if (!(p > 0) || !(q > 0)) continue;
       var bucket = isAsk ? (Math.ceil(p / step) * step) : (Math.floor(p / step) * step);
       var k = bucket.toFixed(2);
-      if (!map[k]) {
-        map[k] = { price: Number(k), qty: 0 };
-        keys.push(k);
-      }
+      if (!map[k]) { map[k] = { price: Number(k), qty: 0 }; keys.push(k); }
       map[k].qty += q;
     }
     var out = keys.map(function (k) { return map[k]; });
-    // Asks ascending from spread (we reverse for top-down DOM), Bids descending from spread
     out.sort(function (a, b) { return isAsk ? (a.price - b.price) : (b.price - a.price); });
     return out;
   }
@@ -1732,13 +2092,9 @@
       .map(function (l) {
         var q = Math.max(0, Number(l.filled_buy_qty || 0) - Number(l.filled_sell_qty || 0)) || Number(l.target_qty || 0);
         return {
-          lot_id: l.lot_id,
-          price: Number(l.tp_price),
-          entry_price: Number(l.avg_entry_price || 0),
-          qty: q,
-          notional_usd: Number(l.tp_price) * q,
-          dist_pct: livePx > 0 ? ((Number(l.tp_price) - livePx) / livePx) * 100 : 0,
-          status: l.status
+          lot_id: l.lot_id, price: Number(l.tp_price), entry_price: Number(l.avg_entry_price || 0),
+          qty: q, notional_usd: Number(l.tp_price) * q,
+          dist_pct: livePx > 0 ? ((Number(l.tp_price) - livePx) / livePx) * 100 : 0, status: l.status
         };
       })
       .sort(function (a, b) { return b.price - a.price; });
@@ -1747,12 +2103,9 @@
       .filter(function (l) { return l.status === "OPEN_BUY" && l.target_buy_price > 0; })
       .map(function (l) {
         return {
-          lot_id: l.lot_id,
-          price: Number(l.target_buy_price),
-          qty: Number(l.target_qty || 0),
+          lot_id: l.lot_id, price: Number(l.target_buy_price), qty: Number(l.target_qty || 0),
           notional_usd: Number(l.target_buy_price) * Number(l.target_qty || 0),
-          dist_pct: livePx > 0 ? ((Number(l.target_buy_price) - livePx) / livePx) * 100 : 0,
-          status: l.status
+          dist_pct: livePx > 0 ? ((Number(l.target_buy_price) - livePx) / livePx) * 100 : 0, status: l.status
         };
       })
       .sort(function (a, b) { return b.price - a.price; });
@@ -1762,20 +2115,15 @@
       qty: Number(tel.next_order_qty || 0.012),
       notional_usd: Number(tel.next_target_buy_price || 0) * Number(tel.next_order_qty || 0.012),
       dist_pct: (livePx > 0 && Number(tel.next_target_buy_price || 0) > 0) ? ((Number(tel.next_target_buy_price) - livePx) / livePx) * 100 : 0,
-      signal_value: Number(tel.signal_value || 0),
-      signal_label: tel.signal_label || "PAUSED"
+      signal_value: Number(tel.signal_value || 0), signal_label: tel.signal_label || "PAUSED"
     };
 
     $("obMarkPx").textContent = livePx > 0 ? ("$" + fmtComma(livePx, 2)) : "$0.00";
-    $("obSpreadInfo").textContent = "Spread $" + fmt(spreadUsd, 2) + " (" + fmt(spreadBps, 2) + " bps)";
+    $("obSpreadInfo").textContent = "SPREAD $" + fmt(spreadUsd, 2) + " (" + fmt(spreadBps, 2) + " bps)";
     var closestTp = mySells.length ? mySells[mySells.length - 1] : null;
-    $("obClosestTp").textContent = closestTp
-      ? ("TP $" + fmt(closestTp.price, 2) + " (+" + fmt(closestTp.dist_pct, 1) + "%)")
-      : "TP: None";
+    $("obClosestTp").textContent = closestTp ? ("TP $" + fmt(closestTp.price, 2) + " (+" + fmt(closestTp.dist_pct, 1) + "%)") : "TP: NONE";
     var closestBuyPx = myBuys.length ? myBuys[0].price : Number(proj.price || 0);
-    $("obClosestBuy").textContent = closestBuyPx > 0
-      ? ((myBuys.length ? "BUY $" : "NEXT $") + fmt(closestBuyPx, 2))
-      : "BUY: Waiting";
+    $("obClosestBuy").textContent = closestBuyPx > 0 ? ((myBuys.length ? "BUY $" : "NEXT $") + fmt(closestBuyPx, 2)) : "BUY: WAIT";
 
     var totalMyTpQty = mySells.reduce(function (a, o) { return a + Number(o.qty || 0); }, 0);
     var totalMyTpUsd = mySells.reduce(function (a, o) { return a + Number(o.notional_usd || 0); }, 0);
@@ -1787,17 +2135,13 @@
     var bidsBox = $("obBids");
 
     if (obMode === "mine") {
-      $("obSubLine").textContent = "My Active Orderbook · " + mySells.length + " TP · " + myBuys.length + " Pending BUY";
+      $("obSubLine").textContent = "ACTIVE LADDER · " + mySells.length + " TP · " + myBuys.length + " BUY";
       $("obCol4Head").textContent = "Lot / Dist";
       banner.classList.add("hidden");
 
-      // Build cumulative depth from closest TP upward (bottom->top), rendered top->bottom
       var cumAsk = new Array(mySells.length);
       var runA = 0;
-      for (var si = mySells.length - 1; si >= 0; si--) {
-        runA += Number(mySells[si].qty || 0);
-        cumAsk[si] = runA;
-      }
+      for (var si = mySells.length - 1; si >= 0; si--) { runA += Number(mySells[si].qty || 0); cumAsk[si] = runA; }
       var maxAskCum = Math.max(runA, 0.001);
 
       asksBox.innerHTML = mySells.map(function (o, idx) {
@@ -1805,26 +2149,21 @@
         var lotTag = o.lot_id ? ("#" + o.lot_id) : "EX";
         var dp = Number(o.dist_pct || 0);
         var titleTxt = o.entry_price > 0
-          ? ("Lot " + lotTag + " | Entry $" + fmt(o.entry_price, 2) + " -> TP $" + fmt(o.price, 2) + " | Est Gross +$" + fmt((o.price - o.entry_price) * o.qty, 2))
+          ? ("Lot " + lotTag + " | Entry $" + fmt(o.entry_price, 2) + " -> TP $" + fmt(o.price, 2) + " | Gross +$" + fmt((o.price - o.entry_price) * o.qty, 2))
           : ("TP $" + fmt(o.price, 2));
         return '<div class="ob-row ask-mine mine-highlight" title="' + esc(titleTxt) + '">' +
           '<div class="ob-bar" style="width:' + barW.toFixed(1) + '%;"></div>' +
           '<span class="ob-px-tp">' + fmtComma(o.price, 2) + '</span>' +
           '<span>' + fmt(o.qty, 3) + '</span>' +
           '<span class="muted">$' + fmt(o.notional_usd, 1) + '</span>' +
-          '<span><span class="ob-tag tp">' + esc(lotTag) + '</span> <span class="amber">' + (dp >= 0 ? "+" : "") + fmt(dp, 1) + '%</span></span>' +
+          '<span><span class="ob-tag tp">' + esc(lotTag) + '</span> <span class="amber">+' + fmt(dp, 1) + '%</span></span>' +
           '</div>';
-      }).join("") || '<div class="dim mono" style="font-size:11px;padding:10px 6px;text-align:center;">ไม่มีออเดอร์ TP ขายค้างอยู่</div>';
-
-      // Scroll asks to bottom so closest TP sits right above Mark spread (broker standard)
+      }).join("") || '<div class="dim mono" style="font-size:11px;padding:10px 6px;text-align:center;">NO ACTIVE TP ORDERS</div>';
       asksBox.scrollTop = asksBox.scrollHeight;
 
       var cumBid = [];
       var runB = 0;
-      for (var bi = 0; bi < myBuys.length; bi++) {
-        runB += Number(myBuys[bi].qty || 0);
-        cumBid.push(runB);
-      }
+      for (var bi = 0; bi < myBuys.length; bi++) { runB += Number(myBuys[bi].qty || 0); cumBid.push(runB); }
       var maxBidCum = Math.max(runB, Number(proj.qty || 0.012), 0.001);
       var bidRows = myBuys.map(function (o, idx) {
         var barW = Math.min(100, (cumBid[idx] / maxBidCum) * 100);
@@ -1840,7 +2179,7 @@
       });
       if (Number(proj.price || 0) > 0) {
         var pBarW = Math.min(100, (Number(proj.qty || 0) / maxBidCum) * 100);
-        var pTag = Number(proj.signal_value || 0) > 0 ? "NEXT" : "WAIT";
+        var pTag = Number(proj.signal_value || 0) > 0 ? "ARMED" : "WAIT";
         var pd = Number(proj.dist_pct || 0);
         bidRows.push(
           '<div class="ob-row bid projected-row" title="Projected next Maker BUY limit when signal is ARMED (+1)">' +
@@ -1852,7 +2191,7 @@
           '</div>'
         );
       }
-      bidsBox.innerHTML = bidRows.join("") || '<div class="dim mono" style="font-size:11px;padding:10px 6px;text-align:center;">รอสัญญาณเพื่อวาง Pending BUY</div>';
+      bidsBox.innerHTML = bidRows.join("") || '<div class="dim mono" style="font-size:11px;padding:10px 6px;text-align:center;">AWAITING BUY SIGNAL</div>';
 
       var denom = Math.max(0.0001, totalMyBuyQty + totalMyTpQty);
       var buyPct = totalMyBuyQty > 0 ? Math.max(6, Math.min(94, (totalMyBuyQty / denom) * 100)) : (totalMyTpQty > 0 ? 8 : 50);
@@ -1861,16 +2200,14 @@
       $("obSumLeft").textContent = "BUY " + fmt(totalMyBuyQty, 3) + "E ($" + fmt(totalMyBuyUsd, 0) + ")";
       $("obSumRight").textContent = "TP " + fmt(totalMyTpQty, 3) + "E ($" + fmt(totalMyTpUsd, 0) + ")";
     } else {
-      // Live Binance L2 Orderbook + Mine Overlay
       var rawAsks = (ob && ob.asks) || [];
       var rawBids = (ob && ob.bids) || [];
       var l2Status = (ob && ob.ws_depth_connected) ? "L2 WS LIVE" : "L2 SNAPSHOT";
-      $("obSubLine").textContent = l2Status + " · Tick $" + obTickGroup + " · Binance Futures";
+      $("obSubLine").textContent = l2Status + " · TICK $" + obTickGroup + " · BINANCE FUTURES";
       $("obCol4Head").textContent = "Cum / Mine";
 
       var gAsks = groupBookLevels(rawAsks, obTickGroup, true).slice(0, 11);
       var gBids = groupBookLevels(rawBids, obTickGroup, false).slice(0, 11);
-
       var step = Math.max(0.01, Number(obTickGroup || 0.01));
       var mySellBuckets = {};
       mySells.forEach(function (o) {
@@ -1886,13 +2223,12 @@
       if (mySells.length > 0) {
         var loTp = mySells[mySells.length - 1].price;
         var hiTp = mySells[0].price;
-        banner.textContent = "▲ MY TP LADDER: " + mySells.length + " orders ($" + fmt(loTp, 2) + "–$" + fmt(hiTp, 2) + ") · ดูทั้งหมด →";
+        banner.textContent = "▲ MY TP LADDER: " + mySells.length + " ORDERS ($" + fmt(loTp, 2) + "–$" + fmt(hiTp, 2) + ") →";
         banner.classList.remove("hidden");
       } else {
         banner.classList.add("hidden");
       }
 
-      // Compute cumulative asks from closest (idx 0) upward, then reverse for top-down DOM
       var askCum = [];
       var rA = 0;
       for (var ai = 0; ai < gAsks.length; ai++) { rA += gAsks[ai].qty; askCum.push(rA); }
@@ -1917,7 +2253,7 @@
           '</div>'
         );
       }
-      asksBox.innerHTML = askHtml.join("") || '<div class="dim mono" style="font-size:11px;padding:10px;text-align:center;">กำลังโหลด L2 Asks...</div>';
+      asksBox.innerHTML = askHtml.join("") || '<div class="dim mono" style="font-size:11px;padding:10px;text-align:center;">SYNCING L2 ASKS...</div>';
       asksBox.scrollTop = asksBox.scrollHeight;
 
       var bidHtml = [];
@@ -1936,7 +2272,7 @@
           '</div>'
         );
       }
-      bidsBox.innerHTML = bidHtml.join("") || '<div class="dim mono" style="font-size:11px;padding:10px;text-align:center;">กำลังโหลด L2 Bids...</div>';
+      bidsBox.innerHTML = bidHtml.join("") || '<div class="dim mono" style="font-size:11px;padding:10px;text-align:center;">SYNCING L2 BIDS...</div>';
 
       var totL2 = Math.max(0.0001, rA + rB);
       var bPct = (rB / totL2) * 100;
@@ -1947,10 +2283,10 @@
     }
   }
 
-  /* ==================== SIMPLE ANALYTICS CANVAS RENDERERS ==================== */
+  /* ==================== NEON ANALYTICS CANVAS RENDERERS ==================== */
   function drawEmpty(ctx, w, h, msg) {
-    ctx.fillStyle = "#728fb3";
-    ctx.font = "11.5px Consolas, monospace";
+    ctx.fillStyle = "#5f83a8";
+    ctx.font = "11px Consolas, monospace";
     ctx.textAlign = "center";
     ctx.fillText(msg, w / 2, h / 2);
   }
@@ -1966,23 +2302,27 @@
     var padL = 44, padR = 12, padT = 16, padB = 24;
     var pw = w - padL - padR, ph = h - padT - padB;
     var zeroY = padT + (topY / span) * ph;
-    ctx.strokeStyle = "rgba(130,185,255,0.16)";
+    ctx.strokeStyle = "rgba(0, 240, 255, 0.22)";
     ctx.beginPath(); ctx.moveTo(padL, zeroY); ctx.lineTo(w - padR, zeroY); ctx.stroke();
-    var step = pw / items.length, bw = Math.max(10, Math.min(40, step * 0.58));
+    var step = pw / items.length, bw = Math.max(12, Math.min(44, step * 0.56));
     for (var j = 0; j < items.length; j++) {
       var v = Number(items[j].val || 0);
       var bx = padL + j * step + (step - bw) / 2;
       var by = padT + ((topY - v) / span) * ph;
-      ctx.fillStyle = items[j].color || (v >= 0 ? "#10b981" : "#ef4444");
+      var col = items[j].color || (v >= 0 ? "#00ffa3" : "#ff2a6d");
+      ctx.save();
+      ctx.shadowColor = col; ctx.shadowBlur = 8;
+      ctx.fillStyle = col;
       ctx.fillRect(bx, v >= 0 ? by : zeroY, bw, Math.max(2, Math.abs(zeroY - by)));
-      ctx.fillStyle = "#9cb4d4";
+      ctx.restore();
+      ctx.fillStyle = "#9ec0df";
       ctx.font = "10px Consolas, monospace";
       ctx.textAlign = "center";
       ctx.fillText(items[j].label, bx + bw / 2, h - 7);
     }
     if (meanVal != null && isFinite(meanVal)) {
       var my = padT + ((topY - meanVal) / span) * ph;
-      ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = "#f59e0b";
+      ctx.save(); ctx.setLineDash([4, 4]); ctx.strokeStyle = "#ffb800";
       ctx.beginPath(); ctx.moveTo(padL, my); ctx.lineTo(w - padR, my); ctx.stroke(); ctx.restore();
     }
   }
@@ -1997,10 +2337,10 @@
     if (ptsAll.length < 2) { drawEmpty(ctx, w, h, emptyMsg); return; }
     var minY = Math.min.apply(null, ptsAll), maxY = Math.max.apply(null, ptsAll);
     if (Math.abs(maxY - minY) < 1e-6) { minY -= 1; maxY += 1; }
-    var padL = 46, padR = 14, padT = 16, padB = 20;
+    var padL = 48, padR = 14, padT = 16, padB = 20;
     var pw = w - padL - padR, ph = h - padT - padB;
-    ctx.strokeStyle = "rgba(130,185,255,0.08)";
-    ctx.font = "10px Consolas, monospace"; ctx.fillStyle = "#728fb3"; ctx.textAlign = "right";
+    ctx.strokeStyle = "rgba(0, 240, 255, 0.09)";
+    ctx.font = "10px Consolas, monospace"; ctx.fillStyle = "#5f83a8"; ctx.textAlign = "right";
     for (var g = 0; g <= 3; g++) {
       var gy = padT + (ph * g / 3);
       var gv = maxY - ((maxY - minY) * g / 3);
@@ -2011,7 +2351,10 @@
       var ser = seriesList[si], pts = ser.points;
       if (pts.length < 2) continue;
       ctx.save();
-      ctx.strokeStyle = ser.color; ctx.lineWidth = 1.8;
+      ctx.strokeStyle = ser.color;
+      ctx.lineWidth = 2;
+      ctx.shadowColor = ser.color;
+      ctx.shadowBlur = 7;
       if (ser.dashed) ctx.setLineDash([5, 4]);
       ctx.beginPath();
       for (var k = 0; k < pts.length; k++) {
@@ -2020,171 +2363,190 @@
         if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
       }
       ctx.stroke();
+      if (si === 0 && !ser.dashed) {
+        ctx.shadowBlur = 0;
+        ctx.lineTo(padL + pw, padT + ph);
+        ctx.lineTo(padL, padT + ph);
+        ctx.closePath();
+        var grad = ctx.createLinearGradient(0, padT, 0, padT + ph);
+        grad.addColorStop(0, "rgba(0, 240, 255, 0.16)");
+        grad.addColorStop(1, "rgba(0, 240, 255, 0.0)");
+        ctx.fillStyle = grad;
+        ctx.fill();
+      }
       ctx.restore();
     }
   }
 
   /* ==================== SECTOR HEATMAP ==================== */
-  function buildSectorProfile(state, step) {
-    var ana = (state && state.analytics) || {};
-    var pzp = ana.price_zone_profile || {};
-    var pts = pzp.order_points || [];
-    var tel = (state && state.telemetry) || {};
-    var cfg = (state && state.config) || {};
-    var markPx = Number(tel.mark_price || pzp.current_price || 0);
-    if (!pts.length) {
-      return {
-        bins: pzp.bins || [], poc_bin: pzp.poc_bin || null, top_cf_bin: pzp.top_cf_bin || null,
-        heaviest_hold_bin: pzp.heaviest_hold_bin || null, total_entries: pzp.total_entries || 0,
-        total_exits: pzp.total_exits || 0, min_exec_price: pzp.min_exec_price || 0,
-        max_exec_price: pzp.max_exec_price || 0, active_span_usd: pzp.active_span_usd || 0,
-        zone_low: Number(cfg.zone_low || 1000), zone_high: Number(cfg.zone_high || 2000), current_price: markPx
-      };
-    }
-    var map = {}, execs = [], totE = 0, totX = 0;
-    function gb(px) {
-      var low = Math.floor(px / step) * step;
-      var k = String(low);
-      if (!map[k]) map[k] = { bin_low: low, bin_high: low + step, label: low + "-" + (low + step), entry_count: 0, exit_count: 0, active_hold_qty: 0, entry_qty: 0, exit_qty: 0, realized_cf_usd: 0, total_orders: 0, share_pct: 0, intensity_pct: 0, tier: "ACTIVE", is_live_sector: false };
-      return map[k];
-    }
-    for (var i = 0; i < pts.length; i++) {
-      var p = pts[i];
-      if (p.entry_price > 0 && p.buy_qty > 0) {
-        var eb = gb(p.entry_price);
-        eb.entry_count++; eb.entry_qty += p.buy_qty; totE++; execs.push(p.entry_price);
-        if ((p.status === "HOLDING" || p.status === "OPEN_TP") && p.rem_qty > 1e-9) eb.active_hold_qty += p.rem_qty;
+  function buildLocalBins(lots, step) {
+    var map = {};
+    for (var i = 0; i < lots.length; i++) {
+      var l = lots[i];
+      var ep = Number(l.avg_entry_price || 0);
+      var xp = Number(l.avg_exit_price || 0);
+      if (ep > 0) {
+        var lo = Math.floor(ep / step) * step;
+        var k = String(lo);
+        if (!map[k]) map[k] = { bin_low: lo, bin_high: lo + step, label: "$" + lo + "-" + (lo + step), entry_count: 0, exit_count: 0, active_hold_count: 0, active_hold_qty: 0, realized_cf_usd: 0 };
+        map[k].entry_count += 1;
+        if (l.status === "HOLDING" || l.status === "OPEN_TP") {
+          map[k].active_hold_count += 1;
+          map[k].active_hold_qty += Math.max(0, Number(l.filled_buy_qty || 0) - Number(l.filled_sell_qty || 0));
+        }
       }
-      if (p.status === "CLOSED" && p.exit_price > 0 && p.sell_qty > 0) {
-        var xb = gb(p.exit_price);
-        xb.exit_count++; xb.exit_qty += p.sell_qty; xb.realized_cf_usd += Number(p.realized_cf || 0); totX++; execs.push(p.exit_price);
+      if (l.status === "CLOSED" && xp > 0) {
+        var xlo = Math.floor(xp / step) * step;
+        var xk = String(xlo);
+        if (!map[xk]) map[xk] = { bin_low: xlo, bin_high: xlo + step, label: "$" + xlo + "-" + (xlo + step), entry_count: 0, exit_count: 0, active_hold_count: 0, active_hold_qty: 0, realized_cf_usd: 0 };
+        map[xk].exit_count += 1;
+        map[xk].realized_cf_usd += Number(l.realized_pnl_usd || 0);
       }
     }
-    var keys = Object.keys(map).map(Number).sort(function (a, b) { return b - a; });
-    var maxOrd = 1, totLegs = Math.max(1, totE + totX);
-    var rows = keys.map(function (k) {
-      var r = map[String(k)];
+    var arr = Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return a.bin_low - b.bin_low; });
+    var maxF = arr.reduce(function (m, r) { return Math.max(m, r.entry_count + r.exit_count); }, 0);
+    for (var j = 0; j < arr.length; j++) {
+      var r = arr[j];
       r.total_orders = r.entry_count + r.exit_count;
-      if (r.total_orders > maxOrd) maxOrd = r.total_orders;
-      r.is_live_sector = markPx > 0 && r.bin_low <= markPx && markPx < r.bin_high;
-      return r;
-    });
-    var poc = null, topCf = null, topHold = null;
-    for (var j = 0; j < rows.length; j++) {
-      var row = rows[j];
-      row.intensity_pct = (row.total_orders / maxOrd) * 100;
-      row.share_pct = (row.total_orders / totLegs) * 100;
-      row.tier = row.total_orders === 0 ? "PENDING" : (row.intensity_pct >= 75 && row.total_orders >= 2 ? "HOT" : (row.intensity_pct >= 45 ? "HIGH" : "ACTIVE"));
-      if (!poc || row.total_orders > poc.total_orders) poc = row;
-      if (row.realized_cf_usd > 0 && (!topCf || row.realized_cf_usd > topCf.realized_cf_usd)) topCf = row;
-      if (row.active_hold_qty > 1e-9 && (!topHold || row.active_hold_qty > topHold.active_hold_qty)) topHold = row;
+      var ratio = maxF > 0 ? r.total_orders / maxF : 0;
+      r.tier = ratio >= 0.75 ? "HOT" : (ratio >= 0.45 ? "HIGH" : (ratio >= 0.2 ? "MED" : "LOW"));
     }
-    var mn = execs.length ? Math.min.apply(null, execs) : 0;
-    var mx = execs.length ? Math.max.apply(null, execs) : 0;
-    return { bins: rows, poc_bin: poc, top_cf_bin: topCf, heaviest_hold_bin: topHold, total_entries: totE, total_exits: totX, min_exec_price: mn, max_exec_price: mx, active_span_usd: mx - mn, zone_low: Number(cfg.zone_low || 1000), zone_high: Number(cfg.zone_high || 2000), current_price: markPx };
+    return arr;
   }
 
   function renderSectorView(s) {
-    var prof = buildSectorProfile(s, sectorBinStep);
-    var bins = prof.bins || [];
-    $("navSectorCnt").textContent = String(bins.length);
+    var ana = s.analytics || {};
+    var zp = ana.price_zone_profile || {};
+    var bins = (sectorBinStep === 20 && zp.bins && zp.bins.length) ? zp.bins.slice() : buildLocalBins(s.lots || [], sectorBinStep);
+    $("secNavCount").textContent = String(bins.length);
     if (activeView !== "sectors") return;
 
-    $("secTotalBadge").textContent = prof.total_entries + " Entries · " + prof.total_exits + " Exits · " + bins.length + " Sectors";
-    $("secPocVal").textContent = prof.poc_bin ? ("$" + prof.poc_bin.label) : "-";
-    $("secPocSub").textContent = prof.poc_bin ? (prof.poc_bin.total_orders + " fills (" + fmt(prof.poc_bin.share_pct, 1) + "%)") : "รอข้อมูลออเดอร์";
-    $("secCfVal").textContent = prof.top_cf_bin ? ("$" + prof.top_cf_bin.label) : "-";
-    $("secCfSub").textContent = prof.top_cf_bin ? ("+$" + fmt(prof.top_cf_bin.realized_cf_usd, 3)) : "รอไม้ปิดกำไร";
-    $("secHoldVal").textContent = prof.heaviest_hold_bin ? ("$" + prof.heaviest_hold_bin.label) : "Clear";
-    $("secHoldSub").textContent = prof.heaviest_hold_bin ? (fmt(prof.heaviest_hold_bin.active_hold_qty, 4) + " ETH") : "ไม่มีไม้ค้าง";
-    $("secSpanVal").textContent = prof.min_exec_price > 0 ? ("$" + fmtComma(prof.min_exec_price, 0) + " – $" + fmtComma(prof.max_exec_price, 0)) : "-";
-    $("secSpanSub").textContent = "Zone $" + fmtComma(prof.zone_low, 0) + "–$" + fmtComma(prof.zone_high, 0);
+    var totalEntries = bins.reduce(function (a, b) { return a + Number(b.entry_count || 0); }, 0);
+    var totalExits = bins.reduce(function (a, b) { return a + Number(b.exit_count || 0); }, 0);
+    $("secTotalBadge").textContent = totalEntries + " Entries · " + totalExits + " Exits · " + bins.length + " Sectors";
+
+    var poc = bins.slice().sort(function (a, b) { return Number(b.total_orders || 0) - Number(a.total_orders || 0); })[0];
+    var topCf = bins.slice().sort(function (a, b) { return Number(b.realized_cf_usd || 0) - Number(a.realized_cf_usd || 0); })[0];
+    var topHold = bins.filter(function (b) { return Number(b.active_hold_qty || 0) > 0; }).sort(function (a, b) { return Number(b.active_hold_qty || 0) - Number(a.active_hold_qty || 0); })[0];
+
+    $("secPocVal").textContent = poc ? poc.label : "-";
+    $("secPocSub").textContent = poc ? (Number(poc.total_orders || 0) + " fills" + (poc.share_pct ? (" (" + fmt(poc.share_pct, 1) + "%)") : "")) : "รอข้อมูลออเดอร์";
+    $("secCfVal").textContent = topCf && Number(topCf.realized_cf_usd || 0) !== 0 ? topCf.label : "-";
+    $("secCfSub").textContent = topCf ? ((Number(topCf.realized_cf_usd || 0) >= 0 ? "+" : "") + "$" + fmt(topCf.realized_cf_usd, 3)) : "รอไม้ปิดกำไร";
+    $("secHoldVal").textContent = topHold ? topHold.label : "Clear";
+    $("secHoldSub").textContent = topHold ? (fmt(topHold.active_hold_qty, 4) + " ETH (" + Number(topHold.active_hold_count || 0) + " lots)") : "ไม่มีไม้ค้าง";
+    $("secSpanVal").textContent = bins.length ? ("$" + fmtComma(bins[0].bin_low, 0) + " – $" + fmtComma(bins[bins.length - 1].bin_high, 0)) : "-";
+    $("secSpanSub").textContent = "Step $" + sectorBinStep + " · " + bins.length + " sectors";
 
     var filtered = bins.filter(function (b) {
       if (sectorFilter === "hot") return b.tier === "HOT" || b.tier === "HIGH";
-      if (sectorFilter === "holding") return b.active_hold_qty > 1e-9;
+      if (sectorFilter === "holding") return Number(b.active_hold_qty || 0) > 0;
       return true;
-    });
-    $("sectorTableBody").innerHTML = filtered.map(function (b) {
-      return "<tr><td><b>$" + esc(b.label) + "</b>" + (b.is_live_sector ? ' <span class="cyan">◀ NOW</span>' : "") + "</td>" +
-        '<td><span class="tier-tag tier-' + esc(b.tier) + '">' + esc(b.tier) + "</span></td>" +
-        "<td>" + fmt(b.share_pct, 1) + "%</td>" +
-        '<td class="pos">' + b.entry_count + " (" + fmt(b.entry_qty, 3) + ")</td>" +
-        '<td class="amber">' + b.exit_count + " (" + fmt(b.exit_qty, 3) + ")</td>" +
-        '<td class="' + (b.active_hold_qty > 0 ? "cyan" : "dim") + '">' + (b.active_hold_qty > 0 ? fmt(b.active_hold_qty, 3) : "-") + "</td>" +
-        '<td class="' + (b.realized_cf_usd > 0 ? "pos" : "dim") + '">' + (b.realized_cf_usd > 0 ? ("+" + fmt(b.realized_cf_usd, 3)) : "-") + "</td></tr>";
-    }).join("") || '<tr><td colspan="7" class="dim">ยังไม่มีประวัติออเดอร์ในช่วงราคานี้</td></tr>';
+    }).sort(function (a, b) { return b.bin_low - a.bin_low; });
+
+    $("secTableBody").innerHTML = filtered.map(function (b) {
+      var tc = b.tier === "HOT" ? "neg" : (b.tier === "HIGH" ? "amber" : (b.tier === "MED" ? "cyan" : "dim"));
+      var rcf = Number(b.realized_cf_usd || 0);
+      return "<tr><td><b>" + esc(b.label) + "</b></td><td class=\"" + tc + "\"><b>" + esc(b.tier || "LOW") + "</b></td>" +
+        "<td class=\"pos\">" + Number(b.entry_count || 0) + "</td><td class=\"amber\">" + Number(b.exit_count || 0) + "</td>" +
+        "<td class=\"cyan\">" + fmt(b.active_hold_qty, 4) + "</td>" +
+        "<td class=\"" + (rcf >= 0 ? "pos" : "neg") + "\">" + (rcf >= 0 ? "+" : "") + fmt(rcf, 3) + "</td></tr>";
+    }).join("") || '<tr><td colspan="6" class="dim">ยังไม่มีข้อมูลในโซนที่เลือก</td></tr>';
 
     var box = prepCanvas("chartSectorMap");
     if (!box) return;
     var ctx = box.ctx, w = box.w, h = box.h;
-    if (!filtered.length) { drawEmpty(ctx, w, h, "ยังไม่มีประวัติออเดอร์เพื่อสร้าง Sector Heatmap"); return; }
-    var padL = 88, padR = 54, padT = 16, padB = 16;
-    var pw = w - padL - padR, ph = h - padT - padB;
-    var rh = ph / filtered.length, bh = Math.max(8, Math.min(20, rh * 0.65));
-    var maxOrd = 1;
-    for (var i = 0; i < filtered.length; i++) maxOrd = Math.max(maxOrd, filtered[i].total_orders);
-    for (var r = 0; r < filtered.length; r++) {
-      var row = filtered[r], ry = padT + r * rh, by = ry + (rh - bh) / 2;
-      ctx.fillStyle = row.is_live_sector ? "#22d3ee" : "#9cb4d4";
-      ctx.font = "11px Consolas, monospace"; ctx.textAlign = "right";
-      ctx.fillText("$" + row.label, padL - 8, ry + rh / 2 + 4);
-      var ew = (row.entry_count / maxOrd) * pw, xw = (row.exit_count / maxOrd) * pw;
-      if (ew > 0) { ctx.fillStyle = "#10b981"; ctx.fillRect(padL, by, Math.max(2, ew), bh); }
-      if (xw > 0) { ctx.fillStyle = "#f59e0b"; ctx.fillRect(padL + ew, by, Math.max(2, xw), bh); }
-      ctx.fillStyle = "#edf5ff"; ctx.textAlign = "left";
-      ctx.fillText(row.entry_count + "B/" + row.exit_count + "S", padL + pw + 6, ry + rh / 2 + 4);
+    if (!filtered.length) { drawEmpty(ctx, w, h, "ยังไม่มีประวัติ Fill ในตัวกรองนี้"); return; }
+    var rows = filtered.slice(0, 16);
+    var maxF = Math.max(1, rows.reduce(function (m, r) { return Math.max(m, Number(r.total_orders || 0)); }, 0));
+    var padL = 94, padR = 54, padT = 14, padB = 14;
+    var pw = w - padL - padR, rh = (h - padT - padB) / rows.length;
+    ctx.font = "10.5px Consolas, monospace";
+    for (var i = 0; i < rows.length; i++) {
+      var r = rows[i];
+      var cnt = Number(r.total_orders || 0);
+      var y = padT + i * rh;
+      var bh = Math.max(8, rh * 0.62);
+      var bw = (cnt / maxF) * pw;
+      var col = r.tier === "HOT" ? "#ff2a6d" : (r.tier === "HIGH" ? "#ffb800" : (r.tier === "MED" ? "#00f0ff" : "#334155"));
+      ctx.fillStyle = "#9ec0df"; ctx.textAlign = "right";
+      ctx.fillText(r.label, padL - 8, y + bh * 0.78);
+      ctx.fillStyle = "rgba(0, 240, 255, 0.06)"; ctx.fillRect(padL, y, pw, bh);
+      ctx.save();
+      ctx.shadowColor = col; ctx.shadowBlur = 7;
+      ctx.fillStyle = col; ctx.fillRect(padL, y, Math.max(3, bw), bh);
+      ctx.restore();
+      ctx.fillStyle = "#eef8ff"; ctx.textAlign = "left";
+      ctx.fillText(String(cnt) + "f", padL + bw + 7, y + bh * 0.78);
     }
   }
 
-  /* ==================== MAIN STATE RENDERING ==================== */
+  /* ==================== MASTER STATE RENDERER ==================== */
   function renderState(s) {
     lastState = s;
-    var rr = (s && s.rust_runtime) || null;
+    var rr = s.rust_runtime || null;
     var isShadowReadOnly = !!(rr && rr.shadow_readonly);
-    var allowDash = !!(s && (s.logged_in || isShadowReadOnly || previewBypass));
+    var showDash = !!(s.logged_in || isShadowReadOnly || previewBypass);
 
-    if (!allowDash) {
-      $("loginWrap").classList.remove("hidden");
-      $("dashView").classList.add("hidden");
-      if (rr) $("loginModePill").textContent = "RUST " + (rr.mode || "LIVE") + " · MANAGED_ONLY";
-      return;
-    }
-    $("loginWrap").classList.add("hidden");
-    $("dashView").classList.remove("hidden");
+    $("loginWrap").classList.toggle("hidden", showDash);
+    $("dashWrap").classList.toggle("hidden", !showDash);
+    if (!showDash) return;
 
     var cfg = s.config || {};
     var tel = s.telemetry || {};
     var acc = s.account || {};
     var bot = s.bot_ledger || {};
     var ana = s.analytics || {};
+
+    var modeStr = (rr && rr.mode) ? String(rr.mode).toUpperCase() : "LIVE";
+    var sym = cfg.symbol || "ETHUSDC";
+    $("hdrTitle").textContent = "PLAN Z1 · HYPER-ORBITAL " + modeStr + " · " + sym;
+    $("chartSymbol").textContent = sym;
+
     var running = !!tel.running;
-    var modeStr = rr ? (rr.mode || "SHADOW") : "LIVE";
-
-    $("dashTitle").textContent = "PLAN Z1 · ORBITAL " + modeStr + " · " + (cfg.symbol || "ETHUSDC");
-    $("chartSymbol").textContent = cfg.symbol || "ETHUSDC";
-
-    if (isShadowReadOnly) {
-      $("runBadge").innerHTML = '<span class="pulse-dot"></span>RUST ' + modeStr + (running ? " · ZERO ORDERS" : " · PAUSED");
-      $("runBadge").className = "pill " + (running ? "cyan" : "amber");
-    } else if (!s.logged_in) {
-      $("runBadge").innerHTML = '<span class="pulse-dot"></span>PREVIEW · NOT LOGGED IN';
-      $("runBadge").className = "pill amber";
+    var sp = $("statusPill");
+    if (isShadowReadOnly && !s.logged_in) {
+      sp.className = "hud-badge cyan";
+      sp.innerHTML = '<span class="pulse-dot"></span>RUST ' + esc(modeStr) + ' · ZERO ORDERS';
+    } else if (running) {
+      sp.className = "hud-badge green";
+      sp.innerHTML = '<span class="pulse-dot"></span>LIVE RUNNING · ' + esc(modeStr);
     } else {
-      $("runBadge").innerHTML = '<span class="pulse-dot"></span>RUST ' + modeStr + (running ? " COMBAT" : " PAUSED");
-      $("runBadge").className = "pill " + (running ? "green" : "amber");
+      sp.className = "hud-badge amber";
+      sp.innerHTML = '<span class="pulse-dot"></span>STANDBY · ' + esc(modeStr);
     }
 
-    var sigVal = Number(tel.signal_value || 0);
-    $("sigBadge").textContent = "SIGNAL: " + (tel.signal_label || "WARMUP");
-    $("sigBadge").className = "pill " + (sigVal > 0 ? "green" : (sigVal < 0 ? "red" : ""));
+    var sv = Number(tel.signal_value || 0);
+    var sigP = $("sigPill");
+    sigP.textContent = "SIG: " + (tel.signal_label || "WARMUP");
+    sigP.className = "hud-badge " + (sv > 0 ? "green" : (sv < 0 ? "red" : "amber"));
 
+    // Animated Radar Scope state
+    var rs = $("radarScope");
+    var rt = $("radarStateText");
+    if (sv > 0) {
+      rs.className = "radar-scope armed";
+      rt.textContent = "ARMED";
+      rt.className = "radar-label pos";
+    } else if (sv < 0) {
+      rs.className = "radar-scope paused";
+      rt.textContent = "PAUSED";
+      rt.className = "radar-label neg";
+    } else {
+      rs.className = "radar-scope";
+      rt.textContent = "SCAN";
+      rt.className = "radar-label cyan";
+    }
+
+    // Telemetry LED Matrix
     if (rr) {
-      var wsTxt = (rr.ws_connected ? "BOOK✓" : "BOOK…") + " " + (rr.ws_kline_connected ? "1m✓" : "1m…") +
-        (s.logged_in ? (" " + (rr.user_ws_connected ? "USER✓" : "USER…")) : "");
-      $("modeBadge").textContent = wsTxt + " · " + Number(rr.ws_events_total || 0).toLocaleString() + " ticks · +" + Number(rr.closed_bars_ws || 0) + " bars";
+      $("ledBook").className = "led-item" + (rr.ws_connected ? " on" : "");
+      $("led1m").className = "led-item" + (rr.ws_kline_connected ? " on" : "");
+      $("ledL2").className = "led-item" + (rr.ws_depth_connected ? " cyan-on" : "");
+      $("ledDb").className = "led-item" + (rr.seed_source_db ? " cyan-on" : " on");
+      $("wsTicksMini").textContent = Number(rr.ws_events_total || 0).toLocaleString() + "t";
     }
-    $("speedModeBadge").textContent = "WS " + fmt(tel.fast_poll_ms, 2) + " ms";
+    $("latencyPill").textContent = "WS " + fmt(tel.fast_poll_ms || tel.last_loop_ms || 0, 2) + " ms";
 
     $("btnOpenConnect").classList.toggle("hidden", !!s.logged_in);
     $("btnStart").disabled = running || (!isShadowReadOnly && !s.logged_in);
@@ -2195,20 +2557,19 @@
     var markPx = Number(tel.mark_price || tel.last_price || 0);
     var barStamp = tel.last_bar_open_utc || (rr && rr.last_bar_open_utc) || "";
     $("marketLine").textContent =
-      "Zone $" + fmtComma(cfg.zone_low, 0) + "–$" + fmtComma(cfg.zone_high, 0) +
-      " | Last 1m Bar: " + fmtTs(barStamp) +
-      " | Account: " + (s.account_type || "PORTFOLIO_MARGIN");
+      "ZONE $" + fmtComma(cfg.zone_low, 0) + "–$" + fmtComma(cfg.zone_high, 0) +
+      " | 1M BAR " + fmtTs(barStamp) +
+      " | " + (s.account_type || "PORTFOLIO_MARGIN");
 
     $("heroMarkPx").textContent = "$" + fmtComma(markPx, 2);
     $("heroSpread").textContent = "BID " + fmt(tel.best_bid, 2) + " / ASK " + fmt(tel.best_ask, 2);
-    $("heroTickTime").textContent = "Tick: " + fmtTs(tel.last_tick_utc);
+    $("heroTickTime").textContent = "TICK " + fmtTs(tel.last_tick_utc).slice(11);
     $("heroGate").textContent = "GATE: " + (tel.entry_gate_reason || "-") +
-      (rr ? (" · Sim/Buy: " + Number(rr.shadow_would_buy_count || 0).toLocaleString() + " · Reject: " + Number(rr.risk_rejections_count || 0)) : "");
+      (rr ? (" · SIM " + Number(rr.shadow_would_buy_count || 0).toLocaleString() + " · REJ " + Number(rr.risk_rejections_count || 0)) : "");
 
     var lots = s.lots || [];
     var pendingBuys = lots.filter(function (l) { return l.status === "OPEN_BUY"; });
     var openTps = lots.filter(function (l) { return l.status === "OPEN_TP"; });
-    var holdings = lots.filter(function (l) { return l.status === "HOLDING" || l.status === "OPEN_TP"; });
     var activeLots = lots.filter(function (l) { return l.status === "OPEN_BUY" || l.status === "HOLDING" || l.status === "OPEN_TP"; });
     var closedLots = lots.filter(function (l) { return l.status === "CLOSED"; });
 
@@ -2216,35 +2577,39 @@
     $("railTargetBuy").textContent = targetBuyPx > 0 ? ("$" + fmtComma(targetBuyPx, 2)) : "-";
     if (targetBuyPx > 0 && markPx > 0) {
       var dPct = ((targetBuyPx - markPx) / markPx) * 100;
-      $("railBuyDist").textContent = (pendingBuys.length ? "LIVE PENDING (" : "PROJECTED (") + (dPct >= 0 ? "+" : "") + dPct.toFixed(2) + "%)";
+      $("railBuyDist").textContent = (pendingBuys.length ? "LIVE LOCK (" : "PROJECTED (") + (dPct >= 0 ? "+" : "") + dPct.toFixed(2) + "%)";
     } else {
       $("railBuyDist").textContent = "Waiting feed";
     }
     $("railSpacingTp").textContent = fmt(tel.spacing_pct, 2) + "% · " + fmt(tel.effective_tp_pct, 2) + "%";
-    $("railNextQty").textContent = "Next Shot: " + fmt(tel.next_order_qty, 3) + " ETH";
+    $("railNextQty").textContent = "Shot: " + fmt(tel.next_order_qty, 3) + " ETH";
 
-    // Broker Orderbook Badge & Legacy DB Mirror Status
     $("holdTpTag").textContent = pendingBuys.length + "B · " + (bot.holding_lots || 0) + "H · " + openTps.length + "TP";
     var syncSrc = (rr && rr.seed_source_db) || "";
     var syncTs = (rr && rr.last_db_sync_utc) || "";
-    if ($("dbSyncTag")) {
-      $("dbSyncTag").textContent = syncSrc
-        ? ("DB MIRROR ✓ · " + (bot.closed_trades || 0) + " Closed · " + openTps.length + " TP · Sync " + fmtTs(syncTs).slice(11))
-        : ("SQLite WAL · " + (bot.closed_trades || 0) + " Closed · " + openTps.length + " TP");
-    }
+    $("dbSyncTag").textContent = syncSrc
+      ? ("DB MIRROR ✓ · " + (bot.closed_trades || 0) + " CLOSED · " + openTps.length + " TP · SYNC " + fmtTs(syncTs).slice(11))
+      : ("SQLITE WAL · " + (bot.closed_trades || 0) + " CLOSED · " + openTps.length + " TP");
     renderOrderBook();
 
-    // Capacity & Wallet
+    // Arc Reactor Ring Capacity
     var openQty = Number(bot.bot_open_qty || 0);
     var capQty = Number(cfg.max_open_qty || 0.20);
     var capBase = Number(ana.capital_base_usd || 750);
     var capU = ana.capital_utilization || {};
     var pct = capQty > 0 ? Math.min(100, (openQty / capQty) * 100) : 0;
+    var circ = 226.2;
+    var offset = circ * (1 - pct / 100);
+    var arc = $("reactorArc");
+    var arcCol = pct >= 85 ? "#ffb800" : (pct >= 60 ? "#00ffa3" : "#00f0ff");
+    arc.style.strokeDashoffset = offset.toFixed(1);
+    arc.style.stroke = arcCol;
+    $("reactorPctVal").textContent = pct.toFixed(0) + "%";
+    $("reactorPctVal").style.color = arcCol;
+
     $("botQty").textContent = fmt(openQty, 3) + " / " + fmt(capQty, 2) + " ETH";
-    $("capFill").style.width = pct.toFixed(1) + "%";
-    $("capFill").className = "meter-fill" + (pct >= 85 ? " hot" : "");
-    $("botUtilLine").textContent = "Inv $" + fmtComma(capU.inventory_cost_usd || 0, 2) + " + Pend $" + fmtComma(capU.pending_buy_usd || 0, 2) + " (" + fmt(capU.cost_util_pct || 0, 1) + "%)";
-    $("capBaseTag").textContent = "Base $" + fmtComma(capBase, 0);
+    $("botUtilLine").textContent = "Inv $" + fmtComma(capU.inventory_cost_usd || 0, 2) + " · Util " + fmt(capU.cost_util_pct || 0, 1) + "%";
+    $("capBaseTag").textContent = "BASE $" + fmtComma(capBase, 0);
 
     var rcf = Number(bot.bot_realized_cashflow || 0);
     var upnl = Number(bot.bot_unrealized_pnl || 0);
@@ -2256,25 +2621,17 @@
     $("botMtmLine").textContent = "Total MTM: " + ((rcf + upnl) >= 0 ? "+" : "") + fmt(rcf + upnl, 2) + " USDC";
 
     var unit = acc.asset_unit || "USDC";
-    $("accModeTag").textContent = s.logged_in ? (s.account_type || "LIVE") : (modeStr + " · NO API KEY");
+    $("accModeTag").textContent = s.logged_in ? (s.account_type || "LIVE") : (modeStr + " · NO KEY");
     $("accEquity").textContent = s.logged_in ? (fmtComma(acc.equity, 2) + " " + unit) : "READ-ONLY";
-    $("accWalletLine").textContent = s.logged_in
-      ? ("Wallet: " + fmtComma(acc.wallet_balance, 2) + " · uniMMR: " + fmt(acc.uni_mmr, 2))
-      : ("KillSwitch: " + (rr ? rr.kill_switch : "Normal") + " · 0 Real Orders");
-    $("accAvail").textContent = s.logged_in
-      ? (fmtComma(acc.available_balance, 2) + " " + unit)
-      : (Number((rr && rr.shadow_would_buy_count) || 0).toLocaleString() + " sim");
-    $("accPosLine").textContent = s.logged_in
-      ? ("Acct Pos: " + fmt(acc.exchange_pos_qty, 4) + " ETH · uPnL " + fmt(acc.exchange_unrealized_pnl, 2))
-      : ("WS Ticks: " + Number((rr && rr.ws_events_total) || 0).toLocaleString() + " · 1m Bars: +" + Number((rr && rr.closed_bars_ws) || 0));
+    $("accWalletLine").textContent = s.logged_in ? ("MMR " + fmt(acc.uni_mmr, 2)) : ("KS: " + (rr ? rr.kill_switch : "Normal"));
+    $("accAvail").textContent = s.logged_in ? (fmtComma(acc.available_balance, 2) + " " + unit) : (Number((rr && rr.shadow_would_buy_count) || 0).toLocaleString() + " sim");
+    $("accPosLine").textContent = s.logged_in ? ("Pos " + fmt(acc.exchange_pos_qty, 3) + "E") : ("1m +" + Number((rr && rr.closed_bars_ws) || 0) + "b");
 
-    // Latency strip
-    $("spdPoll").textContent = fmt(tel.fast_poll_ms, 2) + " ms";
-    $("spdLoop").textContent = fmt(tel.last_loop_ms, 2) + " ms";
-    $("spdSend").textContent = fmt(tel.last_order_send_ms, 1) + " ms (avg " + fmt(tel.avg_order_send_ms, 1) + ")";
-    $("spdCancel").textContent = fmt(tel.last_order_cancel_ms, 1) + " ms (avg " + fmt(tel.avg_order_cancel_ms, 1) + ")";
+    $("spdPoll").textContent = fmt(tel.fast_poll_ms, 2) + "ms";
+    $("spdLoop").textContent = fmt(tel.last_loop_ms, 2) + "ms";
+    $("spdSend").textContent = fmt(tel.last_order_send_ms, 1) + "ms";
+    $("spdCancel").textContent = fmt(tel.last_order_cancel_ms, 1) + "ms";
 
-    // Tuning inputs sync
     if (!tuningDirty) {
       var useMin = !!cfg.auto_min_notional;
       $("liveSizeMode").value = useMin ? "true" : "false";
@@ -2285,51 +2642,49 @@
       $("liveCapInput").value = String(capQty);
     }
 
-    // Ledger tables
     $("cntActive").textContent = String(activeLots.length);
     $("cntHistory").textContent = String(closedLots.length);
     $("activeBody").innerHTML = activeLots.map(function (l) {
-      var isBuy = l.status === "OPEN_BUY";
-      var refP = isBuy ? l.target_buy_price : l.avg_entry_price;
-      var dist = (markPx > 0 && refP > 0) ? (((isBuy ? refP : l.tp_price) - markPx) / markPx * 100) : 0;
-      var stCls = isBuy ? "pos" : (l.status === "OPEN_TP" ? "amber" : "cyan");
-      return "<tr><td>#" + l.lot_id + '</td><td class="' + stCls + '"><b>' + esc(l.status) + "</b></td>" +
-        "<td>$" + fmt(refP, 2) + "</td>" +
-        "<td>" + (l.tp_price > 0 ? ("$" + fmt(l.tp_price, 2)) : "-") + "</td>" +
-        "<td>" + fmt(isBuy ? l.target_qty : (l.filled_buy_qty - l.filled_sell_qty), 3) + "</td>" +
-        "<td>" + (isFinite(dist) ? ((dist >= 0 ? "+" : "") + dist.toFixed(2) + "%") : "-") + "</td>" +
-        '<td class="dim">' + esc(isBuy ? l.client_buy_id : (l.client_sell_id || l.client_buy_id)) + "</td></tr>";
+      var entryOrLim = l.status === "OPEN_BUY" ? l.target_buy_price : (l.avg_entry_price || l.target_buy_price);
+      var refPx = l.status === "OPEN_TP" ? l.tp_price : entryOrLim;
+      var dist = (markPx > 0 && refPx > 0) ? (((refPx - markPx) / markPx) * 100) : 0;
+      var stCls = l.status === "OPEN_BUY" ? "pos" : (l.status === "OPEN_TP" ? "amber" : "cyan");
+      var cid = l.status === "OPEN_TP" ? (l.client_sell_id || l.client_buy_id) : l.client_buy_id;
+      return "<tr><td><b>#" + l.lot_id + "</b></td><td class=\"" + stCls + "\"><b>" + esc(l.status) + "</b></td>" +
+        "<td>$" + fmt(entryOrLim, 2) + "</td><td class=\"amber\">" + (l.tp_price > 0 ? ("$" + fmt(l.tp_price, 2)) : "-") + "</td>" +
+        "<td>" + fmt(l.filled_buy_qty || l.target_qty, 3) + "</td>" +
+        "<td class=\"" + (dist >= 0 ? "amber" : "pos") + "\">" + (dist >= 0 ? "+" : "") + fmt(dist, 2) + "%</td>" +
+        "<td class=\"dim\">" + esc(cid) + "</td></tr>";
     }).join("") || '<tr><td colspan="7" class="dim">ยังไม่มีไม้ที่เปิดหรือรอรับอยู่ในฐานข้อมูลนี้</td></tr>';
 
-    $("historyBody").innerHTML = closedLots.map(function (c) {
+    $("historyBody").innerHTML = closedLots.slice(0, 60).map(function (c) {
       var pnl = Number(c.realized_pnl_usd || 0);
       var fees = Number(c.buy_fee_usd || 0) + Number(c.sell_fee_usd || 0);
-      return "<tr><td>#" + c.lot_id + "</td><td>" + esc(fmtTs(c.updated_utc)) + "</td>" +
+      return "<tr><td><b>#" + c.lot_id + "</b></td><td class=\"dim\">" + esc(fmtTs(c.updated_utc)) + "</td>" +
         "<td>$" + fmt(c.avg_entry_price, 2) + "</td><td>$" + fmt(c.avg_exit_price, 2) + "</td>" +
-        "<td>" + fmt(c.filled_sell_qty || c.filled_buy_qty, 3) + "</td><td>$" + fmt(fees, 4) + "</td>" +
-        '<td class="' + (pnl >= 0 ? "pos" : "neg") + '"><b>' + (pnl >= 0 ? "+" : "") + fmt(pnl, 4) + "</b></td>" +
-        '<td class="dim">' + esc(c.client_buy_id) + "</td></tr>";
-    }).join("") || '<tr><td colspan="8" class="dim">ยังไม่มีรายการปิดกำไร (History)</td></tr>';
+        "<td>" + fmt(c.filled_sell_qty || c.filled_buy_qty, 3) + "</td><td class=\"dim\">$" + fmt(fees, 4) + "</td>" +
+        "<td class=\"" + (pnl >= 0 ? "pos" : "neg") + "\"><b>" + (pnl >= 0 ? "+" : "") + fmt(pnl, 4) + "</b></td>" +
+        "<td class=\"dim\">" + esc(c.client_buy_id) + "</td></tr>";
+    }).join("") || '<tr><td colspan="8" class="dim">ยังไม่มีรายการปิดกำไร</td></tr>';
 
     var evs = s.events || [];
     $("eventLog").innerHTML = evs.map(function (e) {
       var lv = String(e.level || "INFO").toUpperCase();
-      var col = lv === "ERROR" ? "#ef4444" : (lv === "WARN" ? "#f59e0b" : "#22d3ee");
+      var col = lv === "ERROR" ? "#ff2a6d" : (lv === "WARN" ? "#ffb800" : "#00f0ff");
       return '<div class="event-row"><span class="dim">' + esc(fmtTs(e.ts_utc)) + '</span>' +
         '<span style="color:' + col + ';font-weight:700;min-width:42px;">' + esc(lv) + '</span>' +
-        '<span style="color:#edf5ff;font-weight:700;min-width:130px;">' + esc(e.code) + '</span>' +
+        '<span style="color:#eef8ff;font-weight:700;min-width:130px;">' + esc(e.code) + '</span>' +
         '<span class="muted" style="white-space:normal;">' + esc(e.message) + '</span></div>';
     }).join("") || '<div class="dim">ยังไม่มีบันทึกเหตุการณ์</div>';
 
-    // Settings & Kill Switch view
     var ks = (rr && rr.kill_switch) || "Normal";
     $("ksStatusPill").textContent = ks;
-    $("ksStatusPill").className = "pill " + (ks === "Normal" ? "green" : (ks === "SoftKillCarry" ? "amber" : "red"));
+    $("ksStatusPill").className = "hud-badge " + (ks === "Normal" ? "green" : (ks === "SoftKillCarry" ? "amber" : "red"));
     $("rtModeTag").textContent = "RUST " + modeStr;
-    $("rtSummaryText").textContent = "Engine: " + (s.runtime_engine || "rust-z1-runtime") +
-      " · Prefix: " + (cfg.client_prefix || "Z1B218") +
-      " · Signal: " + (cfg.signal_spec || "-") +
-      " · Spacing: " + (cfg.spacing_spec || "-");
+    $("rtSummaryText").textContent = "ENGINE: " + (s.runtime_engine || "rust-z1-runtime") +
+      " · PREFIX: " + (cfg.client_prefix || "Z1B218") +
+      " · SIGNAL: " + (cfg.signal_spec || "-") +
+      " · SPACING: " + (cfg.spacing_spec || "-");
     $("capCostUtilBadge").textContent = "Cost Util: " + fmt(capU.cost_util_pct || 0, 1) + "%";
     $("capSummaryLine").textContent = "ต้นทุนบอทปัจจุบัน: $" + fmtComma(capBase, 2) + " USDC · Max Cap: " + fmt(capQty, 3) + " ETH · SQLite WAL";
     var capEvs = ana.capital_events || [];
@@ -2338,29 +2693,28 @@
       return '<div class="event-row"><span class="dim">' + esc(fmtTs(ce.ts_utc)) + '</span><b>' + esc(ce.mode) + '</b><span class="' + (d >= 0 ? "pos" : "neg") + '">' + (d >= 0 ? "+" : "") + fmtComma(d, 2) + " → $" + fmtComma(ce.capital_after_usdc, 2) + '</span><span class="muted">' + esc(ce.note || "") + "</span></div>";
     }).join("") || '<div class="dim">ยังไม่มีประวัติปรับต้นทุนบอท</div>';
 
-    // Analytics view
     if (activeView === "analytics") {
       var wList = ana.weekly_realized_cf || [];
       $("subWeekly").textContent = "Mean: $" + fmt(ana.weekly_mean_cf || 0, 2) + "/wk";
       drawBars("chartWeekly", wList.map(function (w) { return { label: w.week.slice(5), val: w.net_cf }; }), ana.weekly_mean_cf || 0, "รอปิดไม้เพื่อสร้าง Weekly CF");
       var accSer = ana.accumulated_cf_series || [];
-      drawLines("chartAccCf", [{ color: "#10b981", points: accSer.map(function (p, i) { return { x: i, y: Number(p.cum_cf || 0) }; }) }], "รอจับคู่ปิดกำไร");
+      drawLines("chartAccCf", [{ color: "#00ffa3", points: accSer.map(function (p, i) { return { x: i, y: Number(p.cum_cf || 0) }; }) }], "รอจับคู่ปิดกำไร");
       var eqSer = ana.equity_vs_eth_series || [];
-      $("subEqEth").textContent = "Bot (Cyan) vs ETH (Amber) · $" + fmtComma(capBase, 0);
+      $("subEqEth").textContent = "Bot (Cyan) vs ETH (Gold) · $" + fmtComma(capBase, 0);
       drawLines("chartEqEth", [
-        { color: "#22d3ee", points: eqSer.map(function (p, i) { return { x: i, y: Number(p.bot_ret_pct || 0) }; }) },
-        { color: "#f59e0b", dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.eth_ret_pct || 0) }; }) }
+        { color: "#00f0ff", points: eqSer.map(function (p, i) { return { x: i, y: Number(p.bot_ret_pct || 0) }; }) },
+        { color: "#ffb800", dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.eth_ret_pct || 0) }; }) }
       ], "กำลังเก็บ Snapshot Equity vs ETH...");
       $("subCapUtil").textContent = "Base $" + fmtComma(capBase, 0) + " · Util " + fmt(capU.cost_util_pct || 0, 1) + "%";
       drawLines("chartCapUtil", [
-        { color: "#22d3ee", points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) }; }) },
-        { color: "#f59e0b", dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) + Number(p.pending_buy_usd || 0) }; }) }
+        { color: "#00f0ff", points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) }; }) },
+        { color: "#ffb800", dashed: true, points: eqSer.map(function (p, i) { return { x: i, y: Number(p.inventory_cost_usd || 0) + Number(p.pending_buy_usd || 0) }; }) }
       ], "Capital Base $" + fmt(capBase, 0));
       var vol = ana.executed_volume || {};
       $("subVol").textContent = fmt(vol.total_volume_eth || 0, 3) + " ETH ($" + fmtComma(vol.total_turnover_usdc || 0, 2) + ")";
       drawBars("chartVolume", [
-        { label: "BUY ETH", val: Number(vol.buy_volume_eth || 0), color: "#10b981" },
-        { label: "SELL ETH", val: Number(vol.sell_volume_eth || 0), color: "#f59e0b" }
+        { label: "BUY ETH", val: Number(vol.buy_volume_eth || 0), color: "#00ffa3" },
+        { label: "SELL ETH", val: Number(vol.sell_volume_eth || 0), color: "#ffb800" }
       ], null, "ยังไม่มี Match Volume");
       var beta = ana.beta || {};
       $("kpiRealBeta").textContent = fmt(beta.realized_beta_vs_eth || 0, 3);
@@ -2403,7 +2757,6 @@
       }
     } catch (_) {}
   }
-
   async function fetchOrderBook() {
     try {
       var resp = await fetch("/api/orderbook", { cache: "no-store" });
@@ -2413,14 +2766,10 @@
       }
     } catch (_) {}
   }
-
   async function pollState() {
     try {
       var resp = await fetch("/api/state", { cache: "no-store" });
-      if (resp.ok) {
-        var s = await resp.json();
-        renderState(s);
-      }
+      if (resp.ok) renderState(await resp.json());
     } catch (_) {}
   }
 
@@ -2491,64 +2840,48 @@
     $(id).addEventListener("change", function () { tuningDirty = true; });
   });
 
-  $("btnPreviewRadar").onclick = function () {
-    previewBypass = true;
-    if (lastState) renderState(lastState);
-    fetchCandles();
-  };
+  $("btnPreviewRadar").onclick = function () { previewBypass = true; if (lastState) renderState(lastState); fetchCandles(); fetchOrderBook(); };
   $("btnLogin").onclick = async function () {
     showErr("loginErr", "");
     try {
       var useMin = $("loginSizeMode").value === "true";
       var res = await apiPost("/api/login", {
-        api_key: $("apiKey").value,
-        api_secret: $("apiSecret").value,
-        account_type: $("accountType").value,
-        symbol: $("loginSymbol").value,
-        zone_low: Number($("loginZoneLow").value),
-        zone_high: Number($("loginZoneHigh").value),
-        max_open_qty: Number($("loginMaxCap").value),
-        initial_capital_usdc: Number($("loginCapitalUsdc").value),
-        auto_min_notional: useMin,
-        min_notional_usdc: Number($("loginMinNotional").value),
-        tp_mode: $("loginTpMode").value,
-        tp_net_pct: Number($("loginTpPct").value),
+        api_key: $("apiKey").value, api_secret: $("apiSecret").value,
+        account_type: $("accountType").value, symbol: $("loginSymbol").value,
+        zone_low: Number($("loginZoneLow").value), zone_high: Number($("loginZoneHigh").value),
+        max_open_qty: Number($("loginMaxCap").value), initial_capital_usdc: Number($("loginCapitalUsdc").value),
+        auto_min_notional: useMin, min_notional_usdc: Number($("loginMinNotional").value),
+        tp_mode: $("loginTpMode").value, tp_net_pct: Number($("loginTpPct").value),
         poll_interval_sec: Number($("loginSpeed").value)
       });
       $("apiKey").value = ""; $("apiSecret").value = "";
-      renderState(res);
-      fetchCandles();
-      showToast("เชื่อมต่อ API สำเร็จ (RAM-only zeroized)");
+      renderState(res); fetchCandles(); fetchOrderBook();
+      showToast("UPLINK ESTABLISHED (RAM-ONLY ZEROIZED)");
     } catch (e) { showErr("loginErr", e.message); }
   };
 
-  $("btnOpenConnect").onclick = function () {
-    showErr("modalErr", "");
-    $("connectModal").classList.remove("hidden");
-  };
+  $("btnOpenConnect").onclick = function () { showErr("modalErr", ""); $("connectModal").classList.remove("hidden"); };
   $("btnCloseModal").onclick = $("btnModalCancel").onclick = function () { $("connectModal").classList.add("hidden"); };
   $("btnModalSubmit").onclick = async function () {
     showErr("modalErr", "");
     try {
       var res = await apiPost("/api/login", {
-        api_key: $("mApiKey").value,
-        api_secret: $("mApiSecret").value,
-        account_type: $("mAccountType").value,
-        max_open_qty: Number($("mMaxCap").value),
+        api_key: $("mApiKey").value, api_secret: $("mApiSecret").value,
+        account_type: $("mAccountType").value, max_open_qty: Number($("mMaxCap").value),
         initial_capital_usdc: Number($("mCapital").value)
       });
       $("mApiKey").value = ""; $("mApiSecret").value = "";
       $("connectModal").classList.add("hidden");
       renderState(res);
-      showToast("เชื่อมต่อ API สำเร็จ");
+      showToast("LIVE EXCHANGE UPLINK ACTIVE");
     } catch (e) { showErr("modalErr", e.message); }
   };
 
-  $("btnStart").onclick = async function () { try { renderState(await apiPost("/api/start")); showToast("เริ่มทำงานแล้ว"); } catch (e) { showErr("dashErr", e.message); } };
-  $("btnStop").onclick = async function () { try { renderState(await apiPost("/api/stop")); showToast("หยุดชั่วคราวแล้ว"); } catch (e) { showErr("dashErr", e.message); } };
-  $("btnLogout").onclick = async function () { try { previewBypass = false; renderState(await apiPost("/api/logout")); showToast("ล้าง API Key จาก RAM แล้ว"); } catch (e) { showErr("dashErr", e.message); } };
-  $("btnCancelOwned").onclick = async function () { try { var r = await apiPost("/api/cancel-owned"); if (r.state) renderState(r.state); showToast("ถอดออเดอร์บอท (MANAGED_ONLY) สำเร็จ"); } catch (e) { showErr("dashErr", e.message); } };
-  $("btnRefreshNow").onclick = async function () { try { renderState(await apiPost("/api/refresh")); fetchCandles(); showToast("ซิงก์ข้อมูลล่าสุดแล้ว"); } catch (e) { showErr("dashErr", e.message); } };
+  $("btnStart").onclick = async function () { try { renderState(await apiPost("/api/start")); showToast("ENGINES ENGAGED"); } catch (e) { showErr("dashErr", e.message); } };
+  $("btnStop").onclick = async function () { try { renderState(await apiPost("/api/stop")); showToast("ENGINES STANDBY"); } catch (e) { showErr("dashErr", e.message); } };
+  $("btnLogout").onclick = async function () { try { previewBypass = false; renderState(await apiPost("/api/logout")); showToast("RAM CREDENTIALS ZEROIZED"); } catch (e) { showErr("dashErr", e.message); } };
+  $("btnCancelOwned").onclick = async function () { try { var r = await apiPost("/api/cancel-owned"); if (r.state) renderState(r.state); showToast("OWNED ORDERS CANCELED (MANAGED_ONLY)"); } catch (e) { showErr("dashErr", e.message); } };
+  $("btnRefreshNow").onclick = async function () { try { renderState(await apiPost("/api/refresh")); fetchCandles(); fetchOrderBook(); showToast("TELEMETRY SYNCED"); } catch (e) { showErr("dashErr", e.message); } };
 
   $("btnSaveTuning").onclick = async function () {
     try {
@@ -2560,7 +2893,7 @@
       var s = await apiPost("/api/sizing", payload);
       tuningDirty = false;
       renderState(s);
-      showToast("อัปเดต Sizing & Speed เรียบร้อย");
+      showToast("THRUSTER PARAMETERS LOCKED");
     } catch (e) { showErr("dashErr", e.message); }
   };
 
@@ -2569,7 +2902,7 @@
       var r = await apiPost("/api/capital", { amount_usdc: Number($("capAmtInput").value), mode: "add", note: $("capNoteInput").value });
       if (r.state) renderState(r.state);
       $("capAmtInput").value = ""; $("capNoteInput").value = "";
-      showToast("เพิ่มต้นทุนบอทแล้ว");
+      showToast("CAPITAL ADDED");
     } catch (e) { showErr("dashErr", e.message); }
   };
   $("btnSetCapital").onclick = async function () {
@@ -2577,20 +2910,20 @@
       var r = await apiPost("/api/capital", { amount_usdc: Number($("capAmtInput").value), mode: "set", note: $("capNoteInput").value });
       if (r.state) renderState(r.state);
       $("capAmtInput").value = ""; $("capNoteInput").value = "";
-      showToast("ตั้งฐานต้นทุนใหม่แล้ว");
+      showToast("CAPITAL BASE UPDATED");
     } catch (e) { showErr("dashErr", e.message); }
   };
   $("btnSaveCapQty").onclick = async function () {
     try {
       var r = await apiPost("/api/capital", { max_open_qty: Number($("liveCapInput").value) });
       if (r.state) renderState(r.state);
-      showToast("อัปเดต Max Cap ETH แล้ว");
+      showToast("EXPOSURE CAP UPDATED");
     } catch (e) { showErr("dashErr", e.message); }
   };
 
-  $("btnKsNormal").onclick = async function () { try { renderState(await apiPost("/api/kill-switch", { state: "Normal", reason: "ui_reset_normal" })); showToast("KillSwitch -> Normal"); } catch (e) { showErr("dashErr", e.message); } };
-  $("btnKsSoft").onclick = async function () { try { renderState(await apiPost("/api/kill-switch", { state: "SoftKillCarry", reason: "ui_soft_kill" })); showToast("KillSwitch -> SoftKillCarry"); } catch (e) { showErr("dashErr", e.message); } };
-  $("btnKsHard").onclick = async function () { try { renderState(await apiPost("/api/kill-switch", { state: "HardKillAll", reason: "ui_hard_kill" })); showToast("KillSwitch -> HardKillAll"); } catch (e) { showErr("dashErr", e.message); } };
+  $("btnKsNormal").onclick = async function () { try { renderState(await apiPost("/api/kill-switch", { state: "Normal", reason: "ui_reset_normal" })); showToast("KILL SWITCH -> NORMAL"); } catch (e) { showErr("dashErr", e.message); } };
+  $("btnKsSoft").onclick = async function () { try { renderState(await apiPost("/api/kill-switch", { state: "SoftKillCarry", reason: "ui_soft_kill" })); showToast("KILL SWITCH -> SOFT KILL CARRY"); } catch (e) { showErr("dashErr", e.message); } };
+  $("btnKsHard").onclick = async function () { try { renderState(await apiPost("/api/kill-switch", { state: "HardKillAll", reason: "ui_hard_kill" })); showToast("KILL SWITCH -> HARD KILL ALL"); } catch (e) { showErr("dashErr", e.message); } };
 
   window.addEventListener("resize", function () { if (activeView === "market") drawMarketChart(); else if (lastState) renderState(lastState); });
 
