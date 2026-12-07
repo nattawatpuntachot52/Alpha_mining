@@ -320,12 +320,165 @@
   .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .form-grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 
-  /* ==================== TAB 1: MARKET & FLIGHT DECK ==================== */
+  /* ==================== TAB 1: MARKET, BROKER ORDER BOOK & FLIGHT DECK ==================== */
   .flight-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.95fr) minmax(320px, 0.95fr);
-    gap: 14px;
+    grid-template-columns: minmax(0, 1.55fr) 308px 316px;
+    gap: 12px;
     align-items: start;
+  }
+
+  /* Broker-Style Depth of Market (DOM) Order Book */
+  .ob-panel {
+    position: relative;
+    background: var(--deck-panel);
+    border: 1px solid var(--hairline-strong);
+    border-radius: var(--radius-md);
+    padding: 10px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .ob-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .ob-col-head {
+    display: grid;
+    grid-template-columns: 74px 48px 50px minmax(0, 1fr);
+    gap: 4px;
+    padding: 3px 6px;
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--ink-orbit);
+    border-bottom: 1px solid var(--hairline-soft);
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .ob-col-head span:nth-child(2),
+  .ob-col-head span:nth-child(3),
+  .ob-col-head span:nth-child(4) { text-align: right; }
+  .ob-side {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    max-height: 296px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
+  .ob-row {
+    position: relative;
+    display: grid;
+    grid-template-columns: 74px 48px 50px minmax(0, 1fr);
+    gap: 4px;
+    align-items: center;
+    flex-shrink: 0;
+    min-height: 23px;
+    padding: 3px 6px;
+    border-radius: 4px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    overflow: hidden;
+    background: rgba(5, 9, 18, 0.58);
+    border: 1px solid transparent;
+  }
+  .ob-row > span { position: relative; z-index: 1; white-space: nowrap; }
+  .ob-row > span:nth-child(2),
+  .ob-row > span:nth-child(3),
+  .ob-row > span:nth-child(4) { text-align: right; }
+  .ob-bar {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 0;
+    pointer-events: none;
+    transition: width 140ms ease-out;
+  }
+  .ob-row.ask .ob-bar { background: rgba(239, 68, 68, 0.16); }
+  .ob-row.ask-mine .ob-bar { background: rgba(245, 158, 11, 0.22); }
+  .ob-row.bid .ob-bar { background: rgba(16, 185, 129, 0.16); }
+  .ob-row.bid-mine .ob-bar { background: rgba(16, 185, 129, 0.26); }
+  .ob-row.mine-highlight {
+    border-color: rgba(245, 158, 11, 0.45);
+    background: rgba(245, 158, 11, 0.08);
+  }
+  .ob-row.mine-buy-highlight {
+    border-color: rgba(16, 185, 129, 0.50);
+    background: rgba(16, 185, 129, 0.09);
+  }
+  .ob-row.projected-row {
+    border: 1px dashed rgba(16, 185, 129, 0.48);
+    background: rgba(16, 185, 129, 0.06);
+  }
+  .ob-px-ask { color: #fb7185; font-weight: 700; }
+  .ob-px-tp { color: var(--solar-amber); font-weight: 700; }
+  .ob-px-bid { color: var(--plasma-green); font-weight: 700; }
+  .ob-tag {
+    display: inline-block;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: 9.5px;
+    font-weight: 700;
+  }
+  .ob-tag.tp { background: rgba(245, 158, 11, 0.18); color: var(--solar-amber); }
+  .ob-tag.buy { background: rgba(16, 185, 129, 0.18); color: var(--plasma-green); }
+  .ob-tag.star { background: rgba(34, 211, 238, 0.18); color: var(--ion-cyan); }
+  .ob-spread {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 7px 9px;
+    border-radius: var(--radius-sm);
+    background: rgba(34, 211, 238, 0.09);
+    border: 1px solid rgba(34, 211, 238, 0.32);
+    font-family: var(--font-mono);
+  }
+  .ob-spread-px {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--ion-cyan);
+    font-variant-numeric: tabular-nums;
+  }
+  .ob-banner-link {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 7px;
+    border-radius: 4px;
+    background: rgba(245, 158, 11, 0.10);
+    border: 1px dashed rgba(245, 158, 11, 0.38);
+    color: var(--solar-amber);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    cursor: pointer;
+  }
+  .ob-banner-link:hover { background: rgba(245, 158, 11, 0.18); }
+  .ob-ratio-bar {
+    display: flex;
+    height: 5px;
+    border-radius: 999px;
+    overflow: hidden;
+    background: var(--deck-inset);
+    border: 1px solid var(--hairline-soft);
+  }
+  .ob-ratio-bid { background: var(--plasma-green); height: 100%; }
+  .ob-ratio-ask { background: #fb7185; height: 100%; }
+  .ob-summary {
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    color: var(--ink-telemetry);
+    padding-top: 2px;
   }
 
   /* Signature Orbital Market Radar Panel */
@@ -609,8 +762,13 @@
     font-size: 12px;
   }
 
-  @media (max-width: 1120px) {
+  @media (max-width: 1220px) {
+    .flight-grid { grid-template-columns: minmax(0, 1.45fr) 310px; }
+    .rail-stack { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  }
+  @media (max-width: 960px) {
     .flight-grid { grid-template-columns: 1fr; }
+    .rail-stack { display: flex; flex-direction: column; }
     .charts-grid-3 { grid-template-columns: 1fr; }
     .charts-grid-2 { grid-template-columns: 1fr; }
     .sector-grid { grid-template-columns: 1fr; }
@@ -760,7 +918,7 @@
                 </div>
                 <button id="btnZoomOut" class="btn btn-sm mono" type="button" title="Zoom Out">-</button>
                 <button id="btnZoomIn" class="btn btn-sm mono" type="button" title="Zoom In">+</button>
-                <button id="btnFitOrders" class="btn btn-sm" type="button">Fit Pending</button>
+                <button id="btnFitOrders" class="btn btn-sm" type="button">Fit All TP</button>
               </div>
               <div class="legend-row">
                 <span class="leg-item"><span class="leg-swatch" style="background:var(--ion-cyan);"></span>Live Mark</span>
@@ -824,6 +982,62 @@
           </div>
         </div>
 
+        <!-- CENTER: BROKER-STYLE ORDER BOOK (DOM PRICE LADDER) -->
+        <section id="brokerOrderbookPanel" class="ob-panel">
+          <span class="radar-corner tl"></span><span class="radar-corner tr"></span>
+          <span class="radar-corner bl"></span><span class="radar-corner br"></span>
+          <div class="ob-toolbar">
+            <div>
+              <div class="sec-title" style="font-size:12.5px;">BROKER ORDER BOOK</div>
+              <div id="obSubLine" class="sec-sub" style="font-size:10px;">DOM Price Ladder · ETHUSDC</div>
+            </div>
+            <span id="holdTpTag" class="pill amber">0B · 0H · 0TP</span>
+          </div>
+
+          <div class="ob-toolbar">
+            <div class="tf-group" role="group" aria-label="Orderbook Mode">
+              <button id="obModeMine" class="tf-btn active" type="button">My Ladder</button>
+              <button id="obModeLive" class="tf-btn" type="button">Live L2 + Mine</button>
+            </div>
+            <select id="obTickGroup" style="width:auto;padding:3px 6px;font-size:10.5px;" title="Tick Grouping (Live L2)">
+              <option value="0.01">$0.01</option>
+              <option value="0.1">$0.10</option>
+              <option value="1">$1.00</option>
+              <option value="5">$5.00</option>
+              <option value="10">$10.00</option>
+            </select>
+          </div>
+
+          <div class="ob-col-head">
+            <span>Price</span><span>Size</span><span>Total</span><span id="obCol4Head">Lot / Dist</span>
+          </div>
+
+          <div id="obTopBanner" class="ob-banner-link hidden" title="คลิกเพื่อดูบันได TP ของบอททั้งหมด"></div>
+          <div id="obAsks" class="ob-side"></div>
+
+          <div class="ob-spread">
+            <div>
+              <div id="obMarkPx" class="ob-spread-px">$0.00</div>
+              <div id="obSpreadInfo" class="sec-sub" style="font-size:10px;">Spread -</div>
+            </div>
+            <div style="text-align:right;">
+              <div id="obClosestTp" class="amber" style="font-size:10.5px;font-weight:700;">TP: -</div>
+              <div id="obClosestBuy" class="pos" style="font-size:10.5px;font-weight:700;">BUY: -</div>
+            </div>
+          </div>
+
+          <div id="obBids" class="ob-side"></div>
+
+          <div class="ob-ratio-bar" title="Bid vs Ask Volume Balance">
+            <div id="obRatioBid" class="ob-ratio-bid" style="width:50%;"></div>
+            <div id="obRatioAsk" class="ob-ratio-ask" style="width:50%;"></div>
+          </div>
+          <div class="ob-summary">
+            <span id="obSumLeft" class="pos">BUY 0.000E</span>
+            <span id="obSumRight" class="amber">TP 0.000E</span>
+          </div>
+        </section>
+
         <!-- RIGHT: FLIGHT DECK TELEMETRY & EXECUTION RAIL -->
         <aside class="rail-stack">
           <div class="panel">
@@ -863,17 +1077,10 @@
 
           <div class="panel">
             <div class="sec-head">
-              <span class="sec-title">Pending &amp; Active Price Vectors</span>
-              <span id="holdTpTag" class="pill amber">0B · 0H · 0TP</span>
-            </div>
-            <div id="pendingListBox" class="pending-list"></div>
-          </div>
-
-          <div class="panel">
-            <div class="sec-head">
               <span class="sec-title">Thruster Capacity &amp; Wallet</span>
               <span id="accModeTag" class="pill">READ-ONLY</span>
             </div>
+            <div id="dbSyncTag" class="sec-sub cyan" style="margin-top:4px;"></div>
             <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:8px;">
               <span class="muted" style="font-size:12px;">Bot Exposure Cap</span>
               <span id="botQty" class="mono" style="font-weight:700;">0.000 / 0.20 ETH</span>
@@ -1101,13 +1308,16 @@
   var activeSubTab = "active";
   var chartTf = "5m";
   var chartVisibleBars = 96;
-  var fitOrdersMode = true;
+  var fitOrdersMode = false;
+  var obMode = "mine";
+  var obTickGroup = 0.01;
   var previewBypass = false;
   var sectorBinStep = 20;
   var sectorFilter = "all";
   var tuningDirty = false;
   var lastState = null;
   var lastCandlesData = null;
+  var lastOrderbookData = null;
   var hoverPos = null;
   var lastChartMeta = null;
 
@@ -1222,23 +1432,34 @@
         var bp = Number(pendingBuys[b].target_buy_price || 0);
         if (bp > 0) { minP = Math.min(minP, bp); maxP = Math.max(maxP, bp); }
       }
-      if (pendingBuys.length === 0 && projBuyPx > 0 && Math.abs(projBuyPx - livePx) / Math.max(1, livePx) < 0.08) {
+      if (pendingBuys.length === 0 && projBuyPx > 0) {
         minP = Math.min(minP, projBuyPx);
         maxP = Math.max(maxP, projBuyPx);
       }
       for (var t = 0; t < openTps.length; t++) {
         var tp = Number(openTps[t].tp_price || 0);
-        if (tp > 0 && Math.abs(tp - livePx) / Math.max(1, livePx) < 0.08) {
+        if (tp > 0) {
           minP = Math.min(minP, tp);
           maxP = Math.max(maxP, tp);
         }
       }
       for (var hl = 0; hl < holdings.length; hl++) {
         var ep = Number(holdings[hl].avg_entry_price || 0);
-        if (ep > 0 && Math.abs(ep - livePx) / Math.max(1, livePx) < 0.08) {
+        if (ep > 0) {
           minP = Math.min(minP, ep);
           maxP = Math.max(maxP, ep);
         }
+      }
+    } else {
+      for (var b2 = 0; b2 < pendingBuys.length; b2++) {
+        var bp2 = Number(pendingBuys[b2].target_buy_price || 0);
+        if (bp2 > 0 && Math.abs(bp2 - livePx) / Math.max(1, livePx) < 0.06) {
+          minP = Math.min(minP, bp2); maxP = Math.max(maxP, bp2);
+        }
+      }
+      if (pendingBuys.length === 0 && projBuyPx > 0 && Math.abs(projBuyPx - livePx) / Math.max(1, livePx) < 0.06) {
+        minP = Math.min(minP, projBuyPx);
+        maxP = Math.max(maxP, projBuyPx);
       }
     }
 
@@ -1465,7 +1686,264 @@
       var lb = bars[bars.length - 1];
       $("hudTime").textContent = "TF " + chartTf.toUpperCase() + " · " + bars.length + " bars";
       $("hudOhlc").textContent = "O " + lb.o.toFixed(2) + "  H " + lb.h.toFixed(2) + "  L " + lb.l.toFixed(2) + "  C " + lb.c.toFixed(2);
-      $("hudDist").textContent = pendingBuys.length ? ("Active Pending BUY: " + pendingBuys.length) : "Projected BUY Vector Active";
+      $("hudDist").textContent = openTps.length
+        ? ("Open TP: " + openTps.length + (fitOrdersMode ? " (All Fitted)" : " · กด Fit All TP เพื่อดูบนกราฟ"))
+        : (pendingBuys.length ? ("Active Pending BUY: " + pendingBuys.length) : "Projected BUY Vector Active");
+    }
+  }
+
+  /* ==================== BROKER-STYLE ORDER BOOK (DOM PRICE LADDER) ==================== */
+  function groupBookLevels(levels, tick, isAsk) {
+    var step = Math.max(0.01, Number(tick || 0.01));
+    var map = {};
+    var keys = [];
+    for (var i = 0; i < levels.length; i++) {
+      var p = Number(levels[i].price || 0);
+      var q = Number(levels[i].qty || 0);
+      if (!(p > 0) || !(q > 0)) continue;
+      var bucket = isAsk ? (Math.ceil(p / step) * step) : (Math.floor(p / step) * step);
+      var k = bucket.toFixed(2);
+      if (!map[k]) {
+        map[k] = { price: Number(k), qty: 0 };
+        keys.push(k);
+      }
+      map[k].qty += q;
+    }
+    var out = keys.map(function (k) { return map[k]; });
+    // Asks ascending from spread (we reverse for top-down DOM), Bids descending from spread
+    out.sort(function (a, b) { return isAsk ? (a.price - b.price) : (b.price - a.price); });
+    return out;
+  }
+
+  function renderOrderBook() {
+    var ob = lastOrderbookData;
+    var s = lastState || {};
+    var tel = s.telemetry || {};
+    var lots = s.lots || [];
+
+    var livePx = Number((ob && ob.live_price) || tel.mark_price || tel.last_price || 0);
+    var bestBid = Number((ob && ob.best_bid) || tel.best_bid || livePx || 0);
+    var bestAsk = Number((ob && ob.best_ask) || tel.best_ask || livePx || 0);
+    var spreadUsd = (bestBid > 0 && bestAsk >= bestBid) ? (bestAsk - bestBid) : 0;
+    var spreadBps = bestBid > 0 ? ((spreadUsd / bestBid) * 10000) : 0;
+
+    var mySells = (ob && ob.my_sell_orders) ? ob.my_sell_orders.slice() : lots
+      .filter(function (l) { return l.status === "OPEN_TP" && l.tp_price > 0; })
+      .map(function (l) {
+        var q = Math.max(0, Number(l.filled_buy_qty || 0) - Number(l.filled_sell_qty || 0)) || Number(l.target_qty || 0);
+        return {
+          lot_id: l.lot_id,
+          price: Number(l.tp_price),
+          entry_price: Number(l.avg_entry_price || 0),
+          qty: q,
+          notional_usd: Number(l.tp_price) * q,
+          dist_pct: livePx > 0 ? ((Number(l.tp_price) - livePx) / livePx) * 100 : 0,
+          status: l.status
+        };
+      })
+      .sort(function (a, b) { return b.price - a.price; });
+
+    var myBuys = (ob && ob.my_buy_orders) ? ob.my_buy_orders.slice() : lots
+      .filter(function (l) { return l.status === "OPEN_BUY" && l.target_buy_price > 0; })
+      .map(function (l) {
+        return {
+          lot_id: l.lot_id,
+          price: Number(l.target_buy_price),
+          qty: Number(l.target_qty || 0),
+          notional_usd: Number(l.target_buy_price) * Number(l.target_qty || 0),
+          dist_pct: livePx > 0 ? ((Number(l.target_buy_price) - livePx) / livePx) * 100 : 0,
+          status: l.status
+        };
+      })
+      .sort(function (a, b) { return b.price - a.price; });
+
+    var proj = (ob && ob.projected_buy) || {
+      price: Number(tel.next_target_buy_price || 0),
+      qty: Number(tel.next_order_qty || 0.012),
+      notional_usd: Number(tel.next_target_buy_price || 0) * Number(tel.next_order_qty || 0.012),
+      dist_pct: (livePx > 0 && Number(tel.next_target_buy_price || 0) > 0) ? ((Number(tel.next_target_buy_price) - livePx) / livePx) * 100 : 0,
+      signal_value: Number(tel.signal_value || 0),
+      signal_label: tel.signal_label || "PAUSED"
+    };
+
+    $("obMarkPx").textContent = livePx > 0 ? ("$" + fmtComma(livePx, 2)) : "$0.00";
+    $("obSpreadInfo").textContent = "Spread $" + fmt(spreadUsd, 2) + " (" + fmt(spreadBps, 2) + " bps)";
+    var closestTp = mySells.length ? mySells[mySells.length - 1] : null;
+    $("obClosestTp").textContent = closestTp
+      ? ("TP $" + fmt(closestTp.price, 2) + " (+" + fmt(closestTp.dist_pct, 1) + "%)")
+      : "TP: None";
+    var closestBuyPx = myBuys.length ? myBuys[0].price : Number(proj.price || 0);
+    $("obClosestBuy").textContent = closestBuyPx > 0
+      ? ((myBuys.length ? "BUY $" : "NEXT $") + fmt(closestBuyPx, 2))
+      : "BUY: Waiting";
+
+    var totalMyTpQty = mySells.reduce(function (a, o) { return a + Number(o.qty || 0); }, 0);
+    var totalMyTpUsd = mySells.reduce(function (a, o) { return a + Number(o.notional_usd || 0); }, 0);
+    var totalMyBuyQty = myBuys.reduce(function (a, o) { return a + Number(o.qty || 0); }, 0);
+    var totalMyBuyUsd = myBuys.reduce(function (a, o) { return a + Number(o.notional_usd || 0); }, 0);
+
+    var banner = $("obTopBanner");
+    var asksBox = $("obAsks");
+    var bidsBox = $("obBids");
+
+    if (obMode === "mine") {
+      $("obSubLine").textContent = "My Active Orderbook · " + mySells.length + " TP · " + myBuys.length + " Pending BUY";
+      $("obCol4Head").textContent = "Lot / Dist";
+      banner.classList.add("hidden");
+
+      // Build cumulative depth from closest TP upward (bottom->top), rendered top->bottom
+      var cumAsk = new Array(mySells.length);
+      var runA = 0;
+      for (var si = mySells.length - 1; si >= 0; si--) {
+        runA += Number(mySells[si].qty || 0);
+        cumAsk[si] = runA;
+      }
+      var maxAskCum = Math.max(runA, 0.001);
+
+      asksBox.innerHTML = mySells.map(function (o, idx) {
+        var barW = Math.min(100, (cumAsk[idx] / maxAskCum) * 100);
+        var lotTag = o.lot_id ? ("#" + o.lot_id) : "EX";
+        var dp = Number(o.dist_pct || 0);
+        var titleTxt = o.entry_price > 0
+          ? ("Lot " + lotTag + " | Entry $" + fmt(o.entry_price, 2) + " -> TP $" + fmt(o.price, 2) + " | Est Gross +$" + fmt((o.price - o.entry_price) * o.qty, 2))
+          : ("TP $" + fmt(o.price, 2));
+        return '<div class="ob-row ask-mine mine-highlight" title="' + esc(titleTxt) + '">' +
+          '<div class="ob-bar" style="width:' + barW.toFixed(1) + '%;"></div>' +
+          '<span class="ob-px-tp">' + fmtComma(o.price, 2) + '</span>' +
+          '<span>' + fmt(o.qty, 3) + '</span>' +
+          '<span class="muted">$' + fmt(o.notional_usd, 1) + '</span>' +
+          '<span><span class="ob-tag tp">' + esc(lotTag) + '</span> <span class="amber">' + (dp >= 0 ? "+" : "") + fmt(dp, 1) + '%</span></span>' +
+          '</div>';
+      }).join("") || '<div class="dim mono" style="font-size:11px;padding:10px 6px;text-align:center;">ไม่มีออเดอร์ TP ขายค้างอยู่</div>';
+
+      // Scroll asks to bottom so closest TP sits right above Mark spread (broker standard)
+      asksBox.scrollTop = asksBox.scrollHeight;
+
+      var cumBid = [];
+      var runB = 0;
+      for (var bi = 0; bi < myBuys.length; bi++) {
+        runB += Number(myBuys[bi].qty || 0);
+        cumBid.push(runB);
+      }
+      var maxBidCum = Math.max(runB, Number(proj.qty || 0.012), 0.001);
+      var bidRows = myBuys.map(function (o, idx) {
+        var barW = Math.min(100, (cumBid[idx] / maxBidCum) * 100);
+        var lotTag = o.lot_id ? ("#" + o.lot_id) : "EX";
+        var dp = Number(o.dist_pct || 0);
+        return '<div class="ob-row bid-mine mine-buy-highlight">' +
+          '<div class="ob-bar" style="width:' + barW.toFixed(1) + '%;"></div>' +
+          '<span class="ob-px-bid">' + fmtComma(o.price, 2) + '</span>' +
+          '<span>' + fmt(o.qty, 3) + '</span>' +
+          '<span class="muted">$' + fmt(o.notional_usd, 1) + '</span>' +
+          '<span><span class="ob-tag buy">' + esc(lotTag) + '</span> <span class="pos">' + (dp >= 0 ? "+" : "") + fmt(dp, 2) + '%</span></span>' +
+          '</div>';
+      });
+      if (Number(proj.price || 0) > 0) {
+        var pBarW = Math.min(100, (Number(proj.qty || 0) / maxBidCum) * 100);
+        var pTag = Number(proj.signal_value || 0) > 0 ? "NEXT" : "WAIT";
+        var pd = Number(proj.dist_pct || 0);
+        bidRows.push(
+          '<div class="ob-row bid projected-row" title="Projected next Maker BUY limit when signal is ARMED (+1)">' +
+          '<div class="ob-bar" style="width:' + pBarW.toFixed(1) + '%;"></div>' +
+          '<span class="ob-px-bid">' + fmtComma(proj.price, 2) + '</span>' +
+          '<span>' + fmt(proj.qty, 3) + '</span>' +
+          '<span class="muted">$' + fmt(proj.notional_usd, 1) + '</span>' +
+          '<span><span class="ob-tag star">' + pTag + '</span> <span class="muted">' + (pd >= 0 ? "+" : "") + fmt(pd, 2) + '%</span></span>' +
+          '</div>'
+        );
+      }
+      bidsBox.innerHTML = bidRows.join("") || '<div class="dim mono" style="font-size:11px;padding:10px 6px;text-align:center;">รอสัญญาณเพื่อวาง Pending BUY</div>';
+
+      var denom = Math.max(0.0001, totalMyBuyQty + totalMyTpQty);
+      var buyPct = totalMyBuyQty > 0 ? Math.max(6, Math.min(94, (totalMyBuyQty / denom) * 100)) : (totalMyTpQty > 0 ? 8 : 50);
+      $("obRatioBid").style.width = buyPct.toFixed(1) + "%";
+      $("obRatioAsk").style.width = (100 - buyPct).toFixed(1) + "%";
+      $("obSumLeft").textContent = "BUY " + fmt(totalMyBuyQty, 3) + "E ($" + fmt(totalMyBuyUsd, 0) + ")";
+      $("obSumRight").textContent = "TP " + fmt(totalMyTpQty, 3) + "E ($" + fmt(totalMyTpUsd, 0) + ")";
+    } else {
+      // Live Binance L2 Orderbook + Mine Overlay
+      var rawAsks = (ob && ob.asks) || [];
+      var rawBids = (ob && ob.bids) || [];
+      var l2Status = (ob && ob.ws_depth_connected) ? "L2 WS LIVE" : "L2 SNAPSHOT";
+      $("obSubLine").textContent = l2Status + " · Tick $" + obTickGroup + " · Binance Futures";
+      $("obCol4Head").textContent = "Cum / Mine";
+
+      var gAsks = groupBookLevels(rawAsks, obTickGroup, true).slice(0, 11);
+      var gBids = groupBookLevels(rawBids, obTickGroup, false).slice(0, 11);
+
+      var step = Math.max(0.01, Number(obTickGroup || 0.01));
+      var mySellBuckets = {};
+      mySells.forEach(function (o) {
+        var k = (Math.ceil(Number(o.price) / step) * step).toFixed(2);
+        mySellBuckets[k] = (mySellBuckets[k] || 0) + Number(o.qty || 0);
+      });
+      var myBuyBuckets = {};
+      myBuys.forEach(function (o) {
+        var k = (Math.floor(Number(o.price) / step) * step).toFixed(2);
+        myBuyBuckets[k] = (myBuyBuckets[k] || 0) + Number(o.qty || 0);
+      });
+
+      if (mySells.length > 0) {
+        var loTp = mySells[mySells.length - 1].price;
+        var hiTp = mySells[0].price;
+        banner.textContent = "▲ MY TP LADDER: " + mySells.length + " orders ($" + fmt(loTp, 2) + "–$" + fmt(hiTp, 2) + ") · ดูทั้งหมด →";
+        banner.classList.remove("hidden");
+      } else {
+        banner.classList.add("hidden");
+      }
+
+      // Compute cumulative asks from closest (idx 0) upward, then reverse for top-down DOM
+      var askCum = [];
+      var rA = 0;
+      for (var ai = 0; ai < gAsks.length; ai++) { rA += gAsks[ai].qty; askCum.push(rA); }
+      var bidCum = [];
+      var rB = 0;
+      for (var bi2 = 0; bi2 < gBids.length; bi2++) { rB += gBids[bi2].qty; bidCum.push(rB); }
+      var maxDepth = Math.max(rA, rB, 0.001);
+
+      var askHtml = [];
+      for (var aj = gAsks.length - 1; aj >= 0; aj--) {
+        var lvA = gAsks[aj];
+        var kA = lvA.price.toFixed(2);
+        var mineA = mySellBuckets[kA] || 0;
+        var wA = Math.min(100, (askCum[aj] / maxDepth) * 100);
+        askHtml.push(
+          '<div class="ob-row ' + (mineA > 0 ? "ask-mine mine-highlight" : "ask") + '">' +
+          '<div class="ob-bar" style="width:' + wA.toFixed(1) + '%;"></div>' +
+          '<span class="ob-px-ask">' + fmtComma(lvA.price, 2) + '</span>' +
+          '<span>' + fmt(lvA.qty, 3) + '</span>' +
+          '<span class="muted">$' + fmt((lvA.price * lvA.qty) / 1000, 1) + 'k</span>' +
+          '<span>' + (mineA > 0 ? ('<span class="ob-tag tp">★ ' + fmt(mineA, 3) + 'E</span>') : ('<span class="dim">' + fmt(askCum[aj], 2) + 'E</span>')) + '</span>' +
+          '</div>'
+        );
+      }
+      asksBox.innerHTML = askHtml.join("") || '<div class="dim mono" style="font-size:11px;padding:10px;text-align:center;">กำลังโหลด L2 Asks...</div>';
+      asksBox.scrollTop = asksBox.scrollHeight;
+
+      var bidHtml = [];
+      for (var bj = 0; bj < gBids.length; bj++) {
+        var lvB = gBids[bj];
+        var kB = lvB.price.toFixed(2);
+        var mineB = myBuyBuckets[kB] || 0;
+        var wB = Math.min(100, (bidCum[bj] / maxDepth) * 100);
+        bidHtml.push(
+          '<div class="ob-row ' + (mineB > 0 ? "bid-mine mine-buy-highlight" : "bid") + '">' +
+          '<div class="ob-bar" style="width:' + wB.toFixed(1) + '%;"></div>' +
+          '<span class="ob-px-bid">' + fmtComma(lvB.price, 2) + '</span>' +
+          '<span>' + fmt(lvB.qty, 3) + '</span>' +
+          '<span class="muted">$' + fmt((lvB.price * lvB.qty) / 1000, 1) + 'k</span>' +
+          '<span>' + (mineB > 0 ? ('<span class="ob-tag buy">★ ' + fmt(mineB, 3) + 'E</span>') : ('<span class="dim">' + fmt(bidCum[bj], 2) + 'E</span>')) + '</span>' +
+          '</div>'
+        );
+      }
+      bidsBox.innerHTML = bidHtml.join("") || '<div class="dim mono" style="font-size:11px;padding:10px;text-align:center;">กำลังโหลด L2 Bids...</div>';
+
+      var totL2 = Math.max(0.0001, rA + rB);
+      var bPct = (rB / totL2) * 100;
+      $("obRatioBid").style.width = bPct.toFixed(1) + "%";
+      $("obRatioAsk").style.width = (100 - bPct).toFixed(1) + "%";
+      $("obSumLeft").textContent = "L2 BID " + fmt(bPct, 0) + "% (" + fmt(rB, 1) + "E)";
+      $("obSumRight").textContent = "L2 ASK " + fmt(100 - bPct, 0) + "% (" + fmt(rA, 1) + "E)";
     }
   }
 
@@ -1745,24 +2223,16 @@
     $("railSpacingTp").textContent = fmt(tel.spacing_pct, 2) + "% · " + fmt(tel.effective_tp_pct, 2) + "%";
     $("railNextQty").textContent = "Next Shot: " + fmt(tel.next_order_qty, 3) + " ETH";
 
-    // Pending & Active Vector List
+    // Broker Orderbook Badge & Legacy DB Mirror Status
     $("holdTpTag").textContent = pendingBuys.length + "B · " + (bot.holding_lots || 0) + "H · " + openTps.length + "TP";
-    var pRows = [];
-    for (var pb = 0; pb < pendingBuys.length; pb++) {
-      var bLot = pendingBuys[pb];
-      var bd = markPx > 0 ? (((bLot.target_buy_price - markPx) / markPx) * 100).toFixed(2) + "%" : "-";
-      pRows.push('<div class="pending-row"><span class="pos"><b>PENDING BUY #' + bLot.lot_id + '</b></span><span>$' + fmt(bLot.target_buy_price, 2) + ' · ' + fmt(bLot.target_qty, 3) + 'E</span><span class="muted">' + bd + '</span></div>');
+    var syncSrc = (rr && rr.seed_source_db) || "";
+    var syncTs = (rr && rr.last_db_sync_utc) || "";
+    if ($("dbSyncTag")) {
+      $("dbSyncTag").textContent = syncSrc
+        ? ("DB MIRROR ✓ · " + (bot.closed_trades || 0) + " Closed · " + openTps.length + " TP · Sync " + fmtTs(syncTs).slice(11))
+        : ("SQLite WAL · " + (bot.closed_trades || 0) + " Closed · " + openTps.length + " TP");
     }
-    if (pendingBuys.length === 0 && targetBuyPx > 0) {
-      var pd = markPx > 0 ? (((targetBuyPx - markPx) / markPx) * 100).toFixed(2) + "%" : "-";
-      pRows.push('<div class="pending-row"><span class="pos">PROJECTED BUY</span><span>$' + fmt(targetBuyPx, 2) + ' · ' + fmt(tel.next_order_qty, 3) + 'E</span><span class="dim">' + pd + '</span></div>');
-    }
-    for (var tp = 0; tp < openTps.length; tp++) {
-      var tLot = openTps[tp];
-      var td = markPx > 0 ? (((tLot.tp_price - markPx) / markPx) * 100).toFixed(2) + "%" : "-";
-      pRows.push('<div class="pending-row"><span class="amber"><b>OPEN TP #' + tLot.lot_id + '</b></span><span>$' + fmt(tLot.tp_price, 2) + ' · ' + fmt(tLot.filled_buy_qty, 3) + 'E</span><span class="amber">+' + td + '</span></div>');
-    }
-    $("pendingListBox").innerHTML = pRows.join("") || '<div class="dim mono" style="font-size:11px;padding:6px;">รอสัญญาณ ARMED (+1) เพื่อวาง Pending Order</div>';
+    renderOrderBook();
 
     // Capacity & Wallet
     var openQty = Number(bot.bot_open_qty || 0);
@@ -1934,6 +2404,16 @@
     } catch (_) {}
   }
 
+  async function fetchOrderBook() {
+    try {
+      var resp = await fetch("/api/orderbook", { cache: "no-store" });
+      if (resp.ok) {
+        lastOrderbookData = await resp.json();
+        if (activeView === "market") renderOrderBook();
+      }
+    } catch (_) {}
+  }
+
   async function pollState() {
     try {
       var resp = await fetch("/api/state", { cache: "no-store" });
@@ -1968,7 +2448,20 @@
     $("btnFitOrders").classList.toggle("btn-ion", fitOrdersMode);
     drawMarketChart();
   };
-  $("btnFitOrders").classList.add("btn-ion");
+
+  function setObMode(m) {
+    obMode = m;
+    $("obModeMine").classList.toggle("active", m === "mine");
+    $("obModeLive").classList.toggle("active", m === "live");
+    renderOrderBook();
+  }
+  $("obModeMine").onclick = function () { setObMode("mine"); };
+  $("obModeLive").onclick = function () { setObMode("live"); };
+  $("obTopBanner").onclick = function () { setObMode("mine"); };
+  $("obTickGroup").onchange = function () {
+    obTickGroup = Number($("obTickGroup").value || 0.01);
+    if (obMode !== "live") setObMode("live"); else renderOrderBook();
+  };
 
   var mCanvas = $("chartMarket");
   mCanvas.addEventListener("mousemove", function (ev) {
@@ -2103,7 +2596,9 @@
 
   pollState();
   fetchCandles();
+  fetchOrderBook();
   setInterval(pollState, 750);
+  setInterval(fetchOrderBook, 800);
   setInterval(fetchCandles, 5000);
 })();
 </script>

@@ -66,6 +66,18 @@ fn parses_combined_book_ticker_kline_and_user_order_update_frames() {
         }
         other => panic!("unexpected user ws frame: {other:?}"),
     }
+
+    let depth_frame = r#"{"stream":"ethusdc@depth20@500ms","data":{"e":"depthUpdate","E":1796200001000,"s":"ETHUSDC","b":[["1460.10","2.5"],["1460.20","5.0"]],"a":[["1460.35","3.0"],["1460.25","1.5"]]}}"#;
+    match parse_market_ws_frame(depth_frame) {
+        Some(MarketWsEvent::DepthSnapshot(ob)) => {
+            assert_eq!(ob.symbol, "ETHUSDC");
+            assert_eq!(ob.bids.len(), 2);
+            assert_eq!(ob.asks.len(), 2);
+            assert!((ob.bids[0].price - 1460.20).abs() < 1e-9);
+            assert!((ob.asks[0].price - 1460.25).abs() < 1e-9);
+        }
+        other => panic!("expected DepthSnapshot, got {other:?}"),
+    }
 }
 
 #[tokio::test]

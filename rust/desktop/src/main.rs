@@ -16,7 +16,7 @@ use z1_runtime::{start_runtime_server, ExecutionMode, RunningServer, RuntimeLaun
 )]
 struct Cli {
     /// Execution mode: shadow | paper | canary | live
-    #[arg(long, value_enum, default_value_t = ExecutionMode::Paper)]
+    #[arg(long, value_enum, default_value_t = ExecutionMode::Shadow)]
     mode: ExecutionMode,
 
     /// Binance account type: PORTFOLIO_MARGIN | STANDARD | TESTNET
@@ -46,6 +46,14 @@ struct Cli {
     /// Disable live Binance WS/REST warmup (offline UI inspection)
     #[arg(long, default_value_t = false)]
     offline: bool,
+
+    /// Optional read-only source SQLite DB to seed/mirror history from (auto-detects data/live_z1/state.db in shadow/paper)
+    #[arg(long)]
+    seed_from_db: Option<PathBuf>,
+
+    /// Periodic read-only mirror sync interval in seconds (Shadow mode only; 0 disables periodic sync)
+    #[arg(long, default_value_t = 10)]
+    mirror_sync_sec: u64,
 }
 
 fn default_data_dir_for_mode(mode: ExecutionMode) -> PathBuf {
@@ -82,6 +90,8 @@ fn main() {
         symbol: cli.symbol,
         canary_max_qty: cli.canary_max_qty,
         offline: cli.offline,
+        seed_from_db: cli.seed_from_db,
+        live_mirror_sync_sec: cli.mirror_sync_sec,
     };
 
     let rt = tokio::runtime::Builder::new_multi_thread()

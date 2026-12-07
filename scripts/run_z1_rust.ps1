@@ -6,6 +6,8 @@ param(
     [string]$BindHost = "127.0.0.1",
     [int]$Port = 8789,
     [string]$DataDir = "",
+    [string]$SeedFromDb = "",
+    [int]$MirrorSyncSec = 10,
     [string]$Symbol = "ETHUSDC",
     [string]$CanaryMaxQty = "0.10",
     [switch]$Rebuild
@@ -33,5 +35,16 @@ if ($Rebuild -or -not (Test-Path $ExePath)) {
     }
 }
 
-Write-Host "[z1-rust] Launching $ExePath (mode=$Mode, acct=$AccountType, http://${BindHost}:${Port}, data=$DataDir)" -ForegroundColor Green
-& $ExePath --mode $Mode --account-type $AccountType --host $BindHost --port $Port --data-dir $DataDir --symbol $Symbol --canary-max-qty $CanaryMaxQty
+if ([string]::IsNullOrWhiteSpace($SeedFromDb) -and ($Mode -eq "shadow" -or $Mode -eq "paper")) {
+    $DefaultLiveDb = Join-Path $RepoRoot "data\live_z1\state.db"
+    if (Test-Path $DefaultLiveDb) {
+        $SeedFromDb = $DefaultLiveDb
+    }
+}
+
+Write-Host "[z1-rust] Launching $ExePath (mode=$Mode, acct=$AccountType, http://${BindHost}:${Port}, data=$DataDir, seed=$SeedFromDb)" -ForegroundColor Green
+$ArgsList = @("--mode", $Mode, "--account-type", $AccountType, "--host", $BindHost, "--port", $Port, "--data-dir", $DataDir, "--symbol", $Symbol, "--canary-max-qty", $CanaryMaxQty, "--mirror-sync-sec", $MirrorSyncSec)
+if (-not [string]::IsNullOrWhiteSpace($SeedFromDb)) {
+    $ArgsList += @("--seed-from-db", $SeedFromDb)
+}
+& $ExePath @ArgsList

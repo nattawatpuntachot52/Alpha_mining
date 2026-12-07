@@ -259,7 +259,10 @@ impl AppState {
                 "shadow_readonly": shadow_readonly,
                 "ws_connected": eng.telemetry.ws_connected,
                 "ws_kline_connected": eng.telemetry.ws_kline_connected,
+                "ws_depth_connected": eng.telemetry.ws_depth_connected,
                 "user_ws_connected": eng.telemetry.user_ws_connected,
+                "seed_source_db": eng.telemetry.seed_source_db,
+                "last_db_sync_utc": eng.telemetry.last_db_sync_utc,
                 "ws_events_total": eng.telemetry.ws_events_total,
                 "closed_bars_ws": eng.telemetry.closed_bars_ws,
                 "last_bar_open_utc": eng.telemetry.last_bar_open_utc,
@@ -445,6 +448,209 @@ async fn get_candles(
             "pending_buys": pending_buys,
             "open_tps": open_tps,
             "holdings": holdings,
+        })
+    };
+    with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
+}
+
+async fn get_orderbook(State(state): State<Arc<AppState>>) -> Response {
+    let cached_orders = state
+        .cached_open_orders
+        .lock()
+        .expect("orders cache mutex")
+        .clone();
+    let payload = {
+        let eng = state.engine.lock().expect("engine mutex");
+        let live_px = if eng.telemetry.mark_price > 0.0 {
+            eng.telemetry.mark_price
+        } else {
+            eng.telemetry.last_price
+        };
+        let best_bid = if eng.telemetry.best_bid > 0.0 {
+            eng.telemetry.best_bid
+        } else {
+            eng.order_book
+                .bids
+                .first()
+                .map(|l| l.price)
+                .unwrap_or(live_px)
+        };
+        let best_ask = if eng.telemetry.best_ask > 0.0 {
+            eng.telemetry.best_ask
+        } else {
+            eng.order_book
+                .asks
+                .first()
+                .map(|l| l.price)
+                .unwrap_or(live_px)
+        };
+        let spread_usd = if best_bid > 0.0 && best_ask >= best_bid {
+            best_ask - best_bid
+        } else {
+            0.0
+        };
+        let spread_bps = if best_bid > 0.0 {
+            (spread_usd / best_bid) * 10_000.0
+        } else {
+            0.0
+        };
+
+        let active_lots = eng
+            .ledger
+            .list_lots(Some(&[
+                LotStatus::OpenBuy,
+                LotStatus::Holding,
+                LotStatus::OpenTp,
+            ]))
+            .unwrap_or_default();
+
+        let mut seen_sell_cids = std::collections::HashSet::<String>::new();
+        let mut seen_buy_cids = std::collections::HashSet::<String>::new();
+
+        let mut my_sell_orders: Vec<(f64, Value)> = Vec::new();
+        let mut my_buy_orders: Vec<(f64, Value)> = Vec::new();
+        let mut my_holdings: Vec<Value> = Vec::new();
+
+        for l in &active_lots {
+            let rem_qty = (l.filled_buy_qty - l.filled_sell_qty).max(0.0);
+            if l.status == "OPEN_TP" && l.tp_price > 0.0 {
+                if !l.client_sell_id.is_empty() {
+                    seen_sell_cids.insert(l.client_sell_id.clone());
+                }
+                let q = if rem_qty > 0.0 { rem_qty } else { l.target_qty };
+                let dist_pct = if live_px > 0.0 {
+                    ((l.tp_price - live_px) / live_px) * 100.0
+                } else {
+                    0.0
+                };
+                my_sell_orders.push((
+                    l.tp_price,
+                    json!({
+                        "lot_id": l.lot_id,
+                        "cid": l.client_sell_id,
+                        "price": l.tp_price,
+                        "entry_price": l.avg_entry_price,
+                        "qty": q,
+                        "notional_usd": l.tp_price * q,
+                        "dist_pct": dist_pct,
+                        "status": l.status,
+                        "source": "ledger",
+                    }),
+                ));
+            } else if l.status == "OPEN_BUY" && l.target_buy_price > 0.0 {
+                if !l.client_buy_id.is_empty() {
+                    seen_buy_cids.insert(l.client_buy_id.clone());
+                }
+                let dist_pct = if live_px > 0.0 {
+                    ((l.target_buy_price - live_px) / live_px) * 100.0
+                } else {
+                    0.0
+                };
+                my_buy_orders.push((
+                    l.target_buy_price,
+                    json!({
+                        "lot_id": l.lot_id,
+                        "cid": l.client_buy_id,
+                        "price": l.target_buy_price,
+                        "qty": l.target_qty,
+                        "notional_usd": l.target_buy_price * l.target_qty,
+                        "dist_pct": dist_pct,
+                        "status": l.status,
+                        "source": "ledger",
+                    }),
+                ));
+            }
+            if l.status == "HOLDING" || l.status == "OPEN_TP" {
+                my_holdings.push(json!({
+                    "lot_id": l.lot_id,
+                    "entry_price": l.avg_entry_price,
+                    "tp_price": l.tp_price,
+                    "qty": rem_qty,
+                    "status": l.status,
+                }));
+            }
+        }
+
+        for o in &cached_orders {
+            let px = o.price.to_f64().unwrap_or(0.0);
+            let qty = (o.orig_qty - o.executed_qty).to_f64().unwrap_or(0.0);
+            if px <= 0.0 || qty <= 0.0 {
+                continue;
+            }
+            let dist_pct = if live_px > 0.0 {
+                ((px - live_px) / live_px) * 100.0
+            } else {
+                0.0
+            };
+            if o.side.eq_ignore_ascii_case("SELL") {
+                if seen_sell_cids.insert(o.client_order_id.clone()) {
+                    my_sell_orders.push((
+                        px,
+                        json!({
+                            "lot_id": 0,
+                            "cid": o.client_order_id,
+                            "price": px,
+                            "entry_price": 0.0,
+                            "qty": qty,
+                            "notional_usd": px * qty,
+                            "dist_pct": dist_pct,
+                            "status": o.status,
+                            "source": "exchange",
+                        }),
+                    ));
+                }
+            } else if seen_buy_cids.insert(o.client_order_id.clone()) {
+                my_buy_orders.push((
+                    px,
+                    json!({
+                        "lot_id": 0,
+                        "cid": o.client_order_id,
+                        "price": px,
+                        "qty": qty,
+                        "notional_usd": px * qty,
+                        "dist_pct": dist_pct,
+                        "status": o.status,
+                        "source": "exchange",
+                    }),
+                ));
+            }
+        }
+
+        my_sell_orders.sort_by(|a, b| b.0.total_cmp(&a.0));
+        my_buy_orders.sort_by(|a, b| b.0.total_cmp(&a.0));
+
+        let proj_px = eng.telemetry.next_target_buy_price;
+        let proj_qty = eng.telemetry.next_order_qty;
+        let proj_dist = if live_px > 0.0 && proj_px > 0.0 {
+            ((proj_px - live_px) / live_px) * 100.0
+        } else {
+            0.0
+        };
+
+        json!({
+            "symbol": eng.config.symbol,
+            "event_time_ms": eng.order_book.event_time_ms,
+            "ws_depth_connected": eng.telemetry.ws_depth_connected,
+            "live_price": live_px,
+            "best_bid": best_bid,
+            "best_ask": best_ask,
+            "spread_usd": spread_usd,
+            "spread_bps": spread_bps,
+            "bids": eng.order_book.bids,
+            "asks": eng.order_book.asks,
+            "my_sell_orders": my_sell_orders.into_iter().map(|(_, v)| v).collect::<Vec<_>>(),
+            "my_buy_orders": my_buy_orders.into_iter().map(|(_, v)| v).collect::<Vec<_>>(),
+            "my_holdings": my_holdings,
+            "projected_buy": {
+                "price": proj_px,
+                "qty": proj_qty,
+                "notional_usd": proj_px * proj_qty,
+                "dist_pct": proj_dist,
+                "signal_value": eng.telemetry.signal_value,
+                "signal_label": eng.telemetry.signal_label,
+            },
+            "seed_source_db": eng.telemetry.seed_source_db,
+            "last_db_sync_utc": eng.telemetry.last_db_sync_utc,
         })
     };
     with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
@@ -1020,6 +1226,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/health", get(get_health))
         .route("/api/state", get(get_state))
         .route("/api/candles", get(get_candles))
+        .route("/api/orderbook", get(get_orderbook))
         .route("/api/login", post(post_login))
         .route("/api/logout", post(post_logout))
         .route("/api/start", post(post_start))
