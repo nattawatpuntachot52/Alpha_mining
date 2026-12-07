@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1317_ethusdt_15m_fluid_reynolds_breakout_10_36_20_0_45_ls",
+  "trial_number": 1317,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"fluid_reynolds_breakout\",\"params\":{\"fast\":10,\"re_crit\":0.45,\"slow\":36,\"visc_period\":20},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "fluid_reynolds_breakout",
+  "params": {
+    "fast": 10,
+    "slow": 36,
+    "visc_period": 20,
+    "re_crit": 0.45
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_reynolds",
+  "hypothesis": "Physics Fluid Reynolds Breakout (fast=10, slow=36, Re>=0.45) on ETHUSDT 15m.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-07",
+  "updated_at_utc": "2026-12-07T00:15:49Z",
+  "spec_sha256": "sha256:d2f613c6118e2e013e22d12a85548bb1013c02b110154ed11d316bd77d85f8a9"
+}
