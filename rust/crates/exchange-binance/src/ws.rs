@@ -1,6 +1,7 @@
 //! Real-time Binance Futures WebSocket Market & User Data Stream parsers and auto-reconnect task.
 
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -12,7 +13,7 @@ use tokio_tungstenite::{connect_async, tungstenite::Message};
 use tracing::{info, warn};
 use trading_core::Bar;
 
-use crate::client::BinanceEndpoints;
+use crate::client::{BinanceClient, BinanceEndpoints};
 use crate::venue::BookTicker;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -46,6 +47,8 @@ pub struct OrderTradeUpdate {
 pub enum UserWsEvent {
     OrderTradeUpdate(Box<OrderTradeUpdate>),
     ListenKeyExpired,
+    Connected,
+    Disconnected { reason: String },
 }
 
 fn dec(v: Option<&Value>) -> Decimal {
@@ -240,5 +243,107 @@ pub fn spawn_public_market_stream(
         let book_task = tokio::spawn(run_market_ws_loop(book_url, tx.clone()));
         let kline_task = tokio::spawn(run_market_ws_loop(kline_url, tx));
         let _ = tokio::join!(book_task, kline_task);
+    })
+}
+
+/// Spawn a resilient auto-reconnecting Binance User Data Stream (`ORDER_TRADE_UPDATE`)
+/// with automatic `listenKey` creation, 30-minute keepalive, and explicit Pong replies.
+pub fn spawn_user_data_stream(
+    client: Arc<BinanceClient>,
+    tx: mpsc::Sender<UserWsEvent>,
+) -> tokio::task::JoinHandle<()> {
+    tokio::spawn(async move {
+        let mut backoff_ms = 1_000u64;
+        loop {
+            let listen_key = match client.create_listen_key().await {
+                Ok(k) => k,
+                Err(err) => {
+                    let reason = format!("listenKey creation failed: {err}");
+                    warn!("{reason}");
+                    if tx.send(UserWsEvent::Disconnected { reason }).await.is_err() {
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+                    backoff_ms = (backoff_ms * 2).min(30_000);
+                    continue;
+                }
+            };
+            let ws_url = format!("{}/{listen_key}", client.endpoints().user_ws_base);
+            match connect_async(&ws_url).await {
+                Ok((mut ws_stream, _)) => {
+                    backoff_ms = 1_000;
+                    info!(
+                        account_type = client.account_type().as_str(),
+                        "Binance User Data Stream connected"
+                    );
+                    if tx.send(UserWsEvent::Connected).await.is_err() {
+                        let _ = client.close_listen_key().await;
+                        break;
+                    }
+                    let mut keepalive = tokio::time::interval(Duration::from_secs(30 * 60));
+                    keepalive.tick().await; // consume immediate initial tick
+                    loop {
+                        tokio::select! {
+                            _ = keepalive.tick() => {
+                                if let Err(err) = client.keepalive_listen_key().await {
+                                    warn!("listenKey keepalive failed: {err}; reconnecting user WS");
+                                    break;
+                                }
+                            }
+                            msg_opt = ws_stream.next() => {
+                                match msg_opt {
+                                    Some(Ok(Message::Text(txt))) => {
+                                        if let Some(ev) = parse_user_ws_frame(&txt) {
+                                            let expired = matches!(ev, UserWsEvent::ListenKeyExpired);
+                                            if tx.send(ev).await.is_err() {
+                                                let _ = client.close_listen_key().await;
+                                                return;
+                                            }
+                                            if expired {
+                                                warn!("listenKey expired; rotating user WS");
+                                                break;
+                                            }
+                                        }
+                                    }
+                                    Some(Ok(Message::Ping(p))) => {
+                                        if ws_stream.send(Message::Pong(p)).await.is_err() {
+                                            break;
+                                        }
+                                    }
+                                    Some(Ok(Message::Close(frame))) => {
+                                        let reason = format!("user WS closed: {frame:?}");
+                                        warn!("{reason}");
+                                        let _ = tx.send(UserWsEvent::Disconnected { reason }).await;
+                                        break;
+                                    }
+                                    Some(Ok(_)) => {}
+                                    Some(Err(err)) => {
+                                        let reason = format!("user WS read error: {err}");
+                                        warn!("{reason}");
+                                        let _ = tx.send(UserWsEvent::Disconnected { reason }).await;
+                                        break;
+                                    }
+                                    None => {
+                                        let _ = tx.send(UserWsEvent::Disconnected {
+                                            reason: "user WS stream ended".into(),
+                                        }).await;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Err(err) => {
+                    let reason = format!("user WS connect failed: {err}");
+                    warn!("{reason}");
+                    if tx.send(UserWsEvent::Disconnected { reason }).await.is_err() {
+                        break;
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+            backoff_ms = (backoff_ms * 2).min(30_000);
+        }
     })
 }

@@ -1,4 +1,6 @@
 use std::str::FromStr;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -12,7 +14,9 @@ use trading_core::{Bar, SymbolFilters};
 
 use crate::error::{ExchangeError, ExchangeResult};
 use crate::signing::ZeroizedCredentials;
-use crate::venue::{AccountSummary, BookTicker, ExchangeOrder, ExchangeVenue, OrderReceipt};
+use crate::venue::{
+    AccountSummary, BookTicker, ExchangeOrder, ExchangeVenue, OrderReceipt, UserTrade,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -117,6 +121,7 @@ pub struct BinanceClient {
     endpoints: BinanceEndpoints,
     client_prefix: String,
     recv_window_ms: u64,
+    time_offset_ms: Arc<AtomicI64>,
     credentials: Option<ZeroizedCredentials>,
 }
 
@@ -142,6 +147,7 @@ impl BinanceClient {
             endpoints: BinanceEndpoints::for_account_type(account_type),
             client_prefix: prefix,
             recv_window_ms: 15_000,
+            time_offset_ms: Arc::new(AtomicI64::new(0)),
             credentials: None,
         })
     }
@@ -192,51 +198,89 @@ impl BinanceClient {
         Ok(serde_json::from_str(&text)?)
     }
 
+    /// Synchronize local clock offset against Binance `/fapi/v1/time` with `-250ms` safety bias
+    /// so signed requests never exceed Binance's `+1000ms` future timestamp ceiling (`-1021`).
+    pub async fn sync_server_time(&self, extra_lag_ms: i64) -> ExchangeResult<i64> {
+        let t0 = Utc::now().timestamp_millis();
+        let data = self.get_public_json("/fapi/v1/time", &[]).await?;
+        let t1 = Utc::now().timestamp_millis();
+        let srv = data
+            .get("serverTime")
+            .and_then(Value::as_i64)
+            .ok_or_else(|| {
+                ExchangeError::InvalidConfig("missing serverTime in /fapi/v1/time".into())
+            })?;
+        let local_mid = (t0 + t1) / 2;
+        let offset = (srv - local_mid) - 250 - extra_lag_ms;
+        self.time_offset_ms.store(offset, Ordering::Relaxed);
+        Ok(offset)
+    }
+
     async fn signed_request(
         &self,
         method: reqwest::Method,
         path: &str,
-        mut params: Vec<(&str, String)>,
+        params: Vec<(&str, String)>,
     ) -> ExchangeResult<Value> {
         let creds = self.credentials.as_ref().ok_or_else(|| {
             ExchangeError::InvalidConfig("signed endpoint requires RAM credentials".into())
         })?;
-        params.push(("recvWindow", self.recv_window_ms.to_string()));
-        params.push(("timestamp", Utc::now().timestamp_millis().to_string()));
+        for attempt in 0..3u8 {
+            let mut req_params = params.clone();
+            let offset = self.time_offset_ms.load(Ordering::Relaxed);
+            let ts = Utc::now().timestamp_millis().saturating_add(offset);
+            req_params.push(("recvWindow", self.recv_window_ms.to_string()));
+            req_params.push(("timestamp", ts.to_string()));
 
-        let query = params
-            .iter()
-            .map(|(k, v)| format!("{k}={v}"))
-            .collect::<Vec<_>>()
-            .join("&");
-        let sig = creds.sign(&query);
-        let url = format!(
-            "{}{path}?{query}&signature={sig}",
-            self.endpoints.trade_rest_base
-        );
+            let query = req_params
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("&");
+            let sig = creds.sign(&query);
+            let url = format!(
+                "{}{path}?{query}&signature={sig}",
+                self.endpoints.trade_rest_base
+            );
 
-        let resp = self
-            .http
-            .request(method, &url)
-            .header("X-MBX-APIKEY", creds.api_key())
-            .send()
-            .await?;
-        let status = resp.status().as_u16();
-        let text = resp.text().await?;
-        if status >= 400 {
+            let resp = self
+                .http
+                .request(method.clone(), &url)
+                .header("X-MBX-APIKEY", creds.api_key())
+                .send()
+                .await?;
+            let status = resp.status().as_u16();
+            let text = resp.text().await?;
             let parsed: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
-            return Err(ExchangeError::Api {
-                status,
-                code: parsed.get("code").and_then(Value::as_i64),
-                msg: parsed
-                    .get("msg")
-                    .and_then(Value::as_str)
-                    .unwrap_or(&text)
-                    .to_string(),
-                path: path.to_string(),
-            });
+            let err_code = parsed.get("code").and_then(Value::as_i64);
+            if status >= 400 || err_code.is_some_and(|c| c < 0) {
+                if err_code == Some(-1021) && attempt < 2 {
+                    let _ = self.sync_server_time(500 * i64::from(attempt + 1)).await;
+                    continue;
+                }
+                return Err(ExchangeError::Api {
+                    status,
+                    code: err_code,
+                    msg: parsed
+                        .get("msg")
+                        .and_then(Value::as_str)
+                        .unwrap_or(&text)
+                        .to_string(),
+                    path: path.to_string(),
+                });
+            }
+            return Ok(parsed);
         }
-        Ok(serde_json::from_str(&text)?)
+        Err(ExchangeError::InvalidConfig(
+            "signed request exhausted retries".into(),
+        ))
+    }
+
+    fn listen_key_path(&self) -> &'static str {
+        match self.account_type {
+            AccountType::PortfolioMargin => "/papi/v1/listenKey",
+            AccountType::Standard | AccountType::Testnet => "/fapi/v1/listenKey",
+        }
     }
 
     /// Create a User Data Stream `listenKey` for real-time fill push events.
@@ -244,10 +288,7 @@ impl BinanceClient {
         let creds = self.credentials.as_ref().ok_or_else(|| {
             ExchangeError::InvalidConfig("listenKey requires RAM credentials".into())
         })?;
-        let path = match self.account_type {
-            AccountType::PortfolioMargin => "/papi/v1/listenKey",
-            AccountType::Standard | AccountType::Testnet => "/fapi/v1/listenKey",
-        };
+        let path = self.listen_key_path();
         let url = format!("{}{path}", self.endpoints.trade_rest_base);
         let resp = self
             .http
@@ -271,6 +312,48 @@ impl BinanceClient {
             .and_then(Value::as_str)
             .map(ToString::to_string)
             .ok_or_else(|| ExchangeError::WebSocket("missing listenKey in response".into()))
+    }
+
+    /// Keepalive an active User Data Stream `listenKey` (Binance recommends every ~30 minutes).
+    pub async fn keepalive_listen_key(&self) -> ExchangeResult<()> {
+        let creds = self.credentials.as_ref().ok_or_else(|| {
+            ExchangeError::InvalidConfig("listenKey keepalive requires RAM credentials".into())
+        })?;
+        let path = self.listen_key_path();
+        let url = format!("{}{path}", self.endpoints.trade_rest_base);
+        let resp = self
+            .http
+            .put(&url)
+            .header("X-MBX-APIKEY", creds.api_key())
+            .send()
+            .await?;
+        let status = resp.status().as_u16();
+        if status >= 400 {
+            let text = resp.text().await.unwrap_or_default();
+            return Err(ExchangeError::Api {
+                status,
+                code: None,
+                msg: text,
+                path: path.to_string(),
+            });
+        }
+        Ok(())
+    }
+
+    /// Close an active User Data Stream `listenKey` on graceful shutdown / logout.
+    pub async fn close_listen_key(&self) -> ExchangeResult<()> {
+        let creds = self.credentials.as_ref().ok_or_else(|| {
+            ExchangeError::InvalidConfig("listenKey close requires RAM credentials".into())
+        })?;
+        let path = self.listen_key_path();
+        let url = format!("{}{path}", self.endpoints.trade_rest_base);
+        let _ = self
+            .http
+            .delete(&url)
+            .header("X-MBX-APIKEY", creds.api_key())
+            .send()
+            .await;
+        Ok(())
     }
 }
 
@@ -476,6 +559,140 @@ impl ExchangeVenue for BinanceClient {
         Ok(owned)
     }
 
+    async fn fetch_order_by_client_id(
+        &self,
+        symbol: &str,
+        client_order_id: &str,
+        order_id: Option<&str>,
+    ) -> ExchangeResult<Option<ExchangeOrder>> {
+        if !client_order_id.starts_with(&self.client_prefix) {
+            return Err(ExchangeError::PrefixOwnershipViolation {
+                cid: client_order_id.to_string(),
+                prefix: self.client_prefix.clone(),
+            });
+        }
+        let sym = symbol.trim().to_ascii_uppercase();
+        let path = format!("{}/order", self.endpoints.order_prefix_path);
+        let resp = match self
+            .signed_request(
+                reqwest::Method::GET,
+                &path,
+                vec![
+                    ("symbol", sym.clone()),
+                    ("origClientOrderId", client_order_id.to_string()),
+                ],
+            )
+            .await
+        {
+            Ok(v) => v,
+            Err(ExchangeError::Api {
+                code: Some(-2013 | -2011),
+                ..
+            }) => {
+                let Some(oid) = order_id.map(str::trim).filter(|s| !s.is_empty()) else {
+                    return Ok(None);
+                };
+                match self
+                    .signed_request(
+                        reqwest::Method::GET,
+                        &path,
+                        vec![("symbol", sym), ("orderId", oid.to_string())],
+                    )
+                    .await
+                {
+                    Ok(v) => v,
+                    Err(ExchangeError::Api {
+                        code: Some(-2013 | -2011),
+                        ..
+                    }) => return Ok(None),
+                    Err(e) => return Err(e),
+                }
+            }
+            Err(e) => return Err(e),
+        };
+        Ok(Some(ExchangeOrder {
+            order_id: value_id_string(resp.get("orderId")),
+            client_order_id: resp
+                .get("clientOrderId")
+                .and_then(Value::as_str)
+                .unwrap_or(client_order_id)
+                .to_string(),
+            symbol: resp
+                .get("symbol")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            side: resp
+                .get("side")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            status: resp
+                .get("status")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string(),
+            price: parse_dec(resp.get("price"), "0"),
+            orig_qty: parse_dec(resp.get("origQty"), "0"),
+            executed_qty: parse_dec(resp.get("executedQty"), "0"),
+            avg_price: parse_dec(resp.get("avgPrice"), "0"),
+            reduce_only: resp
+                .get("reduceOnly")
+                .and_then(Value::as_bool)
+                .unwrap_or(false),
+        }))
+    }
+
+    async fn fetch_user_trades(
+        &self,
+        symbol: &str,
+        limit: usize,
+    ) -> ExchangeResult<Vec<UserTrade>> {
+        let sym = symbol.trim().to_ascii_uppercase();
+        let clamped = limit.clamp(1, 1000);
+        let path = format!("{}/userTrades", self.endpoints.order_prefix_path);
+        let data = self
+            .signed_request(
+                reqwest::Method::GET,
+                &path,
+                vec![("symbol", sym), ("limit", clamped.to_string())],
+            )
+            .await?;
+        let arr = data.as_array().cloned().unwrap_or_default();
+        let mut trades = Vec::with_capacity(arr.len());
+        for t in arr {
+            let qty = parse_dec(t.get("qty"), "0");
+            let price = parse_dec(t.get("price"), "0");
+            let quote = parse_dec(t.get("quoteQty"), "0");
+            trades.push(UserTrade {
+                trade_id: value_id_string(t.get("id")),
+                order_id: value_id_string(t.get("orderId")),
+                symbol: t
+                    .get("symbol")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                side: t
+                    .get("side")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .to_string(),
+                qty,
+                price,
+                quote_qty: if quote > Decimal::ZERO {
+                    quote
+                } else {
+                    qty * price
+                },
+                commission: parse_dec(t.get("commission"), "0"),
+                realized_pnl: parse_dec(t.get("realizedPnl"), "0"),
+                is_maker: t.get("maker").and_then(Value::as_bool).unwrap_or(true),
+                time_ms: t.get("time").and_then(Value::as_i64).unwrap_or(0),
+            });
+        }
+        Ok(trades)
+    }
+
     /// Submit an order that has ALREADY passed `risk_gate::RiskGate` (compile-time sealed `ApprovedOrder`).
     async fn submit_order(&self, approved: ApprovedOrder) -> ExchangeResult<OrderReceipt> {
         let ord = approved.order();
@@ -497,6 +714,7 @@ impl ExchangeVenue for BinanceClient {
             ("quantity", ord.qty.normalize().to_string()),
             ("price", ord.price.normalize().to_string()),
             ("newClientOrderId", ord.client_order_id.clone()),
+            ("newOrderRespType", "RESULT".into()),
         ];
         if ord.reduce_only {
             params.push(("reduceOnly", "true".into()));

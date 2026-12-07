@@ -2,15 +2,16 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use rust_decimal::Decimal;
 use sha2::{Digest, Sha256};
 
+use crate::analytics::compute_ledger_analytics;
 use crate::error::{LedgerError, LedgerResult};
 use crate::models::{
-    AuditEvent, CapitalAdjustment, CapitalEventRow, EventRow, LedgerSummary, LotRecord, LotStatus,
-    SeenTradeInput,
+    AuditEvent, CapitalAdjustment, CapitalEventRow, EquitySnapshotRow, EventRow, LedgerAnalytics,
+    LedgerSummary, LotRecord, LotStatus, MatchedTradeRow, SeenTradeInput,
 };
 
 fn utc_now_str() -> String {
@@ -593,7 +594,66 @@ impl LedgerStore {
         Ok(rows)
     }
 
-    /// Always retains ALL active lots (`OPEN_BUY`, `HOLDING`, `OPEN_TP`) plus latest `closed_limit` closed/canceled lots.
+    pub fn get_lot(&self, lot_id: i64) -> LedgerResult<Option<LotRecord>> {
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let row = conn
+            .query_row(
+                "SELECT * FROM lots WHERE lot_id=?1",
+                params![lot_id],
+                row_to_lot,
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn find_lot_by_client_buy_id(
+        &self,
+        client_buy_id: &str,
+    ) -> LedgerResult<Option<LotRecord>> {
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let row = conn
+            .query_row(
+                "SELECT * FROM lots WHERE client_buy_id=?1",
+                params![client_buy_id],
+                row_to_lot,
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    pub fn find_lot_by_client_sell_id(
+        &self,
+        client_sell_id: &str,
+    ) -> LedgerResult<Option<LotRecord>> {
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let row = conn
+            .query_row(
+                "SELECT * FROM lots WHERE client_sell_id=?1 ORDER BY lot_id DESC LIMIT 1",
+                params![client_sell_id],
+                row_to_lot,
+            )
+            .optional()?;
+        Ok(row)
+    }
+
+    /// Idempotently adopt an exchange-side orphan bot BUY order so restart/reconcile never duplicates orders.
+    pub fn adopt_orphan_buy_lot(
+        &self,
+        client_buy_id: &str,
+        buy_order_id: &str,
+        price: f64,
+        qty: f64,
+        model_spec: &str,
+    ) -> LedgerResult<Option<i64>> {
+        if self.find_lot_by_client_buy_id(client_buy_id)?.is_some() {
+            return Ok(None);
+        }
+        let lot_id = self.create_open_buy(client_buy_id, buy_order_id, price, qty, model_spec)?;
+        Ok(Some(lot_id))
+    }
+
+    /// Always retains ALL active lots (`OPEN_BUY`, `HOLDING`, `OPEN_TP`) plus latest `closed_limit` CLOSED lots
+    /// (never truncated by CANCELED rows).
     pub fn list_snapshot_lots(&self, closed_limit: usize) -> LedgerResult<Vec<LotRecord>> {
         let mut active = self.list_lots(Some(&[
             LotStatus::OpenBuy,
@@ -601,15 +661,217 @@ impl LedgerStore {
             LotStatus::OpenTp,
         ]))?;
         let conn = self.conn.lock().expect("ledger mutex poisoned");
-        let mut stmt = conn.prepare(
-            "SELECT * FROM lots WHERE status NOT IN ('OPEN_BUY','HOLDING','OPEN_TP') \
-             ORDER BY lot_id DESC LIMIT ?1",
-        )?;
+        let mut stmt =
+            conn.prepare("SELECT * FROM lots WHERE status='CLOSED' ORDER BY lot_id DESC LIMIT ?1")?;
         let closed = stmt
             .query_map(params![closed_limit as i64], row_to_lot)?
             .collect::<Result<Vec<_>, _>>()?;
         active.extend(closed);
+        active.sort_by_key(|a| std::cmp::Reverse(a.lot_id));
         Ok(active)
+    }
+
+    pub fn list_matched_trades(&self, limit: usize) -> LedgerResult<Vec<MatchedTradeRow>> {
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let mut stmt = conn.prepare(
+            "SELECT trade_id, order_id, client_order_id, lot_id, side, qty, price, \
+                    quote_qty, commission, realized_pnl, is_maker, trade_time_ms, recorded_utc \
+             FROM seen_trades \
+             ORDER BY CASE WHEN trade_time_ms > 0 THEN trade_time_ms ELSE 0 END DESC, rowid DESC \
+             LIMIT ?1",
+        )?;
+        let rows = stmt
+            .query_map(params![limit as i64], |r| {
+                Ok(MatchedTradeRow {
+                    trade_id: r.get(0)?,
+                    order_id: r.get(1)?,
+                    client_order_id: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                    lot_id: r.get::<_, Option<i64>>(3)?.unwrap_or(0),
+                    side: r.get(4)?,
+                    qty: r.get(5)?,
+                    price: r.get(6)?,
+                    quote_qty: r.get::<_, Option<f64>>(7)?.unwrap_or(0.0),
+                    commission: r.get(8)?,
+                    realized_pnl: r.get(9)?,
+                    is_maker: r.get::<_, Option<i32>>(10)?.unwrap_or(1),
+                    trade_time_ms: r.get::<_, Option<i64>>(11)?.unwrap_or(0),
+                    recorded_utc: r.get(12)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn record_equity_snapshot(
+        &self,
+        ts_ms: i64,
+        eth_price: f64,
+        _max_open_qty: f64,
+        _zone_low: f64,
+        _zone_high: f64,
+        min_interval_ms: i64,
+        force: bool,
+    ) -> LedgerResult<bool> {
+        if !eth_price.is_finite() || eth_price <= 0.0 {
+            return Ok(false);
+        }
+        {
+            let conn = self.conn.lock().expect("ledger mutex poisoned");
+            let last: Option<(i64, f64)> = conn
+                .query_row(
+                    "SELECT ts_ms, eth_price FROM equity_snapshots ORDER BY snap_id DESC LIMIT 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            if !force {
+                if let Some((last_ts, last_px)) = last {
+                    let dt = ts_ms.saturating_sub(last_ts);
+                    let px_move = (eth_price - last_px).abs() / last_px.max(1e-9);
+                    if dt < min_interval_ms && px_move < 0.0025 {
+                        return Ok(false);
+                    }
+                }
+            }
+        }
+
+        let lots = self.list_lots(None)?;
+        let mut open_qty = 0.0;
+        let mut inv_cost_usd = 0.0;
+        let mut pending_buy_qty = 0.0;
+        let mut pending_buy_usd = 0.0;
+        let mut realized_cf = 0.0;
+        for lot in &lots {
+            match lot.status.as_str() {
+                "OPEN_BUY" => {
+                    pending_buy_qty += lot.target_qty;
+                    pending_buy_usd += lot.target_qty * lot.target_buy_price;
+                }
+                "HOLDING" | "OPEN_TP" => {
+                    let rem = (lot.filled_buy_qty - lot.filled_sell_qty).max(0.0);
+                    open_qty += rem;
+                    inv_cost_usd += rem * lot.avg_entry_price;
+                }
+                "CLOSED" => realized_cf += lot.realized_pnl_usd,
+                _ => {}
+            }
+        }
+        let unr_pnl = eth_price * open_qty - inv_cost_usd;
+        let cap_usd = self.get_capital_base_usdc()?;
+        let ts_utc = DateTime::from_timestamp_millis(ts_ms)
+            .map(|dt| dt.to_rfc3339_opts(SecondsFormat::Secs, true))
+            .unwrap_or_else(utc_now_str);
+
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        conn.execute(
+            "INSERT INTO equity_snapshots(\
+                ts_ms, ts_utc, eth_price, bot_realized_cf, bot_unrealized_pnl, bot_equity_delta, \
+                open_qty, pending_buy_qty, inventory_cost_usd, pending_buy_usd, cap_usd\
+             ) VALUES(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+            params![
+                ts_ms,
+                ts_utc,
+                eth_price,
+                realized_cf,
+                unr_pnl,
+                realized_cf + unr_pnl,
+                open_qty,
+                pending_buy_qty,
+                inv_cost_usd,
+                pending_buy_usd,
+                cap_usd
+            ],
+        )?;
+        Ok(true)
+    }
+
+    pub fn analytics(
+        &self,
+        current_price: f64,
+        max_open_qty: f64,
+        zone_low: f64,
+        zone_high: f64,
+        bin_size: f64,
+    ) -> LedgerResult<LedgerAnalytics> {
+        let lots = {
+            let conn = self.conn.lock().expect("ledger mutex poisoned");
+            let mut stmt = conn.prepare("SELECT * FROM lots ORDER BY lot_id ASC")?;
+            let rows = stmt
+                .query_map([], row_to_lot)?
+                .collect::<Result<Vec<_>, _>>()?;
+            rows
+        };
+        let trades = {
+            let conn = self.conn.lock().expect("ledger mutex poisoned");
+            let mut stmt = conn.prepare(
+                "SELECT trade_id, order_id, client_order_id, lot_id, side, qty, price, \
+                        quote_qty, commission, realized_pnl, is_maker, trade_time_ms, recorded_utc \
+                 FROM seen_trades ORDER BY rowid ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(MatchedTradeRow {
+                        trade_id: r.get(0)?,
+                        order_id: r.get(1)?,
+                        client_order_id: r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                        lot_id: r.get::<_, Option<i64>>(3)?.unwrap_or(0),
+                        side: r.get(4)?,
+                        qty: r.get(5)?,
+                        price: r.get(6)?,
+                        quote_qty: r.get::<_, Option<f64>>(7)?.unwrap_or(0.0),
+                        commission: r.get(8)?,
+                        realized_pnl: r.get(9)?,
+                        is_maker: r.get::<_, Option<i32>>(10)?.unwrap_or(1),
+                        trade_time_ms: r.get::<_, Option<i64>>(11)?.unwrap_or(0),
+                        recorded_utc: r.get(12)?,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            rows
+        };
+        let snaps = {
+            let conn = self.conn.lock().expect("ledger mutex poisoned");
+            let mut stmt = conn.prepare(
+                "SELECT snap_id, ts_ms, ts_utc, eth_price, bot_realized_cf, bot_unrealized_pnl, \
+                        bot_equity_delta, open_qty, pending_buy_qty, inventory_cost_usd, \
+                        pending_buy_usd, cap_usd \
+                 FROM equity_snapshots ORDER BY ts_ms ASC, snap_id ASC",
+            )?;
+            let rows = stmt
+                .query_map([], |r| {
+                    Ok(EquitySnapshotRow {
+                        snap_id: r.get(0)?,
+                        ts_ms: r.get(1)?,
+                        ts_utc: r.get(2)?,
+                        eth_price: r.get(3)?,
+                        bot_realized_cf: r.get(4)?,
+                        bot_unrealized_pnl: r.get(5)?,
+                        bot_equity_delta: r.get(6)?,
+                        open_qty: r.get(7)?,
+                        pending_buy_qty: r.get(8)?,
+                        inventory_cost_usd: r.get(9)?,
+                        pending_buy_usd: r.get(10)?,
+                        cap_usd: r.get(11)?,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            rows
+        };
+        let cap_base = self.get_capital_base_usdc()?;
+        let cap_events = self.list_capital_events(25)?;
+        Ok(compute_ledger_analytics(
+            &lots,
+            &trades,
+            &snaps,
+            cap_events,
+            cap_base,
+            current_price,
+            max_open_qty,
+            zone_low,
+            zone_high,
+            bin_size,
+        ))
     }
 
     /// Exact 1:1 parity with Python `Z1Ledger.summary(current_price)`.

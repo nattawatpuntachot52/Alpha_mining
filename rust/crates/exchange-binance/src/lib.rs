@@ -22,6 +22,6 @@ pub use venue::{
     OptionQuote, OptionsSurfaceReport, OptionsVenue, OrderReceipt, UserTrade,
 };
 pub use ws::{
-    parse_market_ws_frame, parse_user_ws_frame, spawn_public_market_stream, MarketWsEvent,
-    OrderTradeUpdate, UserWsEvent,
+    parse_market_ws_frame, parse_user_ws_frame, spawn_public_market_stream, spawn_user_data_stream,
+    MarketWsEvent, OrderTradeUpdate, UserWsEvent,
 };
