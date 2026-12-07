@@ -4,7 +4,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
+use chrono::{SecondsFormat, Utc};
 use exchange_binance::{
     spawn_public_market_stream, AccountType, BinanceClient, BookTicker, ExchangeVenue,
     MarketWsEvent,
@@ -30,19 +30,23 @@ pub struct RuntimeLaunchConfig {
     pub symbol: String,
     pub canary_max_qty: String,
     pub offline: bool,
+    pub seed_from_db: Option<PathBuf>,
+    pub live_mirror_sync_sec: u64,
 }
 
 impl Default for RuntimeLaunchConfig {
     fn default() -> Self {
         Self {
-            mode: ExecutionMode::Paper,
+            mode: ExecutionMode::Shadow,
             account_type: AccountType::PortfolioMargin,
             host: "127.0.0.1".into(),
             port: 8789,
-            data_dir: PathBuf::from("data/live_z1_rust_paper"),
+            data_dir: PathBuf::from("data/live_z1_rust_shadow"),
             symbol: "ETHUSDC".into(),
             canary_max_qty: "0.10".into(),
             offline: false,
+            seed_from_db: None,
+            live_mirror_sync_sec: 10,
         }
     }
 }
@@ -107,6 +111,50 @@ pub async fn start_runtime_server(
 
     let db_path = launch.data_dir.join("state.db");
     let ledger = Arc::new(LedgerStore::open(&db_path, &cfg.client_prefix)?);
+
+    // Safe read-only SQLite online backup sync from legacy live DB (`data/live_z1/state.db`)
+    // so Shadow/Paper immediately reflect real closed lots, 14+ open TP ladder, equity history,
+    // capital base, and sector heatmap without ever writing to Python's live state.db.
+    let resolved_seed_db: Option<PathBuf> = launch.seed_from_db.clone().or_else(|| {
+        if matches!(launch.mode, ExecutionMode::Shadow | ExecutionMode::Paper) {
+            let candidate = PathBuf::from("data/live_z1/state.db");
+            if candidate.exists() {
+                return Some(candidate);
+            }
+        }
+        None
+    });
+    let mut synced_source_label = String::new();
+    let mut initial_sync_utc = String::new();
+    if let Some(ref src_db) = resolved_seed_db {
+        let should_seed = match launch.mode {
+            ExecutionMode::Shadow => true,
+            ExecutionMode::Paper => ledger.lot_count().unwrap_or(0) == 0,
+            ExecutionMode::Canary | ExecutionMode::Live => false,
+        };
+        if should_seed {
+            match ledger.sync_from_readonly_source(src_db) {
+                Ok(true) => {
+                    synced_source_label = src_db.display().to_string();
+                    initial_sync_utc = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+                    info!(
+                        src = %synced_source_label,
+                        lots = ledger.lot_count().unwrap_or(0),
+                        mode = launch.mode.as_str(),
+                        "Synced historical ledger snapshot from legacy DB (read-only online backup)"
+                    );
+                }
+                Ok(false) => {}
+                Err(err) => warn!(
+                    src = %src_db.display(),
+                    "Legacy DB read-only sync skipped due to error: {err}"
+                ),
+            }
+        } else if src_db.exists() {
+            synced_source_label = src_db.display().to_string();
+        }
+    }
+
     let pub_client = BinanceClient::new_public(launch.account_type, &cfg.client_prefix)?;
 
     let filters = if launch.offline {
@@ -122,8 +170,21 @@ pub async fn start_runtime_server(
     };
 
     let mut engine = Z1RuntimeEngine::new(cfg.clone(), filters, ledger)?;
+    engine.telemetry.seed_source_db = synced_source_label.clone();
+    engine.telemetry.last_db_sync_utc = initial_sync_utc;
 
     if !launch.offline {
+        match pub_client.fetch_order_book_depth(&cfg.symbol, 20).await {
+            Ok(ob) => {
+                info!(
+                    bids = ob.bids.len(),
+                    asks = ob.asks.len(),
+                    "Warmed up live L2 order book snapshot from Binance Futures"
+                );
+                engine.on_order_book(ob);
+            }
+            Err(e) => warn!("Warmup L2 orderbook fetch failed: {e}"),
+        }
         match pub_client.fetch_klines_1m(&cfg.symbol, 450).await {
             Ok(bars) if bars.len() > 1 => {
                 let now_ms = Utc::now().timestamp_millis();
@@ -166,6 +227,8 @@ pub async fn start_runtime_server(
                     MarketWsEvent::Connected { url } => {
                         if url.contains("kline_1m") {
                             eng.telemetry.ws_kline_connected = true;
+                        } else if url.contains("depth") {
+                            eng.telemetry.ws_depth_connected = true;
                         } else {
                             eng.telemetry.ws_connected = true;
                         }
@@ -174,6 +237,8 @@ pub async fn start_runtime_server(
                     MarketWsEvent::Disconnected { reason } => {
                         if reason.contains("kline_1m") {
                             eng.telemetry.ws_kline_connected = false;
+                        } else if reason.contains("depth") {
+                            eng.telemetry.ws_depth_connected = false;
                         } else {
                             eng.telemetry.ws_connected = false;
                         }
@@ -182,6 +247,9 @@ pub async fn start_runtime_server(
                     MarketWsEvent::BookTicker(bt) => {
                         *latest_bt_ws.lock().expect("bt mutex") = Some(bt.clone());
                         let _ = eng.on_book_ticker(&bt, now_ms);
+                    }
+                    MarketWsEvent::DepthSnapshot(ob) => {
+                        eng.on_order_book(ob);
                     }
                     MarketWsEvent::ClosedKline1m(bar) => {
                         let sig = eng.on_closed_bar(&bar);
@@ -274,6 +342,36 @@ pub async fn start_runtime_server(
                 eng.check_watchdog(now_ms);
             }
         });
+    }
+
+    // Periodic read-only mirror sync in Shadow mode so open orders, closed lots, and equity history
+    // track the live Python state.db in near real-time without ever contending for a write lock.
+    if launch.mode == ExecutionMode::Shadow && launch.live_mirror_sync_sec > 0 {
+        if let Some(src_db) = resolved_seed_db {
+            let state_sync = Arc::clone(&state);
+            let interval_sec = launch.live_mirror_sync_sec.clamp(5, 120);
+            tokio::spawn(async move {
+                let mut ticker = tokio::time::interval(Duration::from_secs(interval_sec));
+                ticker.tick().await; // skip immediate tick (already synced at boot)
+                loop {
+                    ticker.tick().await;
+                    let ledger_ref = {
+                        let eng = state_sync.engine.lock().expect("engine mutex");
+                        Arc::clone(&eng.ledger)
+                    };
+                    let src_clone = src_db.clone();
+                    let sync_res = tokio::task::spawn_blocking(move || {
+                        ledger_ref.sync_from_readonly_source(&src_clone)
+                    })
+                    .await;
+                    if let Ok(Ok(true)) = sync_res {
+                        let mut eng = state_sync.engine.lock().expect("engine mutex");
+                        eng.telemetry.last_db_sync_utc =
+                            Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+                    }
+                }
+            });
+        }
     }
 
     let app = build_router(Arc::clone(&state));

@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use exchange_binance::{BookTicker, OrderTradeUpdate};
+use exchange_binance::{BookTicker, OrderBookSnapshot, OrderTradeUpdate};
 use ledger_store::{LedgerStore, LotStatus, SeenTradeInput};
 use risk_gate::{
     ApprovedOrder, CandidateOrder, KillSwitchState, MarketHealth, OrderInstrument, OrderSide,
@@ -28,7 +28,10 @@ pub struct RuntimeTelemetry {
     pub mode: ExecutionMode,
     pub ws_connected: bool,
     pub ws_kline_connected: bool,
+    pub ws_depth_connected: bool,
     pub user_ws_connected: bool,
+    pub seed_source_db: String,
+    pub last_db_sync_utc: String,
     pub ws_events_total: u64,
     pub closed_bars_ws: u64,
     pub last_tick_utc: String,
@@ -67,7 +70,10 @@ impl Default for RuntimeTelemetry {
             mode: ExecutionMode::Shadow,
             ws_connected: false,
             ws_kline_connected: false,
+            ws_depth_connected: false,
             user_ws_connected: false,
+            seed_source_db: String::new(),
+            last_db_sync_utc: String::new(),
             ws_events_total: 0,
             closed_bars_ws: 0,
             last_tick_utc: String::new(),
@@ -148,6 +154,7 @@ pub struct Z1RuntimeEngine {
     order_cancel_count: u64,
     candles_1m: VecDeque<Bar>,
     forming_bar_1m: Option<Bar>,
+    pub order_book: OrderBookSnapshot,
 }
 
 impl Z1RuntimeEngine {
@@ -182,7 +189,15 @@ impl Z1RuntimeEngine {
             order_cancel_count: 0,
             candles_1m: VecDeque::with_capacity(512),
             forming_bar_1m: None,
+            order_book: OrderBookSnapshot::default(),
         })
+    }
+
+    /// Update the cached L2 order book snapshot from REST warmup or `depth20@500ms` WS.
+    pub fn on_order_book(&mut self, ob: OrderBookSnapshot) {
+        if !ob.bids.is_empty() || !ob.asks.is_empty() {
+            self.order_book = ob;
+        }
     }
 
     /// Aggregate stored closed 1m bars + live forming tick bar into `1m`, `5m`, or `15m` OHLCV candles.

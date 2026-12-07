@@ -1,9 +1,10 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use rusqlite::{params, Connection, OptionalExtension, Row};
+use rusqlite::{backup::Backup, params, Connection, OpenFlags, OptionalExtension, Row};
 use rust_decimal::Decimal;
 use sha2::{Digest, Sha256};
 
@@ -66,6 +67,46 @@ impl LedgerStore {
     #[must_use]
     pub fn bot_prefix(&self) -> &str {
         &self.bot_prefix
+    }
+
+    /// Return total row count in `lots` table (used to decide whether to seed an empty paper DB).
+    pub fn lot_count(&self) -> LedgerResult<usize> {
+        let conn = self.conn.lock().expect("ledger mutex poisoned");
+        let count: i64 = conn.query_row("SELECT COUNT(*) FROM lots", [], |r| r.get(0))?;
+        Ok(count.max(0) as usize)
+    }
+
+    /// Safely copy a consistent snapshot from a read-only legacy SQLite DB (e.g. live Python
+    /// `data/live_z1/state.db`) into this ledger via SQLite's online Backup API without ever
+    /// opening the source database for writing. Returns `Ok(true)` if synced, `Ok(false)` if skipped.
+    pub fn sync_from_readonly_source(&self, source_path: impl AsRef<Path>) -> LedgerResult<bool> {
+        let src = source_path.as_ref();
+        if !src.exists() {
+            return Ok(false);
+        }
+        if let (Ok(c_src), Ok(c_dst)) = (
+            std::fs::canonicalize(src),
+            std::fs::canonicalize(&self.db_path),
+        ) {
+            if c_src == c_dst {
+                return Ok(false);
+            }
+        }
+
+        let src_conn = Connection::open_with_flags(
+            src,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        src_conn.busy_timeout(Duration::from_secs(5))?;
+
+        {
+            let mut dst_conn = self.conn.lock().expect("ledger mutex poisoned");
+            let backup = Backup::new(&src_conn, &mut dst_conn)?;
+            backup.run_to_completion(250, Duration::from_millis(2), None)?;
+        }
+        // Re-ensure Rust-specific tables (e.g. `audit_events`) exist even if source was an older Python DB.
+        self.init_schema()?;
+        Ok(true)
     }
 
     fn init_schema(&self) -> LedgerResult<()> {

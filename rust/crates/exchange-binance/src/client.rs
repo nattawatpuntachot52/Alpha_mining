@@ -15,7 +15,8 @@ use trading_core::{Bar, SymbolFilters};
 use crate::error::{ExchangeError, ExchangeResult};
 use crate::signing::ZeroizedCredentials;
 use crate::venue::{
-    AccountSummary, BookTicker, ExchangeOrder, ExchangeVenue, OrderReceipt, UserTrade,
+    AccountSummary, BookTicker, ExchangeOrder, ExchangeVenue, OrderBookLevel, OrderBookSnapshot,
+    OrderReceipt, UserTrade,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -338,6 +339,61 @@ impl BinanceClient {
             });
         }
         Ok(())
+    }
+
+    /// Fetch public L2 order book depth snapshot (`GET /fapi/v1/depth`).
+    pub async fn fetch_order_book_depth(
+        &self,
+        symbol: &str,
+        limit: usize,
+    ) -> ExchangeResult<OrderBookSnapshot> {
+        let sym = symbol.trim().to_ascii_uppercase();
+        let valid_limit = match limit {
+            0..=5 => 5,
+            6..=10 => 10,
+            11..=20 => 20,
+            21..=50 => 50,
+            _ => 100,
+        };
+        let data = self
+            .get_public_json(
+                "/fapi/v1/depth",
+                &[("symbol", sym.clone()), ("limit", valid_limit.to_string())],
+            )
+            .await?;
+        let parse_levels = |key: &str| -> Vec<OrderBookLevel> {
+            data.get(key)
+                .and_then(Value::as_array)
+                .map(|rows| {
+                    rows.iter()
+                        .filter_map(|row| {
+                            let arr = row.as_array()?;
+                            let price = arr.first()?.as_str()?.parse::<f64>().ok()?;
+                            let qty = arr.get(1)?.as_str()?.parse::<f64>().ok()?;
+                            if price > 0.0 && qty > 0.0 {
+                                Some(OrderBookLevel { price, qty })
+                            } else {
+                                None
+                            }
+                        })
+                        .collect()
+                })
+                .unwrap_or_default()
+        };
+        let mut bids = parse_levels("bids");
+        let mut asks = parse_levels("asks");
+        bids.sort_by(|x, y| y.price.total_cmp(&x.price));
+        asks.sort_by(|x, y| x.price.total_cmp(&y.price));
+        Ok(OrderBookSnapshot {
+            symbol: sym,
+            event_time_ms: data
+                .get("E")
+                .or_else(|| data.get("T"))
+                .and_then(Value::as_i64)
+                .unwrap_or_else(|| Utc::now().timestamp_millis()),
+            bids,
+            asks,
+        })
     }
 
     /// Close an active User Data Stream `listenKey` on graceful shutdown / logout.

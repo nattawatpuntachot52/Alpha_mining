@@ -14,12 +14,13 @@ use tracing::{info, warn};
 use trading_core::Bar;
 
 use crate::client::{BinanceClient, BinanceEndpoints};
-use crate::venue::BookTicker;
+use crate::venue::{BookTicker, OrderBookLevel, OrderBookSnapshot};
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MarketWsEvent {
     BookTicker(BookTicker),
     ClosedKline1m(Bar),
+    DepthSnapshot(OrderBookSnapshot),
     Connected { url: String },
     Disconnected { reason: String },
 }
@@ -75,7 +76,10 @@ pub fn parse_market_ws_frame(raw: &str) -> Option<MarketWsEvent> {
     let event_type = data.get("e").and_then(Value::as_str).unwrap_or("");
 
     if event_type == "bookTicker"
-        || (data.get("b").is_some() && data.get("a").is_some() && data.get("k").is_none())
+        || (event_type != "depthUpdate"
+            && data.get("b").and_then(Value::as_str).is_some()
+            && data.get("a").and_then(Value::as_str).is_some()
+            && data.get("k").is_none())
     {
         let symbol = data.get("s").and_then(Value::as_str)?.to_string();
         let bid = dec(data.get("b"));
@@ -107,6 +111,61 @@ pub fn parse_market_ws_frame(raw: &str) -> Option<MarketWsEvent> {
                 close: num_f64(k.get("c")),
                 volume: num_f64(k.get("v")),
                 close_time_ms: k.get("T").and_then(Value::as_i64).unwrap_or(0),
+            }));
+        }
+    }
+
+    if event_type == "depthUpdate"
+        || (data.get("b").and_then(Value::as_array).is_some()
+            && data.get("a").and_then(Value::as_array).is_some())
+        || (data.get("bids").and_then(Value::as_array).is_some()
+            && data.get("asks").and_then(Value::as_array).is_some())
+    {
+        let parse_side = |key_a: &str, key_b: &str| -> Vec<OrderBookLevel> {
+            let arr = data
+                .get(key_a)
+                .or_else(|| data.get(key_b))
+                .and_then(Value::as_array);
+            let Some(rows) = arr else {
+                return Vec::new();
+            };
+            rows.iter()
+                .filter_map(|row| {
+                    let pair = row.as_array()?;
+                    if pair.len() < 2 {
+                        return None;
+                    }
+                    let price = num_f64(pair.first());
+                    let qty = num_f64(pair.get(1));
+                    if price > 0.0 && qty > 0.0 {
+                        Some(OrderBookLevel { price, qty })
+                    } else {
+                        None
+                    }
+                })
+                .take(25)
+                .collect()
+        };
+        let mut bids = parse_side("b", "bids");
+        let mut asks = parse_side("a", "asks");
+        if !bids.is_empty() || !asks.is_empty() {
+            bids.sort_by(|x, y| y.price.total_cmp(&x.price));
+            asks.sort_by(|x, y| x.price.total_cmp(&y.price));
+            let symbol = data
+                .get("s")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            let event_time_ms = data
+                .get("E")
+                .or_else(|| data.get("T"))
+                .and_then(Value::as_i64)
+                .unwrap_or(0);
+            return Some(MarketWsEvent::DepthSnapshot(OrderBookSnapshot {
+                symbol,
+                event_time_ms,
+                bids,
+                asks,
             }));
         }
     }
@@ -238,11 +297,16 @@ pub fn spawn_public_market_stream(
         "{}/stream?streams={sym_lower}@kline_1m",
         endpoints.market_ws_base
     );
+    let depth_url = format!(
+        "{}/stream?streams={sym_lower}@depth20@500ms",
+        endpoints.public_ws_base
+    );
 
     tokio::spawn(async move {
         let book_task = tokio::spawn(run_market_ws_loop(book_url, tx.clone()));
-        let kline_task = tokio::spawn(run_market_ws_loop(kline_url, tx));
-        let _ = tokio::join!(book_task, kline_task);
+        let kline_task = tokio::spawn(run_market_ws_loop(kline_url, tx.clone()));
+        let depth_task = tokio::spawn(run_market_ws_loop(depth_url, tx));
+        let _ = tokio::join!(book_task, kline_task, depth_task);
     })
 }
 

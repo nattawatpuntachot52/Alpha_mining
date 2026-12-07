@@ -121,6 +121,18 @@ fn full_lot_lifecycle_idempotency_capital_and_audit() {
     );
     assert_eq!(reopened.recent_audit_events(10).unwrap().len(), 1);
     assert!((reopened.get_capital_base_usdc().unwrap() - 2600.0).abs() < 1e-9);
+
+    // 6. Read-only online backup sync clones full history to a separate shadow/paper DB
+    let shadow_path = dir.path().join("shadow_mirror.db");
+    let shadow_store = LedgerStore::open(&shadow_path, "Z1B218").expect("open shadow store");
+    assert_eq!(shadow_store.lot_count().unwrap(), 0);
+    assert!(shadow_store.sync_from_readonly_source(&db_path).unwrap());
+    assert_eq!(shadow_store.lot_count().unwrap(), 1);
+    assert!((shadow_store.get_capital_base_usdc().unwrap() - 2600.0).abs() < 1e-9);
+    // Self-sync guard must safely no-op
+    assert!(!shadow_store
+        .sync_from_readonly_source(&shadow_path)
+        .unwrap());
 }
 
 #[test]

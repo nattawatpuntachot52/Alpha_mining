@@ -1,11 +1,13 @@
 param(
     [ValidateSet("shadow", "paper", "canary", "live")]
-    [string]$Mode = "paper",
+    [string]$Mode = "shadow",
     [ValidateSet("PORTFOLIO_MARGIN", "STANDARD", "TESTNET")]
     [string]$AccountType = "PORTFOLIO_MARGIN",
     [string]$BindHost = "127.0.0.1",
     [int]$Port = 8789,
     [string]$DataDir = "",
+    [string]$SeedFromDb = "",
+    [int]$MirrorSyncSec = 10,
     [string]$Symbol = "ETHUSDC",
     [string]$CanaryMaxQty = "0.10",
     [switch]$Rebuild,
@@ -34,7 +36,14 @@ if ($Rebuild -or -not (Test-Path $ExePath)) {
     }
 }
 
-Write-Host "[z1-desktop] Launching Plan Z1 Orbital Command ($ExePath) [mode=$Mode, acct=$AccountType, http://${BindHost}:${Port}, data=$DataDir]" -ForegroundColor Green
+if ([string]::IsNullOrWhiteSpace($SeedFromDb) -and ($Mode -eq "shadow" -or $Mode -eq "paper")) {
+    $DefaultLiveDb = Join-Path $RepoRoot "data\live_z1\state.db"
+    if (Test-Path $DefaultLiveDb) {
+        $SeedFromDb = $DefaultLiveDb
+    }
+}
+
+Write-Host "[z1-desktop] Launching Plan Z1 Orbital Command ($ExePath) [mode=$Mode, acct=$AccountType, http://${BindHost}:${Port}, data=$DataDir, seed=$SeedFromDb]" -ForegroundColor Green
 $ArgsList = @(
     "--mode", $Mode,
     "--account-type", $AccountType,
@@ -42,8 +51,12 @@ $ArgsList = @(
     "--port", $Port.ToString(),
     "--data-dir", $DataDir,
     "--symbol", $Symbol,
-    "--canary-max-qty", $CanaryMaxQty
+    "--canary-max-qty", $CanaryMaxQty,
+    "--mirror-sync-sec", $MirrorSyncSec.ToString()
 )
+if (-not [string]::IsNullOrWhiteSpace($SeedFromDb)) {
+    $ArgsList += @("--seed-from-db", $SeedFromDb)
+}
 if ($Detached) {
     Start-Process -FilePath $ExePath -ArgumentList $ArgsList -WorkingDirectory $RepoRoot
 } else {

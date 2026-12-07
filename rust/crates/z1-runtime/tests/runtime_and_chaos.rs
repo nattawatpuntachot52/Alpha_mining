@@ -7,7 +7,8 @@ use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use exchange_binance::{
     AccountSummary, BookTicker, ExchangeError, ExchangeOrder, ExchangeResult, ExchangeVenue,
-    OptionQuote, OrderReceipt, OrderTradeUpdate, UserTrade, UserWsEvent,
+    OptionQuote, OrderBookLevel, OrderBookSnapshot, OrderReceipt, OrderTradeUpdate, UserTrade,
+    UserWsEvent,
 };
 use ledger_store::{LedgerStore, LotStatus};
 use risk_gate::{ApprovedOrder, KillSwitchState, OrderSide, RiskRejection, ThetaStackProposal};
@@ -68,6 +69,7 @@ async fn axum_serves_embedded_warroom_ui_enforces_csrf_and_persists_capital() {
     assert!(html.contains("shadow_readonly"));
     assert!(html.contains("chartMarket"));
     assert!(html.contains("connectModal"));
+    assert!(html.contains("brokerOrderbookPanel"));
 
     // 2. POST /api/capital without CSRF -> 403 FORBIDDEN
     let forbidden = app
@@ -975,6 +977,7 @@ async fn axum_candles_endpoint_aggregates_timeframes_and_returns_pending_markers
 
     // 15m timeframe aggregation
     let resp_15m = app
+        .clone()
         .oneshot(
             Request::builder()
                 .uri("/api/candles?tf=15m&limit=100")
@@ -990,4 +993,93 @@ async fn axum_candles_endpoint_aggregates_timeframes_and_returns_pending_markers
     let json_15m: Value = serde_json::from_slice(&bytes_15m).unwrap();
     assert_eq!(json_15m["tf"], json!("15m"));
     assert!(json_15m["candles"].as_array().unwrap().len() >= 5);
+}
+
+#[tokio::test]
+async fn axum_orderbook_endpoint_returns_l2_depth_and_my_order_ladder() {
+    let dir = tempdir().unwrap();
+    let ledger = Arc::new(LedgerStore::open(dir.path().join("state.db"), "Z1B218").unwrap());
+    // Seed 2 OPEN_TP lots and 1 OPEN_BUY lot to verify descending broker DOM ladder
+    let lot_tp1 = ledger
+        .create_open_buy("Z1B218_OB_BUY1", "1001", 1540.0, 0.015, "tf5m:hooke")
+        .unwrap();
+    ledger
+        .mark_buy_filled(lot_tp1, 0.015, 1540.0, 0.004)
+        .unwrap();
+    ledger
+        .attach_tp_order(lot_tp1, "Z1B218_OB_TP1", "1002", 1560.0)
+        .unwrap();
+
+    let lot_tp2 = ledger
+        .create_open_buy("Z1B218_OB_BUY2", "1003", 1600.0, 0.020, "tf5m:hooke")
+        .unwrap();
+    ledger
+        .mark_buy_filled(lot_tp2, 0.020, 1600.0, 0.005)
+        .unwrap();
+    ledger
+        .attach_tp_order(lot_tp2, "Z1B218_OB_TP2", "1004", 1630.0)
+        .unwrap();
+
+    let _lot_buy = ledger
+        .create_open_buy("Z1B218_OB_BUY3", "1005", 1455.0, 0.014, "tf5m:hooke")
+        .unwrap();
+
+    let mut engine =
+        Z1RuntimeEngine::new(RuntimeConfig::default(), ethusdc_filters(), ledger).unwrap();
+    engine.telemetry.mark_price = 1464.25;
+    engine.telemetry.best_bid = 1464.25;
+    engine.telemetry.best_ask = 1464.26;
+    engine.on_order_book(OrderBookSnapshot {
+        symbol: "ETHUSDC".into(),
+        event_time_ms: 1_796_205_000_000,
+        bids: vec![
+            OrderBookLevel {
+                price: 1464.25,
+                qty: 12.5,
+            },
+            OrderBookLevel {
+                price: 1464.20,
+                qty: 8.0,
+            },
+        ],
+        asks: vec![
+            OrderBookLevel {
+                price: 1464.26,
+                qty: 4.2,
+            },
+            OrderBookLevel {
+                price: 1464.30,
+                qty: 9.1,
+            },
+        ],
+    });
+
+    let state = AppState::new(engine);
+    let app = build_router(state);
+    let resp = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/orderbook")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(resp.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
+    let ob: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(ob["symbol"], json!("ETHUSDC"));
+    assert_eq!(ob["bids"].as_array().unwrap().len(), 2);
+    assert_eq!(ob["asks"].as_array().unwrap().len(), 2);
+    let sells = ob["my_sell_orders"].as_array().unwrap();
+    assert_eq!(sells.len(), 2);
+    // Broker DOM descending order: higher TP ($1630) on top of lower TP ($1560)
+    assert!((sells[0]["price"].as_f64().unwrap() - 1630.0).abs() < 1e-6);
+    assert!((sells[1]["price"].as_f64().unwrap() - 1560.0).abs() < 1e-6);
+    let buys = ob["my_buy_orders"].as_array().unwrap();
+    assert_eq!(buys.len(), 1);
+    assert!((buys[0]["price"].as_f64().unwrap() - 1455.0).abs() < 1e-6);
+    assert!(ob["spread_usd"].as_f64().unwrap() > 0.0);
 }
