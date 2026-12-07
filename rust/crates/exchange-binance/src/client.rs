@@ -48,6 +48,9 @@ impl AccountType {
 pub struct BinanceEndpoints {
     pub market_rest_base: String,
     pub trade_rest_base: String,
+    /// Binance Futures split-endpoint public orderbook stream base (`@bookTicker`).
+    pub public_ws_base: String,
+    /// Binance Futures split-endpoint market stream base (`@kline_1m`, trades, markPrice).
     pub market_ws_base: String,
     pub user_ws_base: String,
     pub order_prefix_path: String,
@@ -60,20 +63,23 @@ impl BinanceEndpoints {
             AccountType::PortfolioMargin => Self {
                 market_rest_base: "https://fapi.binance.com".into(),
                 trade_rest_base: "https://papi.binance.com".into(),
-                market_ws_base: "wss://fstream.binance.com".into(),
+                public_ws_base: "wss://fstream.binance.com/public".into(),
+                market_ws_base: "wss://fstream.binance.com/market".into(),
                 user_ws_base: "wss://fstream.binance.com/pm/ws".into(),
                 order_prefix_path: "/papi/v1/um".into(),
             },
             AccountType::Standard => Self {
                 market_rest_base: "https://fapi.binance.com".into(),
                 trade_rest_base: "https://fapi.binance.com".into(),
-                market_ws_base: "wss://fstream.binance.com".into(),
+                public_ws_base: "wss://fstream.binance.com/public".into(),
+                market_ws_base: "wss://fstream.binance.com/market".into(),
                 user_ws_base: "wss://fstream.binance.com/ws".into(),
                 order_prefix_path: "/fapi/v1".into(),
             },
             AccountType::Testnet => Self {
                 market_rest_base: "https://testnet.binancefuture.com".into(),
                 trade_rest_base: "https://testnet.binancefuture.com".into(),
+                public_ws_base: "wss://stream.binancefuture.com".into(),
                 market_ws_base: "wss://stream.binancefuture.com".into(),
                 user_ws_base: "wss://stream.binancefuture.com/ws".into(),
                 order_prefix_path: "/fapi/v1".into(),

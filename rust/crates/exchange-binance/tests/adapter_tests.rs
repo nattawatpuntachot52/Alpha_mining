@@ -83,6 +83,8 @@ async fn cancel_owned_order_blocks_non_owned_prefix_before_network() {
     let ep = BinanceEndpoints::for_account_type(AccountType::PortfolioMargin);
     assert_eq!(ep.trade_rest_base, "https://papi.binance.com");
     assert_eq!(ep.order_prefix_path, "/papi/v1/um");
+    assert_eq!(ep.public_ws_base, "wss://fstream.binance.com/public");
+    assert_eq!(ep.market_ws_base, "wss://fstream.binance.com/market");
 }
 
 #[test]

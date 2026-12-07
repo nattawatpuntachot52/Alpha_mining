@@ -59,6 +59,7 @@ async fn axum_serves_embedded_warroom_ui_enforces_csrf_and_persists_capital() {
     .unwrap();
     assert!(html.contains(&csrf));
     assert!(!html.contains("__Z1_CSRF_TOKEN__"));
+    assert!(html.contains("shadow_readonly"));
 
     // 2. POST /api/capital without CSRF -> 403 FORBIDDEN
     let forbidden = app
@@ -102,6 +103,13 @@ async fn axum_serves_embedded_warroom_ui_enforces_csrf_and_persists_capital() {
         json!(2600.0)
     );
     assert_eq!(parsed["state"]["runtime_engine"], json!("rust-z1-runtime"));
+    assert_eq!(parsed["state"]["logged_in"], json!(false));
+    assert_eq!(
+        parsed["state"]["rust_runtime"]["shadow_readonly"],
+        json!(true)
+    );
+    assert_eq!(parsed["state"]["telemetry"]["fast_poll_ms"], json!(0.0));
+    assert_eq!(parsed["state"]["telemetry"]["last_loop_ms"], json!(0.0));
 
     // 4. GET /api/health returns live engine telemetry
     let health = app
@@ -171,6 +179,9 @@ fn shadow_mode_canary_cap_watchdog_and_duplicate_ws_fill_chaos() {
         other => panic!("expected ShadowWouldBuy, got {other:?}"),
     }
     assert_eq!(engine.telemetry.shadow_would_buy_count, 1);
+    assert!(!engine.telemetry.last_bar_open_utc.is_empty());
+    assert!(engine.telemetry.last_loop_ms > 0.0);
+    assert!(engine.telemetry.fast_poll_ms > 0.0);
 
     // CHAOS 1: Stale feed > 5s triggers Watchdog SoftKillCarry automatically
     assert!(engine.check_watchdog(now_ms + 6_500));

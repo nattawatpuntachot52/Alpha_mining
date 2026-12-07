@@ -100,6 +100,28 @@ impl AppState {
         let events = eng.ledger.recent_events(60).unwrap_or_default();
         let audits = eng.ledger.recent_audit_events(40).unwrap_or_default();
         let cap_events = eng.ledger.list_capital_events(30).unwrap_or_default();
+        let shadow_readonly = !eng.config.mode.sends_live_orders();
+
+        let mut merged_events: Vec<Value> = events
+            .iter()
+            .filter_map(|ev| serde_json::to_value(ev).ok())
+            .collect();
+        if shadow_readonly {
+            for a in audits.iter().take(25) {
+                merged_events.push(json!({
+                    "ts_utc": a.ts_utc,
+                    "level": if a.decision.contains("REJECT") || a.event_type.contains("KILL") { "WARN" } else { "INFO" },
+                    "code": a.event_type,
+                    "message": format!("{} · {} ({})", a.client_order_id, a.decision, a.payload_json),
+                }));
+            }
+            merged_events.sort_by(|a, b| {
+                let ta = a.get("ts_utc").and_then(Value::as_str).unwrap_or("");
+                let tb = b.get("ts_utc").and_then(Value::as_str).unwrap_or("");
+                tb.cmp(ta)
+            });
+            merged_events.truncate(60);
+        }
 
         json!({
             "logged_in": logged_in,
@@ -130,6 +152,7 @@ impl AppState {
                 "position_mode": "ONE_WAY",
                 "last_tick_utc": eng.telemetry.last_tick_utc,
                 "last_bar_open_ms": eng.telemetry.last_bar_open_ms,
+                "last_bar_open_utc": eng.telemetry.last_bar_open_utc,
                 "last_price": eng.telemetry.last_price,
                 "mark_price": eng.telemetry.mark_price,
                 "best_bid": eng.telemetry.best_bid,
@@ -141,8 +164,8 @@ impl AppState {
                 "next_order_qty": eng.telemetry.next_order_qty,
                 "entry_gate_reason": eng.telemetry.entry_gate_reason,
                 "deferred_tp_count": 0,
-                "fast_poll_ms": 0.2,
-                "last_loop_ms": 0.4,
+                "fast_poll_ms": eng.telemetry.fast_poll_ms,
+                "last_loop_ms": eng.telemetry.last_loop_ms,
                 "last_order_send_ms": 0.0,
                 "avg_order_send_ms": 0.0,
                 "last_order_cancel_ms": 0.0,
@@ -151,8 +174,12 @@ impl AppState {
             },
             "rust_runtime": {
                 "mode": eng.config.mode.as_str(),
+                "shadow_readonly": shadow_readonly,
                 "ws_connected": eng.telemetry.ws_connected,
+                "ws_kline_connected": eng.telemetry.ws_kline_connected,
                 "ws_events_total": eng.telemetry.ws_events_total,
+                "closed_bars_ws": eng.telemetry.closed_bars_ws,
+                "last_bar_open_utc": eng.telemetry.last_bar_open_utc,
                 "kill_switch": eng.telemetry.kill_switch,
                 "shadow_would_buy_count": eng.telemetry.shadow_would_buy_count,
                 "shadow_would_tp_count": eng.telemetry.shadow_would_tp_count,
@@ -169,7 +196,7 @@ impl AppState {
             "early_exit_lots": [],
             "lots": lots,
             "matched_trades": [],
-            "events": events,
+            "events": merged_events,
         })
     }
 }
