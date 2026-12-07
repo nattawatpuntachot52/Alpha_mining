@@ -99,12 +99,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     if !cli.offline {
         match pub_client.fetch_klines_1m(&cfg.symbol, 300).await {
             Ok(bars) if bars.len() > 1 => {
-                // Feed strictly closed historical bars (drop final unclosed bar)
-                for bar in &bars[..bars.len() - 1] {
+                // Feed strictly closed historical bars (drop any currently forming bar)
+                let now_ms = Utc::now().timestamp_millis();
+                let mut fed = 0usize;
+                for (idx, bar) in bars.iter().enumerate() {
+                    let is_last = idx + 1 == bars.len();
+                    if is_last && (bar.close_time_ms <= 0 || bar.close_time_ms >= now_ms) {
+                        continue;
+                    }
                     engine.on_closed_bar(bar);
+                    fed += 1;
                 }
                 info!(
-                    bars = bars.len() - 1,
+                    bars = fed,
+                    last_bar_open_utc = %engine.telemetry.last_bar_open_utc,
                     signal = %engine.telemetry.signal_label,
                     spacing_pct = engine.telemetry.spacing_pct,
                     "Warmed up Hooke 5m + ATR spacing from Binance 1m klines"
@@ -127,11 +135,19 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let now_ms = Utc::now().timestamp_millis();
                 match ev {
                     MarketWsEvent::Connected { url } => {
-                        eng.telemetry.ws_connected = true;
+                        if url.contains("kline_1m") {
+                            eng.telemetry.ws_kline_connected = true;
+                        } else {
+                            eng.telemetry.ws_connected = true;
+                        }
                         info!(%url, "Market WS connected");
                     }
                     MarketWsEvent::Disconnected { reason } => {
-                        eng.telemetry.ws_connected = false;
+                        if reason.contains("kline_1m") {
+                            eng.telemetry.ws_kline_connected = false;
+                        } else {
+                            eng.telemetry.ws_connected = false;
+                        }
                         warn!(%reason, "Market WS disconnected");
                     }
                     MarketWsEvent::BookTicker(bt) => {
@@ -139,10 +155,25 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     }
                     MarketWsEvent::ClosedKline1m(bar) => {
                         let sig = eng.on_closed_bar(&bar);
+                        eng.telemetry.closed_bars_ws =
+                            eng.telemetry.closed_bars_ws.saturating_add(1);
+                        let _ = eng.ledger.log_event(
+                            "INFO",
+                            "BAR_1M_CLOSED",
+                            &format!(
+                                "1m bar {} closed @ {:.2} | signal={} | spacing={:.4}%",
+                                eng.telemetry.last_bar_open_utc,
+                                bar.close,
+                                eng.telemetry.signal_label,
+                                eng.telemetry.spacing_pct
+                            ),
+                        );
                         info!(
+                            bar_open_utc = %eng.telemetry.last_bar_open_utc,
                             close = bar.close,
                             signal = sig.as_i8(),
                             spacing = eng.telemetry.spacing_pct,
+                            closed_bars_ws = eng.telemetry.closed_bars_ws,
                             "Closed 1m bar processed"
                         );
                     }

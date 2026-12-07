@@ -1,7 +1,8 @@
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Instant;
 
-use chrono::{SecondsFormat, Utc};
+use chrono::{DateTime, SecondsFormat, Utc};
 use exchange_binance::{BookTicker, OrderTradeUpdate};
 use ledger_store::{LedgerStore, LotStatus, SeenTradeInput};
 use risk_gate::{
@@ -25,10 +26,13 @@ pub struct RuntimeTelemetry {
     pub warmed_up: bool,
     pub mode: ExecutionMode,
     pub ws_connected: bool,
+    pub ws_kline_connected: bool,
     pub ws_events_total: u64,
+    pub closed_bars_ws: u64,
     pub last_tick_utc: String,
     pub last_tick_ms: i64,
     pub last_bar_open_ms: i64,
+    pub last_bar_open_utc: String,
     pub last_price: f64,
     pub mark_price: f64,
     pub best_bid: f64,
@@ -39,6 +43,8 @@ pub struct RuntimeTelemetry {
     pub effective_tp_pct: f64,
     pub next_order_qty: f64,
     pub entry_gate_reason: String,
+    pub fast_poll_ms: f64,
+    pub last_loop_ms: f64,
     pub kill_switch: KillSwitchState,
     pub shadow_would_buy_count: u64,
     pub shadow_would_tp_count: u64,
@@ -53,10 +59,13 @@ impl Default for RuntimeTelemetry {
             warmed_up: false,
             mode: ExecutionMode::Shadow,
             ws_connected: false,
+            ws_kline_connected: false,
             ws_events_total: 0,
+            closed_bars_ws: 0,
             last_tick_utc: String::new(),
             last_tick_ms: 0,
             last_bar_open_ms: 0,
+            last_bar_open_utc: String::new(),
             last_price: 0.0,
             mark_price: 0.0,
             best_bid: 0.0,
@@ -67,6 +76,8 @@ impl Default for RuntimeTelemetry {
             effective_tp_pct: 0.30,
             next_order_qty: 0.012,
             entry_gate_reason: "INIT".into(),
+            fast_poll_ms: 0.0,
+            last_loop_ms: 0.0,
             kill_switch: KillSwitchState::Normal,
             shadow_would_buy_count: 0,
             shadow_would_tp_count: 0,
@@ -177,9 +188,13 @@ impl Z1RuntimeEngine {
 
     /// Feed a strictly closed 1-minute bar into causal `Hooke 5m` + `ATR spacing`.
     pub fn on_closed_bar(&mut self, bar: &Bar) -> SignalValue {
+        let started = Instant::now();
         let sig = self.signal.on_closed_bar(bar);
         self.spacing.on_closed_bar(bar);
         self.telemetry.last_bar_open_ms = bar.open_time_ms;
+        self.telemetry.last_bar_open_utc = DateTime::from_timestamp_millis(bar.open_time_ms)
+            .map(|dt| dt.to_rfc3339_opts(SecondsFormat::Secs, true))
+            .unwrap_or_default();
         self.telemetry.last_price = bar.close;
         if self.telemetry.mark_price <= 0.0 {
             self.telemetry.mark_price = bar.close;
@@ -198,7 +213,18 @@ impl Z1RuntimeEngine {
             TpMode::Fixed => self.config.tp_net_pct.to_f64().unwrap_or(1.5),
         };
         self.telemetry.warmed_up = true;
+        self.record_processing_latency_ms(started.elapsed().as_secs_f64() * 1000.0);
         sig
+    }
+
+    fn record_processing_latency_ms(&mut self, elapsed_ms: f64) {
+        let clamped = elapsed_ms.max(0.0);
+        self.telemetry.last_loop_ms = clamped;
+        self.telemetry.fast_poll_ms = if self.telemetry.fast_poll_ms <= 0.0 {
+            clamped
+        } else {
+            0.85 * self.telemetry.fast_poll_ms + 0.15 * clamped
+        };
     }
 
     fn current_inventory_ratio(&self) -> f64 {
@@ -248,6 +274,13 @@ impl Z1RuntimeEngine {
 
     /// Process a real-time WebSocket `BookTicker` frame through `trading-core` + `risk-gate`.
     pub fn on_book_ticker(&mut self, bt: &BookTicker, now_ms: i64) -> EngineDecision {
+        let started = Instant::now();
+        let decision = self.evaluate_book_ticker(bt, now_ms);
+        self.record_processing_latency_ms(started.elapsed().as_secs_f64() * 1000.0);
+        decision
+    }
+
+    fn evaluate_book_ticker(&mut self, bt: &BookTicker, now_ms: i64) -> EngineDecision {
         self.telemetry.ws_events_total = self.telemetry.ws_events_total.saturating_add(1);
         self.telemetry.last_tick_ms = now_ms;
         self.telemetry.last_tick_utc = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);

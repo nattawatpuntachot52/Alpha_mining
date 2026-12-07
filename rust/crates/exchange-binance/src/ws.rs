@@ -3,7 +3,7 @@
 use std::str::FromStr;
 use std::time::Duration;
 
-use futures_util::StreamExt;
+use futures_util::{SinkExt, StreamExt};
 use rust_decimal::Decimal;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -152,73 +152,93 @@ pub fn parse_user_ws_frame(raw: &str) -> Option<UserWsEvent> {
     None
 }
 
-/// Spawn a resilient auto-reconnecting Tokio WebSocket task streaming `<sym>@bookTicker` and `<sym>@kline_1m`.
+async fn run_market_ws_loop(ws_url: String, tx: mpsc::Sender<MarketWsEvent>) {
+    let mut backoff_ms = 500u64;
+    loop {
+        match connect_async(&ws_url).await {
+            Ok((mut ws_stream, _)) => {
+                backoff_ms = 500;
+                info!(url = %ws_url, "Binance market WebSocket connected");
+                if tx
+                    .send(MarketWsEvent::Connected {
+                        url: ws_url.clone(),
+                    })
+                    .await
+                    .is_err()
+                {
+                    break;
+                }
+                while let Some(msg_res) = ws_stream.next().await {
+                    match msg_res {
+                        Ok(Message::Text(txt)) => {
+                            if let Some(ev) = parse_market_ws_frame(&txt) {
+                                if tx.send(ev).await.is_err() {
+                                    return;
+                                }
+                            }
+                        }
+                        Ok(Message::Ping(payload)) => {
+                            if let Err(err) = ws_stream.send(Message::Pong(payload)).await {
+                                let reason = format!("{ws_url}: pong error: {err}");
+                                warn!("{reason}");
+                                let _ = tx.send(MarketWsEvent::Disconnected { reason }).await;
+                                break;
+                            }
+                        }
+                        Ok(Message::Close(frame)) => {
+                            let reason = format!("{ws_url}: server closed: {frame:?}");
+                            warn!("{reason}");
+                            let _ = tx.send(MarketWsEvent::Disconnected { reason }).await;
+                            break;
+                        }
+                        Ok(_) => {}
+                        Err(err) => {
+                            let reason = format!("{ws_url}: ws read error: {err}");
+                            warn!("{reason}");
+                            let _ = tx.send(MarketWsEvent::Disconnected { reason }).await;
+                            break;
+                        }
+                    }
+                }
+            }
+            Err(err) => {
+                let reason = format!("{ws_url}: ws connect error: {err}");
+                warn!("{reason}");
+                if tx
+                    .send(MarketWsEvent::Disconnected { reason })
+                    .await
+                    .is_err()
+                {
+                    break;
+                }
+            }
+        }
+        tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
+        backoff_ms = (backoff_ms * 2).min(15_000);
+    }
+}
+
+/// Spawn resilient auto-reconnecting Tokio WebSocket streams for `<sym>@bookTicker` (public)
+/// and `<sym>@kline_1m` (market). Binance Futures splits orderbook streams (`/public`) and
+/// kline/trade streams (`/market`), so running both sockets guarantees zero dropped kline bars.
 pub fn spawn_public_market_stream(
     endpoints: &BinanceEndpoints,
     symbol: &str,
     tx: mpsc::Sender<MarketWsEvent>,
 ) -> tokio::task::JoinHandle<()> {
     let sym_lower = symbol.trim().to_ascii_lowercase();
-    let ws_url = format!(
-        "{}/stream?streams={sym_lower}@bookTicker/{sym_lower}@kline_1m",
+    let book_url = format!(
+        "{}/stream?streams={sym_lower}@bookTicker",
+        endpoints.public_ws_base
+    );
+    let kline_url = format!(
+        "{}/stream?streams={sym_lower}@kline_1m",
         endpoints.market_ws_base
     );
 
     tokio::spawn(async move {
-        let mut backoff_ms = 500u64;
-        loop {
-            match connect_async(&ws_url).await {
-                Ok((mut ws_stream, _)) => {
-                    backoff_ms = 500;
-                    info!(url = %ws_url, "Binance market WebSocket connected");
-                    if tx
-                        .send(MarketWsEvent::Connected {
-                            url: ws_url.clone(),
-                        })
-                        .await
-                        .is_err()
-                    {
-                        break;
-                    }
-                    while let Some(msg_res) = ws_stream.next().await {
-                        match msg_res {
-                            Ok(Message::Text(txt)) => {
-                                if let Some(ev) = parse_market_ws_frame(&txt) {
-                                    if tx.send(ev).await.is_err() {
-                                        return;
-                                    }
-                                }
-                            }
-                            Ok(Message::Close(frame)) => {
-                                let reason = format!("server closed: {frame:?}");
-                                warn!("{reason}");
-                                let _ = tx.send(MarketWsEvent::Disconnected { reason }).await;
-                                break;
-                            }
-                            Ok(_) => {}
-                            Err(err) => {
-                                let reason = format!("ws read error: {err}");
-                                warn!("{reason}");
-                                let _ = tx.send(MarketWsEvent::Disconnected { reason }).await;
-                                break;
-                            }
-                        }
-                    }
-                }
-                Err(err) => {
-                    let reason = format!("ws connect error: {err}");
-                    warn!("{reason}");
-                    if tx
-                        .send(MarketWsEvent::Disconnected { reason })
-                        .await
-                        .is_err()
-                    {
-                        break;
-                    }
-                }
-            }
-            tokio::time::sleep(Duration::from_millis(backoff_ms)).await;
-            backoff_ms = (backoff_ms * 2).min(15_000);
-        }
+        let book_task = tokio::spawn(run_market_ws_loop(book_url, tx.clone()));
+        let kline_task = tokio::spawn(run_market_ws_loop(kline_url, tx));
+        let _ = tokio::join!(book_task, kline_task);
     })
 }

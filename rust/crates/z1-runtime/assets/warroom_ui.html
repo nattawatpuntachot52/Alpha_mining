@@ -1862,7 +1862,9 @@
   function renderState(s) {
     lastState = s;
     var ana0 = (s && s.analytics) || {};
-    if (!s || !s.logged_in) {
+    var rr = (s && s.rust_runtime) || null;
+    var isShadowReadOnly = !!(rr && rr.shadow_readonly);
+    if (!s || (!s.logged_in && !isShadowReadOnly)) {
       $("loginWrap").classList.remove("hidden");
       $("dashView").classList.add("hidden");
       if (!loginCapEdited && ana0.capital_base_usd > 0 && $("loginCapitalUsdc")) {
@@ -1880,22 +1882,39 @@
     var ana = s.analytics || {};
     var running = !!tel.running;
 
-    $("dashTitle").textContent = "Plan Z1 · B-206 signal · " + (cfg.symbol || "ETHUSDC");
-    $("runBadge").innerHTML = '<span class="dot"></span>' + (running ? "COMBAT LIVE" : "PAUSED");
-    $("runBadge").className = "badge " + (running ? "run" : "stop");
+    if (isShadowReadOnly) {
+      $("dashTitle").textContent = "Plan Z1 · Rust " + (rr.mode || "SHADOW") + " War Room · " + (cfg.symbol || "ETHUSDC");
+      $("runBadge").innerHTML = '<span class="dot"></span>' + (running ? ("RUST " + (rr.mode || "SHADOW") + " · ZERO ORDERS") : ("RUST " + (rr.mode || "SHADOW") + " · PAUSED"));
+      $("runBadge").className = "badge " + (running ? "iso" : "stop");
+    } else {
+      $("dashTitle").textContent = "Plan Z1 · B-206 signal · " + (cfg.symbol || "ETHUSDC");
+      $("runBadge").innerHTML = '<span class="dot"></span>' + (running ? "COMBAT LIVE" : "PAUSED");
+      $("runBadge").className = "badge " + (running ? "run" : "stop");
+    }
 
     var sigVal = Number(tel.signal_value || 0);
     $("sigBadge").textContent = "SIGNAL: " + (tel.signal_label || "WARMUP");
     $("sigBadge").className = "badge " + (sigVal > 0 ? "run" : (sigVal < 0 ? "stop" : ""));
-    $("modeBadge").textContent = (s.account_type || "") + " · " + (cfg.time_in_force || "GTX");
+    if (isShadowReadOnly) {
+      var wsLbl = (rr.ws_connected ? "BOOK✓" : "BOOK…") + " " + (rr.ws_kline_connected ? "1m✓" : "1m…");
+      $("modeBadge").textContent = wsLbl + " · " + Number(rr.ws_events_total || 0).toLocaleString() + " ticks · +" + Number(rr.closed_bars_ws || 0) + " bars";
+    } else {
+      $("modeBadge").textContent = (s.account_type || "") + " · " + (cfg.time_in_force || "GTX");
+    }
     $("btnStart").disabled = running;
     $("btnStop").disabled = !running;
+    if ($("btnLogout")) {
+      $("btnLogout").disabled = !s.logged_in;
+      $("btnLogout").title = s.logged_in ? "" : "Shadow Mode (ไม่มี API Key ใน RAM)";
+    }
     showErr("dashErr", tel.last_error || "");
 
     if ($("liveSpeedSel") && cfg.poll_interval_sec != null) {
       var spdStr = String(cfg.poll_interval_sec);
       if (["0.25", "0.5", "1", "2"].indexOf(spdStr) >= 0) $("liveSpeedSel").value = spdStr;
-      $("speedModeBadge").textContent = fmt(cfg.poll_interval_sec, 2) + "s LOOP";
+      $("speedModeBadge").textContent = isShadowReadOnly
+        ? ("WS PUSH · " + fmt(tel.fast_poll_ms, 2) + " ms")
+        : (fmt(cfg.poll_interval_sec, 2) + "s LOOP");
     }
     if ($("liveSizeMode") && $("liveSizeVal") && !sizingDirty) {
       var useMin = !!cfg.auto_min_notional;
@@ -1916,34 +1935,42 @@
       $("liveCapInput").value = String(cfg.max_open_qty);
     }
 
-    $("spdPoll").textContent = fmt(tel.fast_poll_ms, 1) + " ms";
-    $("spdLoop").textContent = fmt(tel.last_loop_ms, 1) + " ms";
+    $("spdPoll").textContent = fmt(tel.fast_poll_ms, 2) + " ms";
+    $("spdLoop").textContent = fmt(tel.last_loop_ms, 2) + " ms";
     $("spdSend").textContent = fmt(tel.last_order_send_ms, 1) + " ms (avg " + fmt(tel.avg_order_send_ms, 1) + ")";
     $("spdCancel").textContent = fmt(tel.last_order_cancel_ms, 1) + " ms (avg " + fmt(tel.avg_order_cancel_ms, 1) + ")";
 
     var tpLabel = (cfg.tp_mode === "fixed" ? "Fixed " : "Dyn ") + fmt(tel.effective_tp_pct, 2) + "%";
+    var barStamp = (tel.last_bar_open_utc || (rr && rr.last_bar_open_utc) || "");
     $("marketLine").textContent =
       "Zone " + fmt(cfg.zone_low, 0) + "–" + fmt(cfg.zone_high, 0) +
       " | Mark " + fmt(tel.mark_price, 2) +
       " | Bid/Ask " + fmt(tel.best_bid, 2) + "/" + fmt(tel.best_ask, 2) +
+      (barStamp ? (" | Last 1m Bar: " + fmtTs(barStamp)) : "") +
       " | Gate: " + (tel.entry_gate_reason || "-");
 
     $("heroMarkPx").textContent = "$" + fmtComma(tel.mark_price || tel.last_price, 2);
     $("heroSpread").textContent = "BID " + fmt(tel.best_bid, 2) + " / ASK " + fmt(tel.best_ask, 2);
-    $("heroGate").textContent = "GATE: " + (tel.entry_gate_reason || "-");
+    $("heroGate").textContent = isShadowReadOnly
+      ? ("GATE: " + (tel.entry_gate_reason || "-") + " · ShadowBuy: " + Number(rr.shadow_would_buy_count || 0).toLocaleString() + " · Reject: " + Number(rr.risk_rejections_count || 0))
+      : ("GATE: " + (tel.entry_gate_reason || "-"));
     $("heroSpacing").textContent = "Spacing: " + fmt(tel.spacing_pct, 2) + "%";
     $("heroTp").textContent = "TP: " + tpLabel;
     $("heroNextQty").textContent = "Next Shot: " + fmt(tel.next_order_qty, 3) + " ETH";
-    $("heroTickTime").textContent = "Tick: " + fmtTs(tel.last_tick_utc);
+    $("heroTickTime").textContent = "Tick: " + fmtTs(tel.last_tick_utc) + (barStamp ? (" · Bar: " + fmtTs(barStamp)) : "");
     $("corridorLeft").textContent = "แนวรับโซน: $" + fmtComma(cfg.zone_low, 0);
     $("corridorRight").textContent = "แนวต้านโซน: $" + fmtComma(cfg.zone_high, 0);
 
     var unit = acc.asset_unit || "USDC";
-    $("accModeTag").textContent = tel.position_mode || "-";
-    $("accEquity").textContent = fmtComma(acc.equity, 2) + " " + unit;
-    $("accWalletLine").textContent = "Wallet: " + fmtComma(acc.wallet_balance, 2) + " " + unit;
-    $("accAvail").textContent = fmtComma(acc.available_balance, 2) + " " + unit;
-    $("accPosLine").textContent = "Acct Pos: " + fmt(acc.exchange_pos_qty, 4) + " ETH · uPnL " + fmt(acc.exchange_unrealized_pnl, 2);
+    $("accModeTag").textContent = isShadowReadOnly ? "SHADOW · NO API KEY" : (tel.position_mode || "-");
+    $("accEquity").textContent = isShadowReadOnly ? "READ-ONLY" : (fmtComma(acc.equity, 2) + " " + unit);
+    $("accWalletLine").textContent = isShadowReadOnly
+      ? ("KillSwitch: " + (rr.kill_switch || "Normal") + " · 0 Real Orders")
+      : ("Wallet: " + fmtComma(acc.wallet_balance, 2) + " " + unit);
+    $("accAvail").textContent = isShadowReadOnly ? (Number(rr.shadow_would_buy_count || 0).toLocaleString() + " sim") : (fmtComma(acc.available_balance, 2) + " " + unit);
+    $("accPosLine").textContent = isShadowReadOnly
+      ? ("WS Ticks: " + Number(rr.ws_events_total || 0).toLocaleString() + " · 1m Bars: +" + Number(rr.closed_bars_ws || 0))
+      : ("Acct Pos: " + fmt(acc.exchange_pos_qty, 4) + " ETH · uPnL " + fmt(acc.exchange_unrealized_pnl, 2));
 
     var openQty = Number(bot.bot_open_qty || 0);
     var capQty = Number(cfg.max_open_qty || 0.20);
