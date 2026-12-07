@@ -107,15 +107,21 @@
   /* ==================== CHAMFERED SCI-FI ARMOR PANELS ==================== */
   .hud-shell {
     position: relative;
-    filter: drop-shadow(0 0 12px rgba(0, 240, 255, 0.07));
+    filter: drop-shadow(0 0 10px rgba(0, 240, 255, 0.07));
+    display: flex;
+    flex-direction: column;
   }
   .hud-panel {
     position: relative;
     background: linear-gradient(165deg, rgba(10, 22, 46, 0.92) 0%, rgba(4, 10, 23, 0.94) 100%);
     clip-path: var(--chamfer-md);
     border: 1px solid var(--hud-line);
-    padding: 11px 13px 13px;
-    box-shadow: inset 0 0 28px rgba(0, 240, 255, 0.05), inset 0 1px 0 rgba(0, 240, 255, 0.35);
+    padding: 9px 11px 10px;
+    box-shadow: inset 0 0 26px rgba(0, 240, 255, 0.05), inset 0 1px 0 rgba(0, 240, 255, 0.35);
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
   }
   .hud-panel::before {
     content: "";
@@ -193,19 +199,19 @@
     z-index: var(--z-sticky);
     background: linear-gradient(180deg, rgba(3, 9, 22, 0.96) 0%, rgba(4, 11, 26, 0.92) 100%);
     border-bottom: 1px solid var(--hud-line-bright);
-    box-shadow: 0 4px 24px rgba(0, 240, 255, 0.10);
-    padding: 7px 14px;
+    box-shadow: 0 4px 20px rgba(0, 240, 255, 0.10);
+    padding: 5px 14px;
   }
   .bridge-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .bridge-row + .bridge-row {
-    margin-top: 6px;
-    padding-top: 6px;
+    margin-top: 4px;
+    padding-top: 4px;
     border-top: 1px solid rgba(0, 240, 255, 0.12);
   }
 
@@ -384,7 +390,28 @@
   }
 
   /* ==================== MAIN SHELL ==================== */
-  .shell { max-width: 1680px; margin: 0 auto; padding: 11px 14px 24px; }
+  .shell { max-width: 1720px; width: 100%; margin: 0 auto; padding: 7px 12px 9px; }
+  @media (min-width: 1121px) {
+    #dashWrap:not(.hidden):has(#viewMarket:not(.hidden)) {
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .shell:has(#viewMarket:not(.hidden)) {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #viewMarket {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+  }
   .err-banner {
     padding: 8px 12px;
     clip-path: var(--chamfer-sm);
@@ -436,13 +463,26 @@
     box-shadow: 0 0 10px rgba(0, 240, 255, 0.22);
   }
 
-  /* ==================== TAB 1: 3-COLUMN HYPER-ORBITAL COCKPIT ==================== */
+  /* ==================== TAB 1: 3-COLUMN EQUAL-HEIGHT ZERO-SCROLL COCKPIT ==================== */
   .flight-grid {
     display: grid;
-    grid-template-columns: minmax(0, 1.52fr) 312px 324px;
-    gap: 12px;
-    align-items: start;
+    grid-template-columns: minmax(0, 1.46fr) minmax(308px, 0.94fr) minmax(300px, 0.90fr);
+    gap: 10px;
+    flex: 1 1 auto;
+    min-height: 0;
+    align-items: stretch;
   }
+  .col-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    height: 100%;
+    min-height: 0;
+  }
+  .sec-chart-shell { flex: 1.65 1 0; min-height: 260px; }
+  .sec-ledger-shell { flex: 1 1 0; min-height: 170px; }
+  .sec-ob-shell { flex: 1 1 0; min-height: 240px; }
+  .sec-risk-shell { flex: 1 1 0; min-height: 220px; }
 
   .tf-group {
     display: inline-flex;
@@ -476,7 +516,7 @@
     justify-content: space-between;
     gap: 8px;
     flex-wrap: wrap;
-    margin-bottom: 8px;
+    margin-bottom: 6px;
   }
   .legend-row {
     display: flex;
@@ -484,7 +524,7 @@
     gap: 10px;
     flex-wrap: wrap;
     font-family: var(--font-mono);
-    font-size: 10.5px;
+    font-size: 10px;
     color: var(--ink-telemetry);
   }
   .leg-item { display: inline-flex; align-items: center; gap: 5px; }
@@ -493,7 +533,8 @@
   .market-canvas-wrap {
     position: relative;
     width: 100%;
-    height: 438px;
+    flex: 1 1 auto;
+    min-height: 220px;
     background: radial-gradient(ellipse 85% 60% at 50% 100%, rgba(0, 240, 255, 0.07), rgba(2, 6, 15, 0.96) 72%);
     border: 1px solid var(--hud-line);
     overflow: hidden;
@@ -550,23 +591,71 @@
   .ob-side {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    max-height: 294px;
+    gap: 2.5px;
+    flex: 1 1 0;
+    min-height: 76px;
     overflow-y: auto;
-    padding: 4px 2px 4px 0;
+    padding: 3px 2px 3px 0;
+  }
+  .ob-side.ob-bids-compact {
+    flex: 0.72 1 0;
+    min-height: 56px;
+  }
+  .ob-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    color: var(--ink-orbit);
+    padding: 2px 4px;
+    border-top: 1px dashed rgba(255, 184, 0, 0.35);
+    border-bottom: 1px dashed rgba(255, 184, 0, 0.35);
+    background: rgba(255, 184, 0, 0.05);
+    flex-shrink: 0;
+  }
+  .ob-divider.buy-div {
+    border-color: rgba(0, 255, 163, 0.35);
+    background: rgba(0, 255, 163, 0.05);
+    color: var(--plasma-green);
+  }
+  .ob-arrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    font-weight: 800;
+    padding: 0 4px;
+    font-size: 9.5px;
+  }
+  .ob-arrow.tp-arr {
+    color: #02050d;
+    background: var(--solar-gold);
+    box-shadow: 0 0 8px rgba(255, 184, 0, 0.6);
+  }
+  .ob-arrow.buy-arr {
+    color: #02120b;
+    background: var(--plasma-green);
+    box-shadow: 0 0 8px rgba(0, 255, 163, 0.6);
+  }
+  .ob-arrow.wait-arr {
+    color: var(--ion-cyan);
+    border: 1px dashed rgba(0, 240, 255, 0.6);
+    background: rgba(0, 240, 255, 0.10);
   }
   .ob-row {
     position: relative;
     display: grid;
-    grid-template-columns: 74px 48px 50px minmax(0, 1fr);
+    grid-template-columns: 78px 46px 48px minmax(0, 1fr);
     gap: 4px;
     align-items: center;
     flex-shrink: 0;
-    min-height: 23px;
-    padding: 3px 6px;
+    min-height: 22px;
+    padding: 2.5px 5px;
     font-family: var(--font-mono);
     font-size: 10.5px;
-    line-height: 1.25;
+    line-height: 1.2;
     font-variant-numeric: tabular-nums;
     overflow: hidden;
     background: rgba(3, 9, 22, 0.72);
@@ -676,31 +765,31 @@
     padding-top: 4px;
   }
 
-  /* ==================== SEC-03: HOLOGRAPHIC RADAR SCOPE & ARC REACTOR RAIL ==================== */
-  .rail-stack { display: flex; flex-direction: column; gap: 12px; }
+  /* ==================== RADAR SCOPE, ARC REACTOR & TABLES FIT ==================== */
+  .rail-stack { display: flex; flex-direction: column; gap: 10px; height: 100%; min-height: 0; }
 
   .telemetry-hero-wrap {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 86px;
-    gap: 10px;
+    grid-template-columns: minmax(0, 1fr) 68px;
+    gap: 8px;
     align-items: center;
   }
   .hero-price {
     font-family: var(--font-display);
-    font-size: 31px;
+    font-size: 26px;
     font-weight: 800;
     letter-spacing: 0.02em;
     color: var(--ink-starlight);
-    text-shadow: 0 0 16px rgba(0, 240, 255, 0.35);
+    text-shadow: 0 0 14px rgba(0, 240, 255, 0.35);
     font-variant-numeric: tabular-nums;
-    line-height: 1.05;
+    line-height: 1.02;
   }
 
   /* Animated Mini Radar Scope (Hooke 5m Signal) */
   .radar-scope {
     position: relative;
-    width: 84px;
-    height: 84px;
+    width: 66px;
+    height: 66px;
     border-radius: 50%;
     border: 1.5px solid rgba(0, 240, 255, 0.45);
     background:
@@ -805,7 +894,7 @@
     flex-wrap: wrap;
     margin-bottom: 8px;
   }
-  .tbl-wrap { max-height: 280px; overflow: auto; border: 1px solid var(--hud-line-dim); background: rgba(2, 7, 17, 0.85); }
+  .tbl-wrap { flex: 1 1 0; min-height: 90px; overflow: auto; border: 1px solid var(--hud-line-dim); background: rgba(2, 7, 17, 0.85); }
   table { width: 100%; border-collapse: collapse; font-family: var(--font-mono); font-size: 11px; }
   thead th {
     position: sticky;
@@ -814,21 +903,22 @@
     color: var(--ion-cyan);
     font-weight: 700;
     text-align: left;
-    padding: 6px 8px;
+    padding: 5px 8px;
     border-bottom: 1px solid var(--hud-line);
     letter-spacing: 0.04em;
     font-size: 10px;
     text-transform: uppercase;
   }
   tbody td {
-    padding: 5px 8px;
+    padding: 4.5px 8px;
     border-bottom: 1px solid rgba(0, 240, 255, 0.07);
     white-space: nowrap;
   }
   tbody tr:hover { background: rgba(0, 240, 255, 0.06); }
 
   .event-feed {
-    max-height: 260px;
+    flex: 1 1 0;
+    min-height: 90px;
     overflow: auto;
     display: flex;
     flex-direction: column;
@@ -887,13 +977,12 @@
   ::-webkit-scrollbar-thumb { background: rgba(0, 240, 255, 0.32); }
   ::-webkit-scrollbar-thumb:hover { background: rgba(0, 240, 255, 0.62); }
 
-  @media (max-width: 1220px) {
-    .flight-grid { grid-template-columns: minmax(0, 1.45fr) 312px; }
-    .rail-stack { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-  }
-  @media (max-width: 960px) {
-    .flight-grid { grid-template-columns: 1fr; }
-    .rail-stack { display: flex; flex-direction: column; }
+  @media (max-width: 1120px) {
+    .flight-grid { grid-template-columns: 1fr; height: auto; }
+    .col-stack, .rail-stack { height: auto; }
+    .market-canvas-wrap { height: 380px; }
+    .ob-side { max-height: 240px; }
+    .tbl-wrap { max-height: 260px; }
     .charts-grid-3, .charts-grid-2, .sector-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 720px) {
@@ -1058,13 +1147,13 @@
   <main class="shell">
     <div id="dashErr" class="err-banner hidden"></div>
 
-    <!-- ==================== VIEW 1: MARKET RADAR + QUANTUM ORDER BOOK + REACTOR RAIL ==================== -->
+    <!-- ==================== VIEW 1: 3-COLUMN EQUAL-HEIGHT ZERO-SCROLL COCKPIT ==================== -->
     <section id="viewMarket">
       <div class="flight-grid">
 
-        <!-- SEC-01: LEFT — NEON TRAJECTORY CHART + MISSION LEDGER -->
-        <div style="display:flex;flex-direction:column;gap:12px;">
-          <div class="hud-shell">
+        <!-- COLUMN 1 (LEFT): SEC-01 NEON TRAJECTORY CHART + SEC-04 MISSION LEDGER -->
+        <div class="col-stack">
+          <div class="hud-shell sec-chart-shell">
             <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
             <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
             <div class="hud-panel">
@@ -1102,12 +1191,12 @@
           </div>
 
           <!-- SEC-04: LIVE MISSION LEDGER -->
-          <div class="hud-shell">
+          <div class="hud-shell sec-ledger-shell">
             <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
             <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
             <div class="hud-panel">
               <div class="subtab-bar">
-                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <span class="sec-tag">// SEC-04</span>
                   <div class="tf-group">
                     <button id="tabActive" class="tf-btn active" type="button">ACTIVE &amp; PENDING (<span id="cntActive">0</span>)</button>
@@ -1145,89 +1234,30 @@
                 </table>
               </div>
 
-              <div id="paneEvents" class="hidden">
+              <div id="paneEvents" class="hidden" style="flex:1 1 0;min-height:0;display:flex;flex-direction:column;">
                 <div id="eventLog" class="event-feed"></div>
               </div>
             </div>
           </div>
         </div>
 
-        <!-- SEC-02: CENTER — QUANTUM BROKER ORDER BOOK (DOM) -->
-        <div class="hud-shell">
-          <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
-          <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
-          <section id="brokerOrderbookPanel" class="hud-panel amber-accent">
-            <div class="ob-toolbar">
-              <div>
-                <div class="sec-tag">// SEC-02 · DOM MATRIX</div>
-                <div class="sec-title">QUANTUM ORDER BOOK</div>
-                <div id="obSubLine" class="sec-sub" style="font-size:10px;">DOM Price Ladder · ETHUSDC</div>
-              </div>
-              <span id="holdTpTag" class="hud-badge amber">0B · 0H · 0TP</span>
-            </div>
-
-            <div class="ob-toolbar">
-              <div class="tf-group" role="group" aria-label="Orderbook Mode">
-                <button id="obModeMine" class="tf-btn active" type="button">MY LADDER</button>
-                <button id="obModeLive" class="tf-btn" type="button">LIVE L2 + MINE</button>
-              </div>
-              <select id="obTickGroup" style="width:auto;padding:3px 6px;font-size:10px;" title="Tick Grouping (Live L2)">
-                <option value="0.01">$0.01</option>
-                <option value="0.1">$0.10</option>
-                <option value="1">$1.00</option>
-                <option value="5">$5.00</option>
-                <option value="10">$10.00</option>
-              </select>
-            </div>
-
-            <div class="ob-col-head">
-              <span>Price</span><span>Size</span><span>Total</span><span id="obCol4Head">Lot / Dist</span>
-            </div>
-
-            <div id="obTopBanner" class="ob-banner-link hidden" title="คลิกเพื่อดูบันได TP ของบอททั้งหมด"></div>
-            <div id="obAsks" class="ob-side"></div>
-
-            <div class="ob-spread">
-              <div>
-                <div id="obMarkPx" class="ob-spread-px">$0.00</div>
-                <div id="obSpreadInfo" class="sec-sub" style="font-size:9.5px;">Spread -</div>
-              </div>
-              <div style="text-align:right;">
-                <div id="obClosestTp" class="amber" style="font-size:10px;font-weight:700;">TP: -</div>
-                <div id="obClosestBuy" class="pos" style="font-size:10px;font-weight:700;">BUY: -</div>
-              </div>
-            </div>
-
-            <div id="obBids" class="ob-side"></div>
-
-            <div class="ob-ratio-bar" title="Bid vs Ask Volume Energy Balance">
-              <div id="obRatioBid" class="ob-ratio-bid" style="width:50%;"></div>
-              <div id="obRatioAsk" class="ob-ratio-ask" style="width:50%;"></div>
-            </div>
-            <div class="ob-summary">
-              <span id="obSumLeft" class="pos">BUY 0.000E</span>
-              <span id="obSumRight" class="amber">TP 0.000E</span>
-            </div>
-          </section>
-        </div>
-
-        <!-- SEC-03: RIGHT — HOLOGRAPHIC RADAR SCOPE, ARC REACTOR & FLIGHT CONTROL -->
-        <aside class="rail-stack">
-          <!-- TELEMETRY + ANIMATED SIGNAL RADAR -->
+        <!-- COLUMN 2 (LEFT OF SEC-03): MARK & SIGNAL RADAR + QUANTUM ORDER BOOK (HEIGHT = SEC-01 + SEC-04) -->
+        <div class="col-stack">
+          <!-- MARK & SIGNAL RADAR -->
           <div class="hud-shell">
             <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
             <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
             <div class="hud-panel">
-              <div class="sec-head" style="margin-bottom:6px;">
-                <span class="sec-tag">// SEC-03 · MARK &amp; SIGNAL RADAR</span>
+              <div class="sec-head" style="margin-bottom:5px;padding-bottom:4px;">
+                <span class="sec-tag">// MARK &amp; SIGNAL RADAR</span>
                 <span id="heroTickTime" class="sec-sub">TICK --:--:--</span>
               </div>
 
               <div class="telemetry-hero-wrap">
                 <div>
                   <div id="heroMarkPx" class="hero-price">$0.00</div>
-                  <div id="heroSpread" class="mono muted" style="font-size:10.5px;margin-top:3px;">BID - / ASK -</div>
-                  <div id="heroGate" class="mono cyan" style="font-size:10px;margin-top:4px;word-break:break-word;">GATE: INIT</div>
+                  <div id="heroSpread" class="mono muted" style="font-size:10px;margin-top:2px;">BID - / ASK -</div>
+                  <div id="heroGate" class="mono cyan" style="font-size:9.5px;margin-top:3px;word-break:break-word;">GATE: INIT</div>
                 </div>
                 <div id="radarScope" class="radar-scope" title="Hooke 5m Live Signal Radar">
                   <div class="radar-sweep"></div>
@@ -1241,43 +1271,97 @@
                 </div>
               </div>
 
-              <div class="kv-grid">
-                <div class="kv-cell" style="border-left-color:var(--plasma-green);">
+              <div class="kv-grid" style="margin-top:6px;">
+                <div class="kv-cell" style="border-left-color:var(--plasma-green);padding:5px 8px;">
                   <div class="kv-lbl">Pending / Target BUY</div>
                   <div id="railTargetBuy" class="kv-val pos">$0.00</div>
                   <div id="railBuyDist" class="kv-sub">Dist: -</div>
                 </div>
-                <div class="kv-cell" style="border-left-color:var(--ion-cyan);">
+                <div class="kv-cell" style="border-left-color:var(--ion-cyan);padding:5px 8px;">
                   <div class="kv-lbl">ATR Spacing · Dyn TP</div>
                   <div id="railSpacingTp" class="kv-val cyan">0.00% · 0.00%</div>
                   <div id="railNextQty" class="kv-sub">Shot: 0.012 ETH</div>
-                </div>
-                <div class="kv-cell" style="border-left-color:var(--plasma-green);">
-                  <div class="kv-lbl">Realized Cashflow</div>
-                  <div id="botRealized" class="kv-val pos">+0.00 USDC</div>
-                  <div id="closedCntTag" class="kv-sub">0 closed</div>
-                </div>
-                <div class="kv-cell" style="border-left-color:var(--solar-gold);">
-                  <div class="kv-lbl">Unrealized MTM</div>
-                  <div id="botUpnl" class="kv-val">+0.00 USDC</div>
-                  <div id="botMtmLine" class="kv-sub">Total MTM: +0.00</div>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- ARC REACTOR EXPOSURE CORE & MIRROR STATUS -->
-          <div class="hud-shell">
+          <!-- SEC-02: QUANTUM ORDER BOOK (DOM MATRIX WITH LIVE L2 ARROWS) -->
+          <div class="hud-shell sec-ob-shell">
+            <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
+            <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
+            <section id="brokerOrderbookPanel" class="hud-panel amber-accent">
+              <div class="ob-toolbar">
+                <div>
+                  <div class="sec-tag">// SEC-02 · DOM MATRIX</div>
+                  <div class="sec-title">QUANTUM ORDER BOOK</div>
+                  <div id="obSubLine" class="sec-sub" style="font-size:9.5px;">DOM Price Ladder · ETHUSDC</div>
+                </div>
+                <span id="holdTpTag" class="hud-badge amber">0B · 0H · 0TP</span>
+              </div>
+
+              <div class="ob-toolbar">
+                <div class="tf-group" role="group" aria-label="Orderbook Mode">
+                  <button id="obModeMine" class="tf-btn active" type="button">MY LADDER</button>
+                  <button id="obModeLive" class="tf-btn" type="button">LIVE L2 + MINE</button>
+                </div>
+                <select id="obTickGroup" style="width:auto;padding:3px 6px;font-size:10px;" title="Tick Grouping (Live L2)">
+                  <option value="0.01">$0.01</option>
+                  <option value="0.1">$0.10</option>
+                  <option value="1">$1.00</option>
+                  <option value="5">$5.00</option>
+                  <option value="10">$10.00</option>
+                </select>
+              </div>
+
+              <div class="ob-col-head">
+                <span>Price</span><span>Size</span><span>Total</span><span id="obCol4Head">Lot / Dist</span>
+              </div>
+
+              <div id="obTopBanner" class="ob-banner-link hidden" title="คลิกเพื่อดูบันได TP ของบอททั้งหมด"></div>
+              <div id="obPinnedTp" class="hidden" style="display:flex;flex-direction:column;gap:2px;margin-bottom:2px;"></div>
+              <div id="obAsks" class="ob-side"></div>
+
+              <div class="ob-spread">
+                <div>
+                  <div id="obMarkPx" class="ob-spread-px">$0.00</div>
+                  <div id="obSpreadInfo" class="sec-sub" style="font-size:9.5px;">Spread -</div>
+                </div>
+                <div style="text-align:right;">
+                  <div id="obClosestTp" class="amber" style="font-size:9.5px;font-weight:700;">TP: -</div>
+                  <div id="obClosestBuy" class="pos" style="font-size:9.5px;font-weight:700;">BUY: -</div>
+                </div>
+              </div>
+
+              <div id="obBids" class="ob-side ob-bids-compact"></div>
+              <div id="obPinnedBuy" class="hidden" style="display:flex;flex-direction:column;gap:2px;margin-top:2px;"></div>
+
+              <div class="ob-ratio-bar" title="Bid vs Ask Volume Energy Balance">
+                <div id="obRatioBid" class="ob-ratio-bid" style="width:50%;"></div>
+                <div id="obRatioAsk" class="ob-ratio-ask" style="width:50%;"></div>
+              </div>
+              <div class="ob-summary">
+                <span id="obSumLeft" class="pos">BUY 0.000E</span>
+                <span id="obSumRight" class="amber">TP 0.000E</span>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- COLUMN 3 (RIGHT): SEC-03 RISK, PNL & REACTOR EXPOSURE + THRUSTER TUNING (HEIGHT = SEC-01 + SEC-04) -->
+        <aside class="rail-stack">
+          <!-- SEC-03: RISK, PNL & ARC REACTOR EXPOSURE CORE -->
+          <div class="hud-shell sec-risk-shell">
             <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
             <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
             <div class="hud-panel green-accent">
-              <div class="sec-head" style="margin-bottom:4px;">
-                <span class="sec-tag">// REACTOR EXPOSURE CORE</span>
+              <div class="sec-head" style="margin-bottom:4px;padding-bottom:4px;">
+                <span class="sec-tag">// SEC-03 · RISK &amp; EXPOSURE CORE</span>
                 <span id="accModeTag" class="hud-badge">READ-ONLY</span>
               </div>
-              <div id="dbSyncTag" class="sec-sub cyan" style="font-size:10px;"></div>
+              <div id="dbSyncTag" class="sec-sub cyan" style="font-size:9.5px;margin-bottom:4px;"></div>
 
-              <div class="reactor-row">
+              <div class="reactor-row" style="margin-top:2px;">
                 <div class="reactor-ring" title="Bot Exposure Capacity Arc Reactor">
                   <svg viewBox="0 0 100 100" fill="none">
                     <circle cx="50" cy="50" r="45" stroke="rgba(0,240,255,0.22)" stroke-width="1.2" stroke-dasharray="6 4" class="spin-cw"/>
@@ -1312,6 +1396,19 @@
                   </div>
                 </div>
               </div>
+
+              <div class="kv-grid" style="margin-top:auto;padding-top:8px;">
+                <div class="kv-cell" style="border-left-color:var(--plasma-green);">
+                  <div class="kv-lbl">Realized Cashflow</div>
+                  <div id="botRealized" class="kv-val pos">+0.00 USDC</div>
+                  <div id="closedCntTag" class="kv-sub">0 closed</div>
+                </div>
+                <div class="kv-cell" style="border-left-color:var(--solar-gold);">
+                  <div class="kv-lbl">Unrealized MTM</div>
+                  <div id="botUpnl" class="kv-val">+0.00 USDC</div>
+                  <div id="botMtmLine" class="kv-sub">Total MTM: +0.00</div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1320,11 +1417,11 @@
             <span class="hud-bracket tl"></span><span class="hud-bracket tr"></span>
             <span class="hud-bracket bl"></span><span class="hud-bracket br"></span>
             <div class="hud-panel">
-              <div class="sec-head" style="margin-bottom:4px;">
+              <div class="sec-head" style="margin-bottom:4px;padding-bottom:4px;">
                 <span class="sec-tag">// THRUSTER TUNING</span>
                 <span id="capBaseTag" class="hud-badge cyan">BASE $2,600</span>
               </div>
-              <div class="inline-controls">
+              <div class="inline-controls" style="margin-top:4px;gap:6px;">
                 <div>
                   <label for="liveSizeMode">Sizing Mode</label>
                   <select id="liveSizeMode">
@@ -1353,7 +1450,7 @@
                   </select>
                 </div>
               </div>
-              <div style="display:flex;gap:8px;margin-top:9px;">
+              <div style="display:flex;gap:8px;margin-top:8px;">
                 <button id="btnSaveTuning" class="btn btn-ion" style="flex:1;" type="button">บันทึกค่า SIZING &amp; SPEED</button>
                 <button id="btnRefreshNow" class="btn" type="button">SYNC</button>
               </div>
@@ -2131,6 +2228,8 @@
     var totalMyBuyUsd = myBuys.reduce(function (a, o) { return a + Number(o.notional_usd || 0); }, 0);
 
     var banner = $("obTopBanner");
+    var pinnedTp = $("obPinnedTp");
+    var pinnedBuy = $("obPinnedBuy");
     var asksBox = $("obAsks");
     var bidsBox = $("obBids");
 
@@ -2138,6 +2237,10 @@
       $("obSubLine").textContent = "ACTIVE LADDER · " + mySells.length + " TP · " + myBuys.length + " BUY";
       $("obCol4Head").textContent = "Lot / Dist";
       banner.classList.add("hidden");
+      pinnedTp.classList.add("hidden");
+      pinnedBuy.classList.add("hidden");
+      pinnedTp.innerHTML = "";
+      pinnedBuy.innerHTML = "";
 
       var cumAsk = new Array(mySells.length);
       var runA = 0;
@@ -2203,27 +2306,32 @@
       var rawAsks = (ob && ob.asks) || [];
       var rawBids = (ob && ob.bids) || [];
       var l2Status = (ob && ob.ws_depth_connected) ? "L2 WS LIVE" : "L2 SNAPSHOT";
-      $("obSubLine").textContent = l2Status + " · TICK $" + obTickGroup + " · BINANCE FUTURES";
-      $("obCol4Head").textContent = "Cum / Mine";
+      $("obSubLine").textContent = l2Status + " · TICK $" + obTickGroup + " · " + mySells.length + "TP / " + myBuys.length + "BUY LOCKS";
+      $("obCol4Head").textContent = "Cum / Arrow";
 
-      var gAsks = groupBookLevels(rawAsks, obTickGroup, true).slice(0, 11);
-      var gBids = groupBookLevels(rawBids, obTickGroup, false).slice(0, 11);
+      var gAsks = groupBookLevels(rawAsks, obTickGroup, true).slice(0, 9);
+      var gBids = groupBookLevels(rawBids, obTickGroup, false).slice(0, 7);
       var step = Math.max(0.01, Number(obTickGroup || 0.01));
       var mySellBuckets = {};
       mySells.forEach(function (o) {
         var k = (Math.ceil(Number(o.price) / step) * step).toFixed(2);
-        mySellBuckets[k] = (mySellBuckets[k] || 0) + Number(o.qty || 0);
+        if (!mySellBuckets[k]) mySellBuckets[k] = { qty: 0, lots: [] };
+        mySellBuckets[k].qty += Number(o.qty || 0);
+        if (o.lot_id) mySellBuckets[k].lots.push("#" + o.lot_id);
       });
       var myBuyBuckets = {};
       myBuys.forEach(function (o) {
         var k = (Math.floor(Number(o.price) / step) * step).toFixed(2);
-        myBuyBuckets[k] = (myBuyBuckets[k] || 0) + Number(o.qty || 0);
+        if (!myBuyBuckets[k]) myBuyBuckets[k] = { qty: 0, lots: [] };
+        myBuyBuckets[k].qty += Number(o.qty || 0);
+        if (o.lot_id) myBuyBuckets[k].lots.push("#" + o.lot_id);
       });
 
-      if (mySells.length > 0) {
-        var loTp = mySells[mySells.length - 1].price;
-        var hiTp = mySells[0].price;
-        banner.textContent = "▲ MY TP LADDER: " + mySells.length + " ORDERS ($" + fmt(loTp, 2) + "–$" + fmt(hiTp, 2) + ") →";
+      if (mySells.length > 0 || myBuys.length > 0) {
+        var bParts = [];
+        if (mySells.length > 0) bParts.push("➜ " + mySells.length + " TP ($" + fmt(mySells[mySells.length - 1].price, 2) + "–$" + fmt(mySells[0].price, 2) + ")");
+        if (myBuys.length > 0) bParts.push("➜ " + myBuys.length + " BUY");
+        banner.textContent = bParts.join(" · ") + " · SLIDE TO MY LADDER →";
         banner.classList.remove("hidden");
       } else {
         banner.classList.add("hidden");
@@ -2238,39 +2346,121 @@
       var maxDepth = Math.max(rA, rB, 0.001);
 
       var askHtml = [];
+      var topL2AskPx = gAsks.length ? gAsks[gAsks.length - 1].price : Infinity;
+      var shownAskKeys = {};
       for (var aj = gAsks.length - 1; aj >= 0; aj--) {
         var lvA = gAsks[aj];
         var kA = lvA.price.toFixed(2);
-        var mineA = mySellBuckets[kA] || 0;
+        shownAskKeys[kA] = true;
+        var hitA = mySellBuckets[kA] || null;
         var wA = Math.min(100, (askCum[aj] / maxDepth) * 100);
+        var pricePrefixA = hitA ? '<span class="ob-arrow tp-arr" title="Limit TP Placed Here">➤</span> ' : "";
+        var lotInfoA = hitA ? ('<span class="ob-arrow tp-arr">➤ ' + (hitA.lots[0] || "TP") + ' · ' + fmt(hitA.qty, 3) + 'E</span>') : ('<span class="dim">' + fmt(askCum[aj], 2) + 'E</span>');
         askHtml.push(
-          '<div class="ob-row ' + (mineA > 0 ? "ask-mine mine-highlight" : "ask") + '">' +
+          '<div class="ob-row ' + (hitA ? "ask-mine mine-highlight" : "ask") + '">' +
           '<div class="ob-bar" style="width:' + wA.toFixed(1) + '%;"></div>' +
-          '<span class="ob-px-ask">' + fmtComma(lvA.price, 2) + '</span>' +
+          '<span class="' + (hitA ? "ob-px-tp" : "ob-px-ask") + '">' + pricePrefixA + fmtComma(lvA.price, 2) + '</span>' +
           '<span>' + fmt(lvA.qty, 3) + '</span>' +
           '<span class="muted">$' + fmt((lvA.price * lvA.qty) / 1000, 1) + 'k</span>' +
-          '<span>' + (mineA > 0 ? ('<span class="ob-tag tp">★ ' + fmt(mineA, 3) + 'E</span>') : ('<span class="dim">' + fmt(askCum[aj], 2) + 'E</span>')) + '</span>' +
+          '<span>' + lotInfoA + '</span>' +
           '</div>'
         );
+      }
+
+      // Pin closest active Limit TP orders right ABOVE the Live L2 asks pane so arrows (➤) stay 100% visible
+      var aboveTpHtml = [];
+      var unmatchedSells = mySells.filter(function (o) {
+        var k = (Math.ceil(Number(o.price) / step) * step).toFixed(2);
+        return !shownAskKeys[k] || Number(o.price) > topL2AskPx;
+      });
+      if (unmatchedSells.length > 0) {
+        var closestSlice = unmatchedSells.slice(Math.max(0, unmatchedSells.length - 2));
+        for (var u = 0; u < closestSlice.length; u++) {
+          var us = closestSlice[u];
+          var uTag = us.lot_id ? ("#" + us.lot_id) : "TP";
+          aboveTpHtml.push(
+            '<div class="ob-row ask-mine mine-highlight" title="Placed Limit TP ' + esc(uTag) + ' @ $' + fmt(us.price, 2) + '">' +
+            '<div class="ob-bar" style="width:42%;"></div>' +
+            '<span class="ob-px-tp"><span class="ob-arrow tp-arr">➤</span> ' + fmtComma(us.price, 2) + '</span>' +
+            '<span>' + fmt(us.qty, 3) + '</span>' +
+            '<span class="muted">$' + fmt(us.notional_usd, 1) + '</span>' +
+            '<span><span class="ob-arrow tp-arr">➤ ' + esc(uTag) + '</span> <span class="amber">+' + fmt(us.dist_pct, 1) + '%</span></span>' +
+            '</div>'
+          );
+        }
+        pinnedTp.innerHTML = aboveTpHtml.join("");
+        pinnedTp.classList.remove("hidden");
+      } else {
+        pinnedTp.innerHTML = "";
+        pinnedTp.classList.add("hidden");
       }
       asksBox.innerHTML = askHtml.join("") || '<div class="dim mono" style="font-size:11px;padding:10px;text-align:center;">SYNCING L2 ASKS...</div>';
       asksBox.scrollTop = asksBox.scrollHeight;
 
       var bidHtml = [];
+      var lowL2BidPx = gBids.length ? gBids[gBids.length - 1].price : 0;
+      var shownBidKeys = {};
       for (var bj = 0; bj < gBids.length; bj++) {
         var lvB = gBids[bj];
         var kB = lvB.price.toFixed(2);
-        var mineB = myBuyBuckets[kB] || 0;
+        shownBidKeys[kB] = true;
+        var hitB = myBuyBuckets[kB] || null;
+        var projHit = (!myBuys.length && Number(proj.price || 0) > 0 && Math.abs(Number(proj.price) - lvB.price) <= step);
         var wB = Math.min(100, (bidCum[bj] / maxDepth) * 100);
+        var pricePrefixB = hitB
+          ? '<span class="ob-arrow buy-arr" title="Limit BUY Placed Here">➤</span> '
+          : (projHit ? '<span class="ob-arrow wait-arr" title="Target Buy Zone">⇢</span> ' : "");
+        var lotInfoB = hitB
+          ? ('<span class="ob-arrow buy-arr">➤ ' + (hitB.lots[0] || "BUY") + ' · ' + fmt(hitB.qty, 3) + 'E</span>')
+          : (projHit ? ('<span class="ob-arrow wait-arr">⇢ NEXT</span>') : ('<span class="dim">' + fmt(bidCum[bj], 2) + 'E</span>'));
         bidHtml.push(
-          '<div class="ob-row ' + (mineB > 0 ? "bid-mine mine-buy-highlight" : "bid") + '">' +
+          '<div class="ob-row ' + (hitB ? "bid-mine mine-buy-highlight" : (projHit ? "bid projected-row" : "bid")) + '">' +
           '<div class="ob-bar" style="width:' + wB.toFixed(1) + '%;"></div>' +
-          '<span class="ob-px-bid">' + fmtComma(lvB.price, 2) + '</span>' +
+          '<span class="ob-px-bid">' + pricePrefixB + fmtComma(lvB.price, 2) + '</span>' +
           '<span>' + fmt(lvB.qty, 3) + '</span>' +
           '<span class="muted">$' + fmt((lvB.price * lvB.qty) / 1000, 1) + 'k</span>' +
-          '<span>' + (mineB > 0 ? ('<span class="ob-tag buy">★ ' + fmt(mineB, 3) + 'E</span>') : ('<span class="dim">' + fmt(bidCum[bj], 2) + 'E</span>')) + '</span>' +
+          '<span>' + lotInfoB + '</span>' +
           '</div>'
         );
+      }
+
+      // Pin active Limit BUY orders (or projected buy arrow) below L2 bids so arrows remain immediately visible
+      var unmatchedBuys = myBuys.filter(function (o) {
+        var k = (Math.floor(Number(o.price) / step) * step).toFixed(2);
+        return !shownBidKeys[k] || Number(o.price) < lowL2BidPx;
+      });
+      var belowBuyHtml = [];
+      if (unmatchedBuys.length > 0) {
+        for (var ub = 0; ub < Math.min(2, unmatchedBuys.length); ub++) {
+          var ubo = unmatchedBuys[ub];
+          var bTag = ubo.lot_id ? ("#" + ubo.lot_id) : "BUY";
+          belowBuyHtml.push(
+            '<div class="ob-row bid-mine mine-buy-highlight" title="Placed Limit BUY ' + esc(bTag) + ' @ $' + fmt(ubo.price, 2) + '">' +
+            '<div class="ob-bar" style="width:45%;"></div>' +
+            '<span class="ob-px-bid"><span class="ob-arrow buy-arr">➤</span> ' + fmtComma(ubo.price, 2) + '</span>' +
+            '<span>' + fmt(ubo.qty, 3) + '</span>' +
+            '<span class="muted">$' + fmt(ubo.notional_usd, 1) + '</span>' +
+            '<span><span class="ob-arrow buy-arr">➤ ' + esc(bTag) + '</span> <span class="pos">' + fmt(ubo.dist_pct, 2) + '%</span></span>' +
+            '</div>'
+          );
+        }
+      } else if (!myBuys.length && Number(proj.price || 0) > 0 && Number(proj.price) < lowL2BidPx) {
+        belowBuyHtml.push(
+          '<div class="ob-row bid projected-row" title="Projected next Maker BUY target">' +
+          '<div class="ob-bar" style="width:22%;"></div>' +
+          '<span class="ob-px-bid"><span class="ob-arrow wait-arr">⇢</span> ' + fmtComma(proj.price, 2) + '</span>' +
+          '<span>' + fmt(proj.qty, 3) + '</span>' +
+          '<span class="muted">$' + fmt(proj.notional_usd, 1) + '</span>' +
+          '<span><span class="ob-arrow wait-arr">⇢ WAIT</span> <span class="muted">' + fmt(proj.dist_pct, 2) + '%</span></span>' +
+          '</div>'
+        );
+      }
+      if (belowBuyHtml.length > 0) {
+        pinnedBuy.innerHTML = belowBuyHtml.join("");
+        pinnedBuy.classList.remove("hidden");
+      } else {
+        pinnedBuy.innerHTML = "";
+        pinnedBuy.classList.add("hidden");
       }
       bidsBox.innerHTML = bidHtml.join("") || '<div class="dim mono" style="font-size:11px;padding:10px;text-align:center;">SYNCING L2 BIDS...</div>';
 
