@@ -6,13 +6,17 @@
 
 #![forbid(unsafe_code)]
 
+pub mod analytics;
 pub mod error;
 pub mod models;
 pub mod store;
 
+pub use analytics::{compute_ledger_analytics, compute_price_zone_profile};
 pub use error::{LedgerError, LedgerResult};
 pub use models::{
-    AuditEvent, CapitalAdjustment, CapitalEventRow, EventRow, LedgerSummary, LotRecord, LotStatus,
-    SeenTradeInput,
+    AccumulatedCfPoint, AuditEvent, BetaMetrics, CapitalAdjustment, CapitalEventRow,
+    CapitalUtilization, EquityCurvePoint, EquitySnapshotRow, EventRow, ExecutedVolumeSummary,
+    LedgerAnalytics, LedgerSummary, LotRecord, LotStatus, MatchedTradeRow, PriceZoneBin,
+    PriceZoneOrderPoint, PriceZoneProfile, SeenTradeInput, WeeklyCashflowPoint,
 };
 pub use store::LedgerStore;

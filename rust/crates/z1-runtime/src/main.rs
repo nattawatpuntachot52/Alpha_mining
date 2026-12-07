@@ -2,28 +2,35 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::Utc;
 use clap::Parser;
 use exchange_binance::{
-    spawn_public_market_stream, AccountType, BinanceClient, ExchangeVenue, MarketWsEvent,
+    spawn_public_market_stream, AccountType, BinanceClient, BookTicker, ExchangeVenue,
+    MarketWsEvent,
 };
 use ledger_store::LedgerStore;
 use rust_decimal::Decimal;
 use tokio::sync::mpsc;
 use tracing::{info, warn};
 use trading_core::SymbolFilters;
-use z1_runtime::{build_router, AppState, ExecutionMode, RuntimeConfig, Z1RuntimeEngine};
+use z1_runtime::{
+    build_router, execute_live_buy_tick, reconcile_with_venue, AppState, ExecutionMode,
+    RuntimeConfig, Z1RuntimeEngine,
+};
 
 #[derive(Debug, Parser)]
 #[command(
     name = "z1-engine",
-    about = "Standalone Rust Core Execution Runtime for Plan Z1 (WebSocket + RiskGate + Embedded War Room UI)"
+    about = "Standalone Rust Core Execution Runtime for Plan Z1 (WebSocket + RiskGate + Paper/Canary/Live Dispatcher + Embedded War Room UI)"
 )]
 struct Cli {
     #[arg(long, value_enum, default_value_t = ExecutionMode::Shadow)]
     mode: ExecutionMode,
+
+    #[arg(long, default_value = "PORTFOLIO_MARGIN")]
+    account_type: String,
 
     #[arg(long, default_value = "127.0.0.1")]
     host: String,
@@ -67,6 +74,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .init();
 
     let cli = Cli::parse();
+    let acct_type = AccountType::parse(&cli.account_type)?;
     let mut cfg = RuntimeConfig {
         mode: cli.mode,
         symbol: cli.symbol.trim().to_ascii_uppercase(),
@@ -80,7 +88,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let db_path = cli.data_dir.join("state.db");
     let ledger = Arc::new(LedgerStore::open(&db_path, &cfg.client_prefix)?);
-    let pub_client = BinanceClient::new_public(AccountType::PortfolioMargin, &cfg.client_prefix)?;
+    let pub_client = BinanceClient::new_public(acct_type, &cfg.client_prefix)?;
 
     let filters = if cli.offline {
         default_ethusdc_filters(&cfg.symbol)
@@ -123,12 +131,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    let state = AppState::new(engine);
+    let state = AppState::new_with_account_type(engine, acct_type);
 
     if !cli.offline {
         let (ws_tx, mut ws_rx) = mpsc::channel::<MarketWsEvent>(256);
         let _ws_handle = spawn_public_market_stream(pub_client.endpoints(), &cfg.symbol, ws_tx);
+        let latest_bt = Arc::new(std::sync::Mutex::new(None::<BookTicker>));
+
         let state_ws = Arc::clone(&state);
+        let latest_bt_ws = Arc::clone(&latest_bt);
         tokio::spawn(async move {
             while let Some(ev) = ws_rx.recv().await {
                 let mut eng = state_ws.engine.lock().expect("engine mutex");
@@ -151,6 +162,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         warn!(%reason, "Market WS disconnected");
                     }
                     MarketWsEvent::BookTicker(bt) => {
+                        *latest_bt_ws.lock().expect("bt mutex") = Some(bt.clone());
                         let _ = eng.on_book_ticker(&bt, now_ms);
                     }
                     MarketWsEvent::ClosedKline1m(bar) => {
@@ -181,6 +193,61 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
 
+        // Serialized Canary/Live async order dispatcher & periodic reconcile loop.
+        // Never sends orders unless `mode.sends_live_orders()` AND user logged in with RAM keys.
+        let state_exec = Arc::clone(&state);
+        let latest_bt_exec = Arc::clone(&latest_bt);
+        tokio::spawn(async move {
+            let mut last_reconcile = Instant::now() - Duration::from_secs(60);
+            loop {
+                let (cadence_ms, refresh_sec, sends_live, is_running) = {
+                    let eng = state_exec.engine.lock().expect("engine mutex");
+                    (
+                        (eng.config.poll_interval_sec * 1000.0).clamp(150.0, 5000.0) as u64,
+                        eng.config.account_refresh_sec.clamp(2.0, 30.0),
+                        eng.config.mode.sends_live_orders(),
+                        eng.telemetry.running,
+                    )
+                };
+                tokio::time::sleep(Duration::from_millis(cadence_ms)).await;
+
+                if !sends_live {
+                    continue;
+                }
+                let client_opt = state_exec
+                    .signed_client
+                    .lock()
+                    .expect("client mutex")
+                    .clone();
+                let Some(cli) = client_opt else {
+                    continue;
+                };
+
+                let now_ms = Utc::now().timestamp_millis();
+                if last_reconcile.elapsed() >= Duration::from_secs_f64(refresh_sec) {
+                    match reconcile_with_venue(&state_exec.engine, cli.as_ref(), now_ms).await {
+                        Ok(rep) => {
+                            state_exec.update_exchange_cache(rep.account, rep.owned_open_orders);
+                        }
+                        Err(err) => warn!("Periodic reconcile error: {err}"),
+                    }
+                    last_reconcile = Instant::now();
+                }
+
+                if is_running {
+                    let bt_opt = latest_bt_exec.lock().expect("bt mutex").clone();
+                    if let Some(bt) = bt_opt {
+                        if let Err(err) =
+                            execute_live_buy_tick(&state_exec.engine, cli.as_ref(), &bt, now_ms)
+                                .await
+                        {
+                            warn!("Live execution tick warning: {err}");
+                        }
+                    }
+                }
+            }
+        });
+
         let state_wd = Arc::clone(&state);
         tokio::spawn(async move {
             let mut ticker = tokio::time::interval(Duration::from_secs(1));
@@ -198,6 +265,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     info!(
         %addr,
         mode = cfg.mode.as_str(),
+        account_type = acct_type.as_str(),
         symbol = %cfg.symbol,
         db = %db_path.display(),
         "Starting Rust z1-engine standalone server"

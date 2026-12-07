@@ -8,15 +8,25 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use chrono::{SecondsFormat, Utc};
-use exchange_binance::{AccountType, BinanceClient, ZeroizedCredentials};
+use exchange_binance::{
+    spawn_user_data_stream, AccountSummary, AccountType, BinanceClient, ExchangeOrder, UserWsEvent,
+    ZeroizedCredentials,
+};
+use ledger_store::LotStatus;
 use rand::RngCore;
 use risk_gate::KillSwitchState;
+use rust_decimal::prelude::ToPrimitive;
 use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use subtle::ConstantTimeEq;
+use tokio::sync::mpsc;
+use tracing::warn;
 use trading_core::TpMode;
 
+use crate::dispatcher::{
+    cancel_all_owned_with_venue, handle_live_user_ws_event, reconcile_with_venue,
+};
 use crate::engine::Z1RuntimeEngine;
 use crate::options_gate::{evaluate_gate_h_options_cycle, GateHOptionsInput};
 
@@ -28,23 +38,45 @@ pub struct AppState {
     pub engine: Mutex<Z1RuntimeEngine>,
     pub csrf_token: String,
     pub account_type: Mutex<AccountType>,
-    pub signed_client: Mutex<Option<BinanceClient>>,
+    pub signed_client: Mutex<Option<Arc<BinanceClient>>>,
     pub session_started_utc: Mutex<String>,
+    pub cached_account: Mutex<Option<AccountSummary>>,
+    pub cached_open_orders: Mutex<Vec<ExchangeOrder>>,
+    user_ws_handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
 impl AppState {
     #[must_use]
     pub fn new(engine: Z1RuntimeEngine) -> Arc<Self> {
+        Self::new_with_account_type(engine, AccountType::PortfolioMargin)
+    }
+
+    #[must_use]
+    pub fn new_with_account_type(engine: Z1RuntimeEngine, account_type: AccountType) -> Arc<Self> {
         let mut bytes = [0u8; 24];
         rand::rngs::OsRng.fill_bytes(&mut bytes);
         let csrf_token = hex::encode(bytes);
         Arc::new(Self {
             engine: Mutex::new(engine),
             csrf_token,
-            account_type: Mutex::new(AccountType::PortfolioMargin),
+            account_type: Mutex::new(account_type),
             signed_client: Mutex::new(None),
             session_started_utc: Mutex::new(String::new()),
+            cached_account: Mutex::new(None),
+            cached_open_orders: Mutex::new(Vec::new()),
+            user_ws_handle: Mutex::new(None),
         })
+    }
+
+    pub fn update_exchange_cache(
+        &self,
+        account: Option<AccountSummary>,
+        open_orders: Vec<ExchangeOrder>,
+    ) {
+        if let Some(acct) = account {
+            *self.cached_account.lock().expect("acct cache mutex") = Some(acct);
+        }
+        *self.cached_open_orders.lock().expect("orders cache mutex") = open_orders;
     }
 
     fn verify_post_security(&self, headers: &HeaderMap) -> Result<(), (StatusCode, Json<Value>)> {
@@ -92,14 +124,31 @@ impl AppState {
         let logged_in = self.signed_client.lock().expect("client mutex").is_some();
         let acct_type = *self.account_type.lock().expect("acct mutex");
         let session_started = self.session_started_utc.lock().expect("sess mutex").clone();
+        let cached_acct = self
+            .cached_account
+            .lock()
+            .expect("acct cache mutex")
+            .clone();
+        let cached_orders = self
+            .cached_open_orders
+            .lock()
+            .expect("orders cache mutex")
+            .clone();
 
         let ref_px = eng.telemetry.mark_price;
+        let max_open_f = eng.config.effective_max_open_qty().to_f64().unwrap_or(0.20);
+        let zone_low_f = eng.config.zone_low.to_f64().unwrap_or(1000.0);
+        let zone_high_f = eng.config.zone_high.to_f64().unwrap_or(2000.0);
+
         let summary = eng.ledger.summary(ref_px).ok();
-        let cap_base = eng.ledger.get_capital_base_usdc().unwrap_or(750.0);
+        let analytics = eng
+            .ledger
+            .analytics(ref_px, max_open_f, zone_low_f, zone_high_f, 20.0)
+            .ok();
         let lots = eng.ledger.list_snapshot_lots(250).unwrap_or_default();
+        let matched_trades = eng.ledger.list_matched_trades(120).unwrap_or_default();
         let events = eng.ledger.recent_events(60).unwrap_or_default();
         let audits = eng.ledger.recent_audit_events(40).unwrap_or_default();
-        let cap_events = eng.ledger.list_capital_events(30).unwrap_or_default();
         let shadow_readonly = !eng.config.mode.sends_live_orders();
 
         let mut merged_events: Vec<Value> = events
@@ -122,6 +171,38 @@ impl AppState {
             });
             merged_events.truncate(60);
         }
+
+        let account_json = match cached_acct {
+            Some(a) => json!({
+                "account_type": a.account_type,
+                "status": "NORMAL",
+                "equity": a.equity_usd.to_f64().unwrap_or(0.0),
+                "wallet_balance": a.wallet_balance_usd.to_f64().unwrap_or(0.0),
+                "available_balance": a.available_balance_usd.to_f64().unwrap_or(0.0),
+                "uni_mmr": a.uni_mmr.to_f64().unwrap_or(0.0),
+                "exchange_pos_qty": a.position_qty.to_f64().unwrap_or(0.0),
+                "exchange_unrealized_pnl": a.unrealized_pnl_usd.to_f64().unwrap_or(0.0),
+                "asset_unit": if acct_type == AccountType::PortfolioMargin { "USD / USDC" } else { "USDC" },
+            }),
+            None => json!({}),
+        };
+
+        let open_orders_json: Vec<Value> = cached_orders
+            .iter()
+            .map(|o| {
+                json!({
+                    "orderId": o.order_id,
+                    "clientOrderId": o.client_order_id,
+                    "symbol": o.symbol,
+                    "side": o.side,
+                    "status": o.status,
+                    "price": o.price.to_f64().unwrap_or(0.0),
+                    "origQty": o.orig_qty.to_f64().unwrap_or(0.0),
+                    "executedQty": o.executed_qty.to_f64().unwrap_or(0.0),
+                    "reduceOnly": o.reduce_only,
+                })
+            })
+            .collect();
 
         json!({
             "logged_in": logged_in,
@@ -166,10 +247,10 @@ impl AppState {
                 "deferred_tp_count": 0,
                 "fast_poll_ms": eng.telemetry.fast_poll_ms,
                 "last_loop_ms": eng.telemetry.last_loop_ms,
-                "last_order_send_ms": 0.0,
-                "avg_order_send_ms": 0.0,
-                "last_order_cancel_ms": 0.0,
-                "avg_order_cancel_ms": 0.0,
+                "last_order_send_ms": eng.telemetry.last_order_send_ms,
+                "avg_order_send_ms": eng.telemetry.avg_order_send_ms,
+                "last_order_cancel_ms": eng.telemetry.last_order_cancel_ms,
+                "avg_order_cancel_ms": eng.telemetry.avg_order_cancel_ms,
                 "last_error": eng.telemetry.last_error,
             },
             "rust_runtime": {
@@ -177,6 +258,7 @@ impl AppState {
                 "shadow_readonly": shadow_readonly,
                 "ws_connected": eng.telemetry.ws_connected,
                 "ws_kline_connected": eng.telemetry.ws_kline_connected,
+                "user_ws_connected": eng.telemetry.user_ws_connected,
                 "ws_events_total": eng.telemetry.ws_events_total,
                 "closed_bars_ws": eng.telemetry.closed_bars_ws,
                 "last_bar_open_utc": eng.telemetry.last_bar_open_utc,
@@ -186,16 +268,13 @@ impl AppState {
                 "risk_rejections_count": eng.telemetry.risk_rejections_count,
                 "audit_events": audits,
             },
-            "account": {},
+            "account": account_json,
             "bot_ledger": summary,
-            "analytics": {
-                "capital_base_usd": cap_base,
-                "capital_events": cap_events,
-            },
-            "owned_open_orders": [],
+            "analytics": analytics,
+            "owned_open_orders": open_orders_json,
             "early_exit_lots": [],
             "lots": lots,
-            "matched_trades": [],
+            "matched_trades": matched_trades,
             "events": merged_events,
         })
     }
@@ -248,7 +327,10 @@ async fn get_health(State(state): State<Arc<AppState>>) -> Response {
         "symbol": eng.config.symbol,
         "running": eng.telemetry.running,
         "ws_connected": eng.telemetry.ws_connected,
+        "ws_kline_connected": eng.telemetry.ws_kline_connected,
+        "user_ws_connected": eng.telemetry.user_ws_connected,
         "ws_events_total": eng.telemetry.ws_events_total,
+        "closed_bars_ws": eng.telemetry.closed_bars_ws,
         "best_bid": eng.telemetry.best_bid,
         "best_ask": eng.telemetry.best_ask,
         "signal_value": eng.telemetry.signal_value,
@@ -284,6 +366,18 @@ struct LoginReq {
     api_key: String,
     api_secret: String,
     account_type: Option<String>,
+    symbol: Option<String>,
+    zone_low: Option<f64>,
+    zone_high: Option<f64>,
+    max_open_qty: Option<f64>,
+    base_order_qty: Option<f64>,
+    auto_min_notional: Option<bool>,
+    min_notional_usdc: Option<f64>,
+    tp_mode: Option<String>,
+    tp_net_pct: Option<f64>,
+    tp_fee_buffer_pct: Option<f64>,
+    poll_interval_sec: Option<f64>,
+    initial_capital_usdc: Option<f64>,
 }
 
 async fn post_login(
@@ -298,8 +392,9 @@ async fn post_login(
         Ok(r) => r,
         Err(err) => return with_security_headers(err.into_response(), false),
     };
-    let acct_type =
-        match AccountType::parse(req.account_type.as_deref().unwrap_or("PORTFOLIO_MARGIN")) {
+    let default_acct = *state.account_type.lock().expect("acct mutex");
+    let acct_type = match req.account_type.as_deref() {
+        Some(raw) if !raw.trim().is_empty() => match AccountType::parse(raw) {
             Ok(a) => a,
             Err(e) => {
                 return with_security_headers(
@@ -311,7 +406,9 @@ async fn post_login(
                     false,
                 )
             }
-        };
+        },
+        _ => default_acct,
+    };
     let creds = match ZeroizedCredentials::new(req.api_key, req.api_secret) {
         Ok(c) => c,
         Err(e) => {
@@ -325,15 +422,80 @@ async fn post_login(
             )
         }
     };
-    let prefix = state
-        .engine
-        .lock()
-        .expect("engine mutex")
-        .config
-        .client_prefix
-        .clone();
+
+    let (prefix, sends_live) = {
+        let mut eng = state.engine.lock().expect("engine mutex");
+        if let Some(sym) = req
+            .symbol
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            eng.config.symbol = sym.to_ascii_uppercase();
+        }
+        if let Some(v) = req.zone_low.filter(|v| *v > 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{v:.2}")) {
+                eng.config.zone_low = d;
+            }
+        }
+        if let Some(v) = req.zone_high.filter(|v| *v > 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{v:.2}")) {
+                eng.config.zone_high = d;
+            }
+        }
+        if let Some(v) = req.max_open_qty.filter(|v| *v > 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{v:.6}")) {
+                eng.config.max_open_qty = d;
+            }
+        }
+        if let Some(v) = req.base_order_qty.filter(|v| *v > 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{v:.6}")) {
+                eng.config.base_order_qty = d;
+            }
+        }
+        if let Some(v) = req.auto_min_notional {
+            eng.config.auto_min_notional = v;
+        }
+        if let Some(v) = req.min_notional_usdc.filter(|v| *v > 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{v:.2}")) {
+                eng.config.min_notional_usdc = d;
+            }
+        }
+        if let Some(ref m) = req.tp_mode {
+            eng.config.tp_mode = if m.eq_ignore_ascii_case("fixed") {
+                TpMode::Fixed
+            } else {
+                TpMode::NetDyn
+            };
+        }
+        if let Some(v) = req.tp_net_pct.filter(|v| *v > 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{v:.4}")) {
+                eng.config.tp_net_pct = d;
+            }
+        }
+        if let Some(v) = req.tp_fee_buffer_pct.filter(|v| *v >= 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{v:.4}")) {
+                eng.config.tp_fee_buffer_pct = d;
+            }
+        }
+        if let Some(v) = req.poll_interval_sec.filter(|v| *v >= 0.15) {
+            eng.config.poll_interval_sec = v.min(10.0);
+        }
+        if let Some(cap) = req.initial_capital_usdc.filter(|v| *v >= 1.0) {
+            let cur = eng.ledger.get_capital_base_usdc().unwrap_or(750.0);
+            if (cap - cur).abs() >= 0.01 {
+                let _ = eng.ledger.adjust_capital(cap, "set", "login_config", None);
+            }
+        }
+        eng.refresh_dynamic_tp();
+        (
+            eng.config.client_prefix.clone(),
+            eng.config.mode.sends_live_orders(),
+        )
+    };
+
     let client = match BinanceClient::new_signed(acct_type, prefix, creds) {
-        Ok(c) => c,
+        Ok(c) => Arc::new(c),
         Err(e) => {
             return with_security_headers(
                 (
@@ -345,6 +507,48 @@ async fn post_login(
             )
         }
     };
+
+    // Sync Binance server time & perform initial read-only reconcile before enabling User WS
+    if sends_live {
+        if let Err(err) = client.sync_server_time(0).await {
+            warn!("sync_server_time warning on login: {err}");
+        }
+        let now_ms = Utc::now().timestamp_millis();
+        match reconcile_with_venue(&state.engine, client.as_ref(), now_ms).await {
+            Ok(rep) => state.update_exchange_cache(rep.account, rep.owned_open_orders),
+            Err(err) => {
+                warn!("Initial login reconcile failed: {err}");
+                return with_security_headers(
+                    (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+                    false,
+                );
+            }
+        }
+
+        // Abort previous user WS if re-logging in, then spawn fresh User Data Stream
+        if let Some(prev) = state.user_ws_handle.lock().expect("user_ws mutex").take() {
+            prev.abort();
+        }
+        let (utx, mut urx) = mpsc::channel::<UserWsEvent>(128);
+        let ws_client = Arc::clone(&client);
+        let ws_task = spawn_user_data_stream(ws_client, utx);
+        let state_u = Arc::clone(&state);
+        let disp_client = Arc::clone(&client);
+        let bridge = tokio::spawn(async move {
+            let _ws = ws_task;
+            while let Some(ev) = urx.recv().await {
+                let now_ms = Utc::now().timestamp_millis();
+                if let Err(err) =
+                    handle_live_user_ws_event(&state_u.engine, disp_client.as_ref(), ev, now_ms)
+                        .await
+                {
+                    warn!("User WS event handling error: {err}");
+                }
+            }
+        });
+        *state.user_ws_handle.lock().expect("user_ws mutex") = Some(bridge);
+    }
+
     *state.account_type.lock().expect("acct mutex") = acct_type;
     *state.signed_client.lock().expect("client mutex") = Some(client);
     *state.session_started_utc.lock().expect("sess mutex") =
@@ -364,11 +568,24 @@ async fn post_logout(State(state): State<Arc<AppState>>, headers: HeaderMap) -> 
     if let Err(err) = state.verify_post_security(&headers) {
         return with_security_headers(err.into_response(), false);
     }
-    *state.signed_client.lock().expect("client mutex") = None;
+    if let Some(h) = state.user_ws_handle.lock().expect("user_ws mutex").take() {
+        h.abort();
+    }
+    let old_client = state.signed_client.lock().expect("client mutex").take();
+    if let Some(cli) = old_client {
+        let _ = cli.close_listen_key().await;
+    }
+    *state.cached_account.lock().expect("acct cache mutex") = None;
+    state
+        .cached_open_orders
+        .lock()
+        .expect("orders cache mutex")
+        .clear();
     *state.session_started_utc.lock().expect("sess mutex") = String::new();
     {
         let mut eng = state.engine.lock().expect("engine mutex");
         eng.telemetry.running = false;
+        eng.telemetry.user_ws_connected = false;
         let _ = eng
             .ledger
             .log_event("INFO", "LOGOUT", "Zeroized RAM API credentials cleared");
@@ -410,6 +627,174 @@ async fn post_stop(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Re
         return with_security_headers(err.into_response(), false);
     }
     state.engine.lock().expect("engine mutex").telemetry.running = false;
+    with_security_headers(
+        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
+        false,
+    )
+}
+
+#[derive(Deserialize)]
+struct SpeedReq {
+    poll_interval_sec: Option<f64>,
+}
+
+async fn post_speed(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: SpeedReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let sec = req.poll_interval_sec.unwrap_or(0.5).clamp(0.15, 10.0);
+    {
+        let mut eng = state.engine.lock().expect("engine mutex");
+        eng.config.poll_interval_sec = sec;
+        let _ = eng.ledger.log_event(
+            "INFO",
+            "SPEED_UPDATED",
+            &format!("Execution cadence updated to {sec:.2}s"),
+        );
+    }
+    with_security_headers(
+        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
+        false,
+    )
+}
+
+#[derive(Deserialize)]
+struct SizingReq {
+    auto_min_notional: Option<bool>,
+    base_order_qty: Option<f64>,
+    min_notional_usdc: Option<f64>,
+    tp_mode: Option<String>,
+    tp_net_pct: Option<f64>,
+    max_open_qty: Option<f64>,
+}
+
+async fn post_sizing(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: SizingReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    {
+        let mut eng = state.engine.lock().expect("engine mutex");
+        if let Some(b) = req.auto_min_notional {
+            eng.config.auto_min_notional = b;
+        }
+        if let Some(q) = req.base_order_qty.filter(|v| *v > 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{q:.6}")) {
+                eng.config.base_order_qty = d;
+            }
+        }
+        if let Some(n) = req.min_notional_usdc.filter(|v| *v > 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{n:.2}")) {
+                eng.config.min_notional_usdc = d;
+            }
+        }
+        if let Some(ref m) = req.tp_mode {
+            eng.config.tp_mode = if m.eq_ignore_ascii_case("fixed") {
+                TpMode::Fixed
+            } else {
+                TpMode::NetDyn
+            };
+        }
+        if let Some(t) = req.tp_net_pct.filter(|v| *v > 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{t:.4}")) {
+                eng.config.tp_net_pct = d;
+            }
+        }
+        if let Some(c) = req.max_open_qty.filter(|v| *v > 0.0) {
+            if let Ok(d) = Decimal::from_str(&format!("{c:.6}")) {
+                eng.config.max_open_qty = d;
+            }
+        }
+        eng.refresh_dynamic_tp();
+        let _ = eng.ledger.log_event(
+            "INFO",
+            "SIZING_UPDATED",
+            &format!(
+                "Sizing/TP updated: auto_min={} notional={} base={} cap={} tp={:?}",
+                eng.config.auto_min_notional,
+                eng.config.min_notional_usdc,
+                eng.config.base_order_qty,
+                eng.config.effective_max_open_qty(),
+                eng.config.tp_mode
+            ),
+        );
+    }
+    with_security_headers(
+        (StatusCode::OK, Json(state.snapshot_json())).into_response(),
+        false,
+    )
+}
+
+async fn post_cancel_owned(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let client_opt = state.signed_client.lock().expect("client mutex").clone();
+    let canceled = if let Some(cli) = client_opt {
+        match cancel_all_owned_with_venue(&state.engine, cli.as_ref()).await {
+            Ok(n) => {
+                let now_ms = Utc::now().timestamp_millis();
+                if let Ok(rep) = reconcile_with_venue(&state.engine, cli.as_ref(), now_ms).await {
+                    state.update_exchange_cache(rep.account, rep.owned_open_orders);
+                }
+                n
+            }
+            Err(err) => {
+                return with_security_headers(
+                    (StatusCode::BAD_REQUEST, Json(json!({"error": err}))).into_response(),
+                    false,
+                )
+            }
+        }
+    } else {
+        // Paper / Shadow safe local cancel (zero exchange mutation)
+        let eng = state.engine.lock().expect("engine mutex");
+        let open_buys = eng
+            .ledger
+            .list_lots(Some(&[LotStatus::OpenBuy]))
+            .unwrap_or_default();
+        let mut cnt = 0usize;
+        for lot in open_buys {
+            if eng.ledger.mark_buy_canceled(lot.lot_id).is_ok() {
+                cnt += 1;
+            }
+        }
+        cnt
+    };
+
+    let payload = json!({
+        "cancel_result": { "canceled_count": canceled },
+        "state": state.snapshot_json(),
+    });
+    with_security_headers((StatusCode::OK, Json(payload)).into_response(), false)
+}
+
+async fn post_refresh(State(state): State<Arc<AppState>>, headers: HeaderMap) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let client_opt = state.signed_client.lock().expect("client mutex").clone();
+    if let Some(cli) = client_opt {
+        let now_ms = Utc::now().timestamp_millis();
+        if let Ok(rep) = reconcile_with_venue(&state.engine, cli.as_ref(), now_ms).await {
+            state.update_exchange_cache(rep.account, rep.owned_open_orders);
+        }
+    }
     with_security_headers(
         (StatusCode::OK, Json(state.snapshot_json())).into_response(),
         false,
@@ -463,6 +848,7 @@ async fn post_capital(
             if let Ok(d) = Decimal::from_str(&format!("{cap:.6}")) {
                 if d > Decimal::ZERO {
                     eng.config.max_open_qty = d;
+                    eng.refresh_dynamic_tp();
                 }
             }
         }
@@ -533,6 +919,10 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/logout", post(post_logout))
         .route("/api/start", post(post_start))
         .route("/api/stop", post(post_stop))
+        .route("/api/speed", post(post_speed))
+        .route("/api/sizing", post(post_sizing))
+        .route("/api/cancel-owned", post(post_cancel_owned))
+        .route("/api/refresh", post(post_refresh))
         .route("/api/capital", post(post_capital))
         .route("/api/kill-switch", post(post_kill_switch))
         .route("/api/options/evaluate", post(post_options_evaluate))

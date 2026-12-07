@@ -1886,6 +1886,10 @@
       $("dashTitle").textContent = "Plan Z1 · Rust " + (rr.mode || "SHADOW") + " War Room · " + (cfg.symbol || "ETHUSDC");
       $("runBadge").innerHTML = '<span class="dot"></span>' + (running ? ("RUST " + (rr.mode || "SHADOW") + " · ZERO ORDERS") : ("RUST " + (rr.mode || "SHADOW") + " · PAUSED"));
       $("runBadge").className = "badge " + (running ? "iso" : "stop");
+    } else if (rr) {
+      $("dashTitle").textContent = "Plan Z1 · Rust " + (rr.mode || "LIVE") + " · " + (cfg.symbol || "ETHUSDC");
+      $("runBadge").innerHTML = '<span class="dot"></span>' + (running ? ("RUST " + (rr.mode || "LIVE") + " COMBAT") : "PAUSED");
+      $("runBadge").className = "badge " + (running ? "run" : "stop");
     } else {
       $("dashTitle").textContent = "Plan Z1 · B-206 signal · " + (cfg.symbol || "ETHUSDC");
       $("runBadge").innerHTML = '<span class="dot"></span>' + (running ? "COMBAT LIVE" : "PAUSED");
@@ -1898,6 +1902,9 @@
     if (isShadowReadOnly) {
       var wsLbl = (rr.ws_connected ? "BOOK✓" : "BOOK…") + " " + (rr.ws_kline_connected ? "1m✓" : "1m…");
       $("modeBadge").textContent = wsLbl + " · " + Number(rr.ws_events_total || 0).toLocaleString() + " ticks · +" + Number(rr.closed_bars_ws || 0) + " bars";
+    } else if (rr) {
+      var liveWsLbl = (rr.ws_connected ? "BOOK✓" : "BOOK…") + " " + (rr.ws_kline_connected ? "1m✓" : "1m…") + " " + (rr.user_ws_connected ? "USER✓" : "USER…");
+      $("modeBadge").textContent = (s.account_type || "") + " · " + liveWsLbl;
     } else {
       $("modeBadge").textContent = (s.account_type || "") + " · " + (cfg.time_in_force || "GTX");
     }

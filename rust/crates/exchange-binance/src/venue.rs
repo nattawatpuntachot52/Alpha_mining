@@ -79,6 +79,14 @@ pub trait ExchangeVenue: Send + Sync {
     async fn fetch_mark_price(&self, symbol: &str) -> ExchangeResult<Decimal>;
     async fn fetch_account_summary(&self, symbol: &str) -> ExchangeResult<AccountSummary>;
     async fn fetch_owned_open_orders(&self, symbol: &str) -> ExchangeResult<Vec<ExchangeOrder>>;
+    async fn fetch_order_by_client_id(
+        &self,
+        symbol: &str,
+        client_order_id: &str,
+        order_id: Option<&str>,
+    ) -> ExchangeResult<Option<ExchangeOrder>>;
+    async fn fetch_user_trades(&self, symbol: &str, limit: usize)
+        -> ExchangeResult<Vec<UserTrade>>;
     async fn submit_order(&self, approved: ApprovedOrder) -> ExchangeResult<OrderReceipt>;
     async fn cancel_owned_order(
         &self,
