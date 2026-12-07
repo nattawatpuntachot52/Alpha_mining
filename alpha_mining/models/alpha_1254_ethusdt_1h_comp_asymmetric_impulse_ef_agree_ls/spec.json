@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1254_ethusdt_1h_comp_asymmetric_impulse_ef_agree_ls",
+  "trial_number": 1254,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"agree\",\"entry_family\":\"impulse_efficiency\",\"entry_params\":{\"er_threshold\":0.72,\"hold_bars\":10,\"k\":3,\"mode\":\"continuation\",\"w\":20,\"z_threshold\":1.8},\"gate_family\":\"asymmetric_semivariance\",\"gate_params\":{\"mode\":\"momentum\",\"skew_thresh\":0.24,\"window\":36}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "1h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "asymmetric_semivariance",
+    "gate_params": {
+      "window": 36,
+      "skew_thresh": 0.24,
+      "mode": "momentum"
+    },
+    "entry_family": "impulse_efficiency",
+    "entry_params": {
+      "k": 3,
+      "w": 20,
+      "z_threshold": 1.8,
+      "er_threshold": 0.72,
+      "hold_bars": 10,
+      "mode": "continuation"
+    },
+    "combine": "agree"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (asymmetric_semivariance [agree] impulse_efficiency) on ETHUSDT 1h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-07",
+  "updated_at_utc": "2026-12-07T00:15:31Z",
+  "spec_sha256": "sha256:db05cc5fc522b13b61229beb3df6fd35a10999ae7a8a431e15a10ed4615f86aa"
+}

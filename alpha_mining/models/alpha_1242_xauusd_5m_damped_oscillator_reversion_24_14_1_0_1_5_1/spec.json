@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1242_xauusd_5m_damped_oscillator_reversion_24_14_1_0_1_5_1",
+  "trial_number": 1242,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"damped_oscillator_reversion\",\"params\":{\"atr_period\":14,\"damping\":1.5,\"eq_period\":24,\"k\":1.0,\"z_entry\":1.5},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "damped_oscillator_reversion",
+  "params": {
+    "eq_period": 24,
+    "atr_period": 14,
+    "k": 1.0,
+    "damping": 1.5,
+    "z_entry": 1.5
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_oscillator",
+  "hypothesis": "Physics Hooke Damped Oscillator (eq=24, damp=1.5, z=1.5) on XAUUSD 5m.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-07",
+  "updated_at_utc": "2026-12-07T00:15:27Z",
+  "spec_sha256": "sha256:56aaf3edaaac9513a3109f4387a9314b0de5b4747cecae41fa54c724c010ac36"
+}
