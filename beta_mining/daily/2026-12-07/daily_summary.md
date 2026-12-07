@@ -1,10 +1,10 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-12-07)
 
-- **Generated (UTC):** `2026-12-07T04:15:42Z`
-- **Batch Models Tested Today:** `11` | **Cumulative Total Trials (`N_trials`):** `430`
+- **Generated (UTC):** `2026-12-07T08:15:53Z`
+- **Batch Models Tested Today:** `18` | **Cumulative Total Trials (`N_trials`):** `437`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
-## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-07 — 11 โมเดล)
+## 1. สรุปโมเดลที่ Mine วันนี้ (2026-12-07 — 18 โมเดล)
 
 | Model ID | Signal | Spacing (Avg%) | Realized Cashflow | Wk+ % | Max DD (%) | CF / DD | MTM Return | Crash -46% DD | Trades (Win%) |
 |---|---|---|---:|---:|---:|---:|---:|---:|---:|
@@ -19,6 +19,13 @@
 | `beta_428_tf30m_rsi_trend_21_50_50_asym_vol_45_2_4_5_0_0_2_1_4_ne` | `tf30m:rsi_trend_21_50_50` | `asym_vol_45_2.4_5.0_0.2_1.4` (0.24%) | +1838.07 (+18.38%) | 100.0% | 9.79% | 1.88x | +9.53% | 1.52% | 1,748 (100.0%) |
 | `beta_429_tf30m_supertrend_14_4_atr_60_4_5_0_1_1_5_net_fixed_1_2` | `tf30m:supertrend_14_4` | `atr_60_4.5_0.1_1.5` (0.58%) | +671.18 (+6.71%) | 91.7% | 4.49% | 1.50x | +4.38% | 1.23% | 674 (100.0%) |
 | `beta_430_tf15m_rsi_reversion_14_40_60_inv_step_0_2_3_5_2_0_0_1_2` | `tf15m:rsi_reversion_14_40_60` | `inv_step_0.2_3.5_2.0_0.1_2.0` (0.58%) | +2174.06 (+21.74%) | 86.2% | 23.83% | 0.91x | +2.58% | 6.72% | 2,134 (100.0%) |
+| `beta_431_tf15m_spring_hooke_60_0_7_0_5_ewma_logret_30_3_5_1_6_0` | `tf15m:spring_hooke_60_-0.7_0.5` | `ewma_logret_30_3.5_1.6_0.1_1.4` (0.43%) | +1342.18 (+13.42%) | 100.0% | 13.94% | 0.96x | +3.39% | 2.05% | 2,606 (100.0%) |
+| `beta_432_tf5m_vwap_z_90_0_8_0_5_fixed_0_3_net_fixed_0_8_size_usd` | `tf5m:vwap_z_90_-0.8_0.5` | `fixed_0.3` (0.30%) | +1651.68 (+16.52%) | 100.0% | 15.94% | 1.04x | +4.88% | 2.53% | 4,316 (100.0%) |
+| `beta_433_tf30m_supertrend_10_3_atr_60_4_5_0_1_1_5_net_fixed_1_2` | `tf30m:supertrend_10_3` | `atr_60_4.5_0.1_1.5` (0.56%) | +1129.51 (+11.30%) | 99.1% | 11.27% | 1.00x | +3.38% | 2.11% | 895 (100.0%) |
+| `beta_434_tf5m_rsi_trend_21_50_50_inv_convex_0_2_2_8_4_0_0_2_1_8` | `tf5m:rsi_trend_21_50_50` | `inv_convex_0.2_2.8_4.0_0.2_1.8` (0.38%) | +1648.19 (+16.48%) | 100.0% | 15.63% | 1.05x | +3.50% | 4.61% | 1,966 (100.0%) |
+| `beta_435_tf15m_rsi_reversion_14_40_60_inv_step_0_2_3_5_2_0_0_1_2` | `tf15m:rsi_reversion_14_40_60` | `inv_step_0.2_3.5_2.0_0.1_2.0` (0.51%) | +1426.17 (+14.26%) | 100.0% | 18.35% | 0.78x | +0.55% | 4.25% | 2,682 (100.0%) |
+| `beta_436_tf30m_ha_parkinson_60_4_2_0_1_1_8_net_fixed_2_0_size_eq` | `tf30m:ha` | `parkinson_60_4.2_0.1_1.8` (0.31%) | +2585.43 (+25.85%) | 60.5% | 30.71% | 0.84x | -2.42% | 9.35% | 1,603 (100.0%) |
+| `beta_437_tf5m_ema_20_50_asym_vol_45_2_4_5_0_0_2_1_4_net_decay_1` | `tf5m:ema_20_50` | `asym_vol_45_2.4_5.0_0.2_1.4` (0.24%) | +2723.76 (+27.24%) | 73.4% | 27.23% | 1.00x | +2.76% | 6.34% | 2,086 (100.0%) |
 
 ## 2. Cumulative Top-9 Ranking Board (Cashflow สูงสุด → DD ต่ำสุด)
 
@@ -151,6 +158,7 @@
 - `beta_335_tf5m_ema_13_55_logret_90_4_8_0_1_1_6_net_dyn_size_fixed`: Cashflow `+2595.90`, Max DD `38.54%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_023_rsi_trend_21_50_50`: Cashflow `+2594.29`, Max DD `18.22%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_258_tf30m_squeeze_pulse_20_2_0_1_5_ewma_logret_60_4_8_1_8_0`: Cashflow `+2589.02`, Max DD `39.86%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
+- `beta_436_tf30m_ha_parkinson_60_4_2_0_1_1_8_net_fixed_2_0_size_eq`: Cashflow `+2585.43`, Max DD `30.71%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_223_tf15m_thermo_grid_36_6_0_82_fixed_0_2_net_fixed_0_8_siz`: Cashflow `+2580.82`, Max DD `30.53%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_341_tf30m_hawkes_flow_24_0_85_1_4_atr_45_3_2_0_1_1_2_net_fi`: Cashflow `+2574.69`, Max DD `31.24%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
 - `beta_008_ema_13_34`: Cashflow `+2554.43`, Max DD `20.31%` — เหตุผล: `ACTIVE_TRADING_BELOW_70PCT`
