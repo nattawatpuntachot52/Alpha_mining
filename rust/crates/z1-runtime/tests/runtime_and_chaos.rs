@@ -66,6 +66,8 @@ async fn axum_serves_embedded_warroom_ui_enforces_csrf_and_persists_capital() {
     assert!(html.contains(&csrf));
     assert!(!html.contains("__Z1_CSRF_TOKEN__"));
     assert!(html.contains("shadow_readonly"));
+    assert!(html.contains("chartMarket"));
+    assert!(html.contains("connectModal"));
 
     // 2. POST /api/capital without CSRF -> 403 FORBIDDEN
     let forbidden = app
@@ -902,4 +904,90 @@ async fn axum_control_endpoints_speed_sizing_cancel_owned_and_analytics() {
         .await
         .unwrap();
     assert_eq!(cancel.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn axum_candles_endpoint_aggregates_timeframes_and_returns_pending_markers() {
+    let dir = tempdir().unwrap();
+    let ledger = Arc::new(LedgerStore::open(dir.path().join("state.db"), "Z1B218").unwrap());
+    let cfg = RuntimeConfig {
+        mode: ExecutionMode::Paper,
+        max_open_qty: dec("0.20"),
+        ..RuntimeConfig::default()
+    };
+    let mut engine = Z1RuntimeEngine::new(cfg, ethusdc_filters(), ledger).unwrap();
+
+    // Feed 80 aligned falling 1m bars -> Hooke 5m ARMED (+1)
+    let base_ts = 1_796_200_200_000i64;
+    for i in 0..80 {
+        let px = 1450.0 - (i as f64) * 0.45;
+        engine.on_closed_bar(&Bar {
+            open_time_ms: base_ts + i * 60_000,
+            open: px + 0.5,
+            high: px + 2.0,
+            low: px - 2.0,
+            close: px,
+            volume: 100.0,
+            close_time_ms: base_ts + i * 60_000 + 59_999,
+        });
+    }
+    let tick_ts = base_ts + 80 * 60_000 + 15_000;
+    let _ = engine.on_book_ticker(
+        &BookTicker {
+            symbol: "ETHUSDC".into(),
+            bid: dec("1414.00"),
+            ask: dec("1414.01"),
+            event_time_ms: tick_ts,
+        },
+        tick_ts,
+    );
+
+    let state = AppState::new(engine);
+    let app = build_router(state);
+
+    // 5m timeframe candles + pending BUY marker
+    let resp_5m = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/candles?tf=5m&limit=100")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp_5m.status(), StatusCode::OK);
+    let bytes_5m = axum::body::to_bytes(resp_5m.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
+    let json_5m: Value = serde_json::from_slice(&bytes_5m).unwrap();
+    assert_eq!(json_5m["tf"], json!("5m"));
+    assert_eq!(json_5m["symbol"], json!("ETHUSDC"));
+    assert!(
+        json_5m["candles"].as_array().unwrap().len() >= 16,
+        "expected >= 16 aggregated 5m bars"
+    );
+    assert!(json_5m["live_price"].as_f64().unwrap() > 1400.0);
+    assert!(json_5m["next_target_buy_price"].as_f64().unwrap() > 1000.0);
+    assert_eq!(json_5m["pending_buys"].as_array().unwrap().len(), 1);
+    assert!(json_5m["open_tps"].is_array());
+    assert!(json_5m["holdings"].is_array());
+
+    // 15m timeframe aggregation
+    let resp_15m = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/candles?tf=15m&limit=100")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(resp_15m.status(), StatusCode::OK);
+    let bytes_15m = axum::body::to_bytes(resp_15m.into_body(), 2 * 1024 * 1024)
+        .await
+        .unwrap();
+    let json_15m: Value = serde_json::from_slice(&bytes_15m).unwrap();
+    assert_eq!(json_15m["tf"], json!("15m"));
+    assert!(json_15m["candles"].as_array().unwrap().len() >= 5);
 }

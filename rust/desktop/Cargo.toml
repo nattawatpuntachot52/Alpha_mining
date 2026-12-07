@@ -1,0 +1,23 @@
+[workspace]
+
+[package]
+name = "z1-desktop"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "Plan Z1 Orbital Command — Native Rust Tauri v2 Desktop App"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+exchange-binance = { path = "../crates/exchange-binance" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "net"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+z1-runtime = { path = "../crates/z1-runtime" }

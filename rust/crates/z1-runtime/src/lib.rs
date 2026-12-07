@@ -9,12 +9,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod bootstrap;
 pub mod config;
 pub mod dispatcher;
 pub mod engine;
 pub mod options_gate;
 pub mod server;
 
+pub use bootstrap::{start_runtime_server, RunningServer, RuntimeLaunchConfig};
 pub use config::{ExecutionMode, RuntimeConfig};
 pub use dispatcher::{
     cancel_all_owned_with_venue, execute_live_buy_tick, handle_live_user_ws_event,
