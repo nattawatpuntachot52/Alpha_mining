@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1864_nasdaq_1h_liquidity_sweep_reversal_40_0_38_16_lo",
+  "trial_number": 1864,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"liquidity_sweep_reversal\",\"params\":{\"hold_bars\":16,\"lookback\":40,\"min_wick_ratio\":0.38},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1h",
+  "family": "liquidity_sweep_reversal",
+  "params": {
+    "lookback": 40,
+    "min_wick_ratio": 0.38,
+    "hold_bars": 16
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_liquidity_sweep",
+  "hypothesis": "Signal-only 40-bar liquidity sweep rejection (wick>=38%) on NASDAQ 1h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-08",
+  "updated_at_utc": "2026-12-08T10:52:56Z",
+  "spec_sha256": "sha256:e4e14785b18e1bba2fbe95b4b86ec66d18203bedef4563b8b09cfdc912a2d7e6"
+}

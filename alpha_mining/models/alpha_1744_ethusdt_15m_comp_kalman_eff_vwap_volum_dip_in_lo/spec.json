@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1744_ethusdt_15m_comp_kalman_eff_vwap_volum_dip_in_lo",
+  "trial_number": 1744,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"vwap_volume_dislocation\",\"entry_params\":{\"max_hold\":8,\"mode\":\"absorption_reversion\",\"vol_mult\":1.25,\"window\":24,\"z_vwap\":1.6},\"gate_family\":\"kalman_efficiency_trend\",\"gate_params\":{\"er_period\":16,\"slope_atr_thresh\":0.25,\"slope_bars\":4}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "kalman_efficiency_trend",
+    "gate_params": {
+      "er_period": 16,
+      "slope_bars": 4,
+      "slope_atr_thresh": 0.25
+    },
+    "entry_family": "vwap_volume_dislocation",
+    "entry_params": {
+      "window": 24,
+      "z_vwap": 1.6,
+      "vol_mult": 1.25,
+      "mode": "absorption_reversion",
+      "max_hold": 8
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (kalman_efficiency_trend [dip_in_regime] vwap_volume_dislocation) on ETHUSDT 15m — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-08",
+  "updated_at_utc": "2026-12-08T10:52:45Z",
+  "spec_sha256": "sha256:3a7289f9de712cfe34fdd418565475c645e6e2b0222c291498fbab94186e7dfd"
+}
