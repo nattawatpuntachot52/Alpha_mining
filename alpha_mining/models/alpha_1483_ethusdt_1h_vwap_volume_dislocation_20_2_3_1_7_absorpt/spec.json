@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1483_ethusdt_1h_vwap_volume_dislocation_20_2_3_1_7_absorpt",
+  "trial_number": 1483,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"vwap_volume_dislocation\",\"params\":{\"max_hold\":12,\"mode\":\"absorption_reversion\",\"vol_mult\":1.7,\"window\":20,\"z_vwap\":2.3},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "1h",
+  "family": "vwap_volume_dislocation",
+  "params": {
+    "window": 20,
+    "z_vwap": 2.3,
+    "vol_mult": 1.7,
+    "mode": "absorption_reversion",
+    "max_hold": 12
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_vwap_absorp",
+  "hypothesis": "Signal-only VWAP(20) absorption_reversion on ETHUSDT 1h: requires |z|>=2.3 with relative volume >=1.7x.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-08",
+  "updated_at_utc": "2026-12-08T00:15:40Z",
+  "spec_sha256": "sha256:88a8457826c93727efba300ed924d331102f6f771afb4fc1553f6045099785dd"
+}
