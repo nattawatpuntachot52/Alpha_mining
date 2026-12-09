@@ -20,6 +20,7 @@ exchange-binance = { path = "../exchange-binance" }
 hex.workspace = true
 ledger-store = { path = "../ledger-store" }
 rand.workspace = true
+reqwest.workspace = true
 risk-gate = { path = "../risk-gate" }
 rust_decimal.workspace = true
 serde.workspace = true

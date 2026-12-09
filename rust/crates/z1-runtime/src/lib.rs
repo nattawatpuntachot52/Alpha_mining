@@ -13,6 +13,7 @@ pub mod bootstrap;
 pub mod config;
 pub mod dispatcher;
 pub mod engine;
+pub mod katherine_chat;
 pub mod options_gate;
 pub mod server;
 

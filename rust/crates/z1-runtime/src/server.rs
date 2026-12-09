@@ -20,7 +20,7 @@ use rust_decimal::Decimal;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use subtle::ConstantTimeEq;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, Semaphore};
 use tracing::warn;
 use trading_core::TpMode;
 
@@ -28,9 +28,14 @@ use crate::dispatcher::{
     cancel_all_owned_with_venue, handle_live_user_ws_event, reconcile_with_venue,
 };
 use crate::engine::Z1RuntimeEngine;
+use crate::katherine_chat::{
+    build_portfolio_pulse, check_ollama_status, run_katherine_chat_turn, KatherineChatError,
+    KatherineChatRequest, KatherineOllamaConfig,
+};
 use crate::options_gate::{evaluate_gate_h_options_cycle, GateHOptionsInput};
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
+const KATHERINE_CHAT_HTML_TEMPLATE: &str = include_str!("../assets/katherine_chat.html");
 const CSRF_PLACEHOLDER: &str = "__Z1_CSRF_TOKEN__";
 const MAX_BODY_BYTES: usize = 64 * 1024;
 
@@ -43,6 +48,7 @@ pub struct AppState {
     pub cached_account: Mutex<Option<AccountSummary>>,
     pub cached_open_orders: Mutex<Vec<ExchangeOrder>>,
     user_ws_handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
+    pub katherine_chat_gate: Arc<Semaphore>,
 }
 
 impl AppState {
@@ -65,6 +71,7 @@ impl AppState {
             cached_account: Mutex::new(None),
             cached_open_orders: Mutex::new(Vec::new()),
             user_ws_handle: Mutex::new(None),
+            katherine_chat_gate: Arc::new(Semaphore::new(1)),
         })
     }
 
@@ -1218,15 +1225,120 @@ async fn post_options_evaluate(
     with_security_headers((StatusCode::OK, Json(decision)).into_response(), false)
 }
 
+async fn get_katherine_page(State(state): State<Arc<AppState>>) -> Response {
+    let html = KATHERINE_CHAT_HTML_TEMPLATE.replace(CSRF_PLACEHOLDER, &state.csrf_token);
+    let mut resp = (StatusCode::OK, html).into_response();
+    resp.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("text/html; charset=utf-8"),
+    );
+    with_security_headers(resp, true)
+}
+
+async fn get_katherine_status(State(state): State<Arc<AppState>>) -> Response {
+    // Capture read-only portfolio pulse and release all locks BEFORE awaiting Ollama.
+    let pulse = build_portfolio_pulse(&state.snapshot_json());
+    let busy = state.katherine_chat_gate.available_permits() == 0;
+    let cfg = KatherineOllamaConfig::from_env();
+    let ollama = check_ollama_status(&cfg).await;
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "advisory_only": true,
+                "can_execute_orders": false,
+                "paid_api_tokens": 0,
+                "busy": busy,
+                "ollama": ollama,
+                "portfolio_pulse": pulse,
+            })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
+async fn post_katherine_chat(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: KatherineChatRequest = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    let Ok(_permit) = Arc::clone(&state.katherine_chat_gate).try_acquire_owned() else {
+        return with_security_headers(
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                Json(json!({
+                    "error": "Katherine กำลังประมวลผลข้อความก่อนหน้าอยู่ กรุณารอสักครู่ค่ะ",
+                    "advisory_only": true,
+                    "can_execute_orders": false,
+                })),
+            )
+                .into_response(),
+            false,
+        );
+    };
+
+    // Snapshot portfolio strictly read-only and drop every mutex lock BEFORE awaiting Ollama.
+    let pulse = build_portfolio_pulse(&state.snapshot_json());
+    let cfg = KatherineOllamaConfig::from_env();
+
+    match run_katherine_chat_turn(&cfg, &req, pulse).await {
+        Ok(reply) => with_security_headers((StatusCode::OK, Json(reply)).into_response(), false),
+        Err(KatherineChatError::EmptyMessage) => with_security_headers(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "error": "กรุณาพิมพ์ข้อความก่อนส่งค่ะ" })),
+            )
+                .into_response(),
+            false,
+        ),
+        Err(KatherineChatError::NonLoopbackHost(host)) => with_security_headers(
+            (
+                StatusCode::FORBIDDEN,
+                Json(json!({
+                    "error": format!("Refused non-loopback Ollama host: {host}"),
+                    "advisory_only": true,
+                    "can_execute_orders": false,
+                })),
+            )
+                .into_response(),
+            false,
+        ),
+        Err(err) => with_security_headers(
+            (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(json!({
+                    "error": format!("เชื่อมต่อ Local Ollama ไม่สำเร็จ: {err}"),
+                    "advisory_only": true,
+                    "can_execute_orders": false,
+                })),
+            )
+                .into_response(),
+            false,
+        ),
+    }
+}
+
 /// Build the complete Axum router with embedded War Room UI and CSRF-protected control routes.
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/", get(get_index))
         .route("/index.html", get(get_index))
+        .route("/katherine", get(get_katherine_page))
         .route("/api/health", get(get_health))
         .route("/api/state", get(get_state))
         .route("/api/candles", get(get_candles))
         .route("/api/orderbook", get(get_orderbook))
+        .route("/api/katherine/status", get(get_katherine_status))
+        .route("/api/katherine/chat", post(post_katherine_chat))
         .route("/api/login", post(post_login))
         .route("/api/logout", post(post_logout))
         .route("/api/start", post(post_start))

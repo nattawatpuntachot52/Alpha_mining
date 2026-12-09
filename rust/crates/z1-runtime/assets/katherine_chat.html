@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>KATHERINE · PLAN Z1 PORTFOLIO ADVISORY (LOCAL)</title>
+<style>
+  :root {
+    --void-abyss: #02050d;
+    --hull-panel: rgba(7, 15, 31, 0.92);
+    --hull-elev: rgba(12, 24, 48, 0.96);
+    --hull-inset: rgba(3, 8, 19, 0.94);
+    --ion-cyan: #00f0ff;
+    --plasma-green: #00ffa3;
+    --solar-gold: #ffb800;
+    --laser-red: #ff2a6d;
+    --nebula-violet: #a855f7;
+    --ink-starlight: #eef8ff;
+    --ink-telemetry: #9ec0df;
+    --ink-orbit: #6a8cb0;
+    --hud-line: rgba(0, 240, 255, 0.22);
+    --violet-line: rgba(168, 85, 247, 0.42);
+    --font-ui: "Segoe UI", system-ui, -apple-system, sans-serif;
+    --font-mono: "Cascadia Code", "JetBrains Mono", "Consolas", monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--void-abyss);
+    background-image:
+      radial-gradient(ellipse 70% 40% at 50% -10%, rgba(168, 85, 247, 0.16), transparent 64%),
+      radial-gradient(ellipse 50% 40% at 90% 90%, rgba(0, 240, 255, 0.08), transparent 64%);
+    color: var(--ink-starlight);
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  .app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    max-width: 1120px;
+    margin: 0 auto;
+    padding: 12px 16px;
+    gap: 10px;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 14px;
+    background: var(--hull-panel);
+    border: 1px solid var(--violet-line);
+    border-radius: 10px;
+  }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .avatar {
+    width: 34px; height: 34px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.35), rgba(0, 240, 255, 0.25));
+    border: 1px solid var(--violet-line);
+    display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-mono);
+    font-weight: 700;
+    color: var(--ion-cyan);
+    font-size: 14px;
+  }
+  .title { font-weight: 700; font-size: 15px; letter-spacing: 0.02em; }
+  .subtitle { font-size: 11.5px; color: var(--ink-telemetry); font-family: var(--font-mono); }
+  .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  .badge {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--hud-line);
+    background: var(--hull-inset);
+    color: var(--ink-telemetry);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .badge.safe { border-color: rgba(0, 255, 163, 0.45); color: var(--plasma-green); }
+  .badge.violet { border-color: var(--violet-line); color: #d8b4fe; }
+  .badge.warn { border-color: rgba(255, 184, 0, 0.45); color: var(--solar-gold); }
+  .badge.err { border-color: rgba(255, 42, 109, 0.5); color: var(--laser-red); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-orbit); }
+  .dot.ok { background: var(--plasma-green); box-shadow: 0 0 8px var(--plasma-green); }
+  .dot.err { background: var(--laser-red); box-shadow: 0 0 8px var(--laser-red); }
+  .btn {
+    cursor: pointer;
+    font-family: var(--font-ui);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--hud-line);
+    background: var(--hull-elev);
+    color: var(--ink-starlight);
+    text-decoration: none;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .btn:hover { border-color: var(--ion-cyan); background: rgba(0, 240, 255, 0.1); }
+  .btn.primary {
+    border-color: var(--violet-line);
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.35), rgba(37, 99, 235, 0.35));
+  }
+  .btn.primary:hover { border-color: #d8b4fe; }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .pulse-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+    gap: 8px;
+    padding: 8px 10px;
+    background: var(--hull-panel);
+    border: 1px solid var(--hud-line);
+    border-radius: 10px;
+  }
+  .kpi {
+    background: var(--hull-inset);
+    border: 1px solid rgba(0, 240, 255, 0.12);
+    border-radius: 7px;
+    padding: 6px 9px;
+  }
+  .kpi-label { font-size: 10px; color: var(--ink-orbit); font-family: var(--font-mono); text-transform: uppercase; }
+  .kpi-val { font-size: 13px; font-weight: 700; font-family: var(--font-mono); margin-top: 2px; color: var(--ink-starlight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi-val.ok { color: var(--plasma-green); }
+  .kpi-val.warn { color: var(--solar-gold); }
+  .kpi-val.err { color: var(--laser-red); }
+  .quick-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .chip {
+    cursor: pointer;
+    font-size: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid rgba(168, 85, 247, 0.32);
+    background: rgba(168, 85, 247, 0.1);
+    color: #e9d5ff;
+  }
+  .chip:hover { background: rgba(168, 85, 247, 0.22); border-color: #c084fc; }
+  .chat-box {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 14px;
+    background: var(--hull-panel);
+    border: 1px solid var(--hud-line);
+    border-radius: 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg {
+    max-width: 86%;
+    padding: 10px 13px;
+    border-radius: 10px;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .msg.user {
+    align-self: flex-end;
+    background: rgba(0, 240, 255, 0.12);
+    border: 1px solid rgba(0, 240, 255, 0.32);
+  }
+  .msg.assistant {
+    align-self: flex-start;
+    background: rgba(168, 85, 247, 0.12);
+    border: 1px solid rgba(168, 85, 247, 0.32);
+  }
+  .msg.system-err {
+    align-self: stretch;
+    max-width: 100%;
+    background: rgba(255, 42, 109, 0.12);
+    border: 1px solid rgba(255, 42, 109, 0.42);
+    color: #fecdd3;
+    font-size: 12.5px;
+  }
+  .msg-meta {
+    font-size: 10.5px;
+    color: var(--ink-orbit);
+    font-family: var(--font-mono);
+    margin-bottom: 4px;
+  }
+  .composer {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    padding: 10px;
+    background: var(--hull-panel);
+    border: 1px solid var(--violet-line);
+    border-radius: 10px;
+  }
+  .composer textarea {
+    flex: 1;
+    resize: none;
+    min-height: 44px;
+    max-height: 140px;
+    background: var(--hull-inset);
+    border: 1px solid var(--hud-line);
+    border-radius: 8px;
+    padding: 9px 11px;
+    color: var(--ink-starlight);
+    font-family: var(--font-ui);
+    font-size: 13.5px;
+    outline: none;
+  }
+  .composer textarea:focus { border-color: var(--nebula-violet); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="avatar">K</div>
+      <div>
+        <div class="title">Katherine · Plan Z1 Portfolio Advisory</div>
+        <div class="subtitle">LOCAL OLLAMA LOOPBACK · READ-ONLY SNAPSHOT · 0 PAID API TOKENS</div>
+      </div>
+    </div>
+    <div class="badges">
+      <span class="badge safe">READ-ONLY · NO ORDER EXEC</span>
+      <span id="ollamaBadge" class="badge violet"><span id="ollamaDot" class="dot"></span><span id="ollamaLabel">Checking Ollama...</span></span>
+      <button id="btnClearChat" class="btn" type="button">ล้างแชท</button>
+      <a class="btn" href="/">← กลับ War Room</a>
+    </div>
+  </header>
+
+  <section class="pulse-strip" aria-label="Live Read-Only Portfolio Pulse">
+    <div class="kpi"><div class="kpi-label">MODE / SYMBOL</div><div id="kpiMode" class="kpi-val">--</div></div>
+    <div class="kpi"><div class="kpi-label">MARK PRICE</div><div id="kpiPrice" class="kpi-val">--</div></div>
+    <div class="kpi"><div class="kpi-label">EQUITY (USD)</div><div id="kpiEquity" class="kpi-val">--</div></div>
+    <div class="kpi"><div class="kpi-label">uniMMR</div><div id="kpiMmr" class="kpi-val">--</div></div>
+    <div class="kpi"><div class="kpi-label">OPEN QTY / CAP</div><div id="kpiQty" class="kpi-val">--</div></div>
+    <div class="kpi"><div class="kpi-label">UNREALIZED PNL</div><div id="kpiPnl" class="kpi-val">--</div></div>
+    <div class="kpi"><div class="kpi-label">KILL SWITCH</div><div id="kpiKs" class="kpi-val">--</div></div>
+    <div class="kpi"><div class="kpi-label">ENTRY GATE</div><div id="kpiGate" class="kpi-val">--</div></div>
+  </section>
+
+  <div class="quick-bar">
+    <button class="chip" type="button" data-prompt="สรุปสถานะพอร์ตและความเสี่ยงตอนนี้ให้หน่อย">สรุปสถานะพอร์ตและความเสี่ยง</button>
+    <button class="chip" type="button" data-prompt="เช็ก uniMMR, Exposure และ Kill Switch ตอนนี้ให้หน่อยว่ามีจุดไหนต้องระวัง">เช็ก uniMMR &amp; Exposure</button>
+    <button class="chip" type="button" data-prompt="ตอนนี้ Entry Gate บอกอะไร และทำไมบอทถึงเข้าหรือไม่เข้าออเดอร์เพิ่ม">เช็ก Entry Gate / Signal</button>
+    <button class="chip" type="button" data-prompt="สรุป Open Orders และ Events ล่าสุดที่เกิดขึ้นในบอทตอนนี้">สรุป Open Orders &amp; Events</button>
+  </div>
+
+  <main id="chatBox" class="chat-box" aria-live="polite"></main>
+
+  <form id="chatForm" class="composer">
+    <textarea id="chatInput" rows="2" placeholder="พิมพ์ถามหนูเรื่องพอร์ต ความเสี่ยง uniMMR หรือสถานะบอทได้เลยค่ะ... (Enter ส่ง / Shift+Enter ขึ้นบรรทัดใหม่)"></textarea>
+    <button id="btnSend" class="btn primary" type="submit">ส่งข้อความ</button>
+  </form>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var CSRF_TOKEN = "__Z1_CSRF_TOKEN__";
+  var HISTORY_KEY = "z1.katherineChatHistory.v1";
+  var busy = false;
+  var history = [];
+
+  function $(id) { return document.getElementById(id); }
+
+  function loadHistory() {
+    try {
+      var raw = window.sessionStorage.getItem(HISTORY_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) history = parsed.slice(-12);
+      }
+    } catch (_) {}
+  }
+
+  function saveHistory() {
+    try {
+      window.sessionStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-12)));
+    } catch (_) {}
+  }
+
+  function fmtNum(v, digits) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
+    return Number(v).toFixed(digits);
+  }
+
+  function renderPulse(pulse) {
+    if (!pulse) return;
+    var mode = String(pulse.mode || "shadow").toUpperCase();
+    var sym = String(pulse.symbol || "ETHUSDC");
+    $("kpiMode").textContent = mode + " · " + sym;
+    $("kpiMode").className = "kpi-val " + (mode === "LIVE" ? "warn" : "ok");
+
+    var mkt = pulse.market || {};
+    $("kpiPrice").textContent = mkt.mark_price ? "$" + fmtNum(mkt.mark_price, 2) : "--";
+
+    var acct = pulse.exchange_account || {};
+    var loggedIn = Boolean(pulse.logged_in);
+    $("kpiEquity").textContent = loggedIn && acct.equity_usd != null ? "$" + fmtNum(acct.equity_usd, 2) : (loggedIn ? "--" : "NOT LOGGED IN");
+    var mmrEl = $("kpiMmr");
+    if (loggedIn && acct.uni_mmr != null) {
+      mmrEl.textContent = fmtNum(acct.uni_mmr, 2);
+      mmrEl.className = "kpi-val " + (Number(acct.uni_mmr) < 1.8 ? "err" : Number(acct.uni_mmr) < 2.5 ? "warn" : "ok");
+    } else {
+      mmrEl.textContent = "--";
+      mmrEl.className = "kpi-val";
+    }
+
+    var cfg = pulse.config_bounds || {};
+    var qty = acct.exchange_pos_qty != null ? fmtNum(acct.exchange_pos_qty, 3) : "0.000";
+    var cap = cfg.max_open_qty != null ? String(cfg.max_open_qty) : "--";
+    $("kpiQty").textContent = qty + " / " + cap;
+
+    var pnlEl = $("kpiPnl");
+    if (loggedIn && acct.exchange_unrealized_pnl_usd != null) {
+      var pv = Number(acct.exchange_unrealized_pnl_usd);
+      pnlEl.textContent = (pv >= 0 ? "+$" : "-$") + Math.abs(pv).toFixed(2);
+      pnlEl.className = "kpi-val " + (pv >= 0 ? "ok" : "err");
+    } else {
+      pnlEl.textContent = "--";
+      pnlEl.className = "kpi-val";
+    }
+
+    var ks = String(pulse.kill_switch || "Normal");
+    var ksEl = $("kpiKs");
+    ksEl.textContent = ks;
+    ksEl.className = "kpi-val " + (ks === "Normal" ? "ok" : "err");
+
+    $("kpiGate").textContent = String(mkt.entry_gate_reason || "--");
+  }
+
+  function renderMessages() {
+    var box = $("chatBox");
+    box.textContent = "";
+    if (!history.length) {
+      var intro = document.createElement("div");
+      intro.className = "msg assistant";
+      var meta = document.createElement("div");
+      meta.className = "msg-meta";
+      meta.textContent = "KATHERINE · LOCAL ADVISORY (READ-ONLY)";
+      var body = document.createElement("div");
+      body.textContent = "สวัสดีค่ะพี่ หนูพร้อมช่วยดูพอร์ต Plan Z1 แบบ Local (0 paid API) แล้วนะคะ หนูเห็นสถานะพอร์ตล่าสุดแบบ Read-Only แต่ไม่มีสิทธิ์ส่งหรือยกเลิกออเดอร์เอง พี่อยากเช็กความเสี่ยง uniMMR, Entry Gate หรือสรุปสถานะพอร์ตตอนนี้ถามหนูได้เลยค่ะ";
+      intro.appendChild(meta);
+      intro.appendChild(body);
+      box.appendChild(intro);
+      return;
+    }
+    history.forEach(function (item) {
+      var el = document.createElement("div");
+      el.className = "msg " + (item.role === "user" ? "user" : item.role === "error" ? "system-err" : "assistant");
+      var meta = document.createElement("div");
+      meta.className = "msg-meta";
+      meta.textContent = item.meta || (item.role === "user" ? "OWNER" : "KATHERINE");
+      var body = document.createElement("div");
+      body.textContent = item.content;
+      el.appendChild(meta);
+      el.appendChild(body);
+      box.appendChild(el);
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function refreshStatus() {
+    try {
+      var r = await fetch("/api/katherine/status", { cache: "no-store" });
+      if (!r.ok) return;
+      var data = await r.json();
+      if (data.portfolio_pulse) renderPulse(data.portfolio_pulse);
+      var ol = data.ollama || {};
+      var dot = $("ollamaDot");
+      var label = $("ollamaLabel");
+      if (ol.available) {
+        dot.className = "dot ok";
+        label.textContent = "LOCAL: " + (ol.selected_model || "ollama") + (data.busy ? " · BUSY" : "");
+      } else {
+        dot.className = "dot err";
+        label.textContent = "OLLAMA OFFLINE";
+      }
+    } catch (_) {}
+  }
+
+  async function sendMessage(text) {
+    var trimmed = String(text || "").trim();
+    if (!trimmed || busy) return;
+    busy = true;
+    $("btnSend").disabled = true;
+    $("btnSend").textContent = "กำลังคิด...";
+
+    var prior = history
+      .filter(function (m) { return m.role === "user" || m.role === "assistant"; })
+      .slice(-10)
+      .map(function (m) { return { role: m.role, content: m.content }; });
+
+    history.push({ role: "user", content: trimmed, meta: "OWNER" });
+    saveHistory();
+    renderMessages();
+    $("chatInput").value = "";
+
+    try {
+      var resp = await fetch("/api/katherine/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Z1-CSRF": CSRF_TOKEN
+        },
+        body: JSON.stringify({ message: trimmed, history: prior })
+      });
+      var data = await resp.json();
+      if (!resp.ok) {
+        history.push({
+          role: "error",
+          content: data.error || ("HTTP " + resp.status),
+          meta: "SYSTEM"
+        });
+      } else {
+        if (data.portfolio_pulse) renderPulse(data.portfolio_pulse);
+        var sec = data.elapsed_ms ? (Number(data.elapsed_ms) / 1000).toFixed(1) + "s" : "";
+        history.push({
+          role: "assistant",
+          content: data.reply || "",
+          meta: "KATHERINE · " + (data.model || "local") + (sec ? " · " + sec : "") + " · 0 API COST"
+        });
+      }
+    } catch (err) {
+      history.push({ role: "error", content: String(err && err.message ? err.message : err), meta: "SYSTEM" });
+    } finally {
+      busy = false;
+      $("btnSend").disabled = false;
+      $("btnSend").textContent = "ส่งข้อความ";
+      saveHistory();
+      renderMessages();
+      refreshStatus();
+    }
+  }
+
+  $("chatForm").addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    sendMessage($("chatInput").value);
+  });
+  $("chatInput").addEventListener("keydown", function (ev) {
+    if (ev.key === "Enter" && !ev.shiftKey) {
+      ev.preventDefault();
+      sendMessage($("chatInput").value);
+    }
+  });
+  $("btnClearChat").addEventListener("click", function () {
+    history = [];
+    saveHistory();
+    renderMessages();
+  });
+  document.querySelectorAll(".chip").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      sendMessage(btn.getAttribute("data-prompt"));
+    });
+  });
+
+  loadHistory();
+  renderMessages();
+  refreshStatus();
+  setInterval(refreshStatus, 5000);
+})();
+</script>
+</body>
+</html>

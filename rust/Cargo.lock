@@ -2455,6 +2455,7 @@ dependencies = [
  "hex",
  "ledger-store",
  "rand 0.8.8",
+ "reqwest",
  "risk-gate",
  "rust_decimal",
  "serde",

@@ -1083,3 +1083,192 @@ async fn axum_orderbook_endpoint_returns_l2_depth_and_my_order_ladder() {
     assert!((buys[0]["price"].as_f64().unwrap() - 1455.0).abs() < 1e-6);
     assert!(ob["spread_usd"].as_f64().unwrap() > 0.0);
 }
+
+#[tokio::test]
+async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_mutates_engine() {
+    let dir = tempdir().unwrap();
+    let ledger = Arc::new(LedgerStore::open(dir.path().join("state.db"), "Z1B218").unwrap());
+    let engine = Z1RuntimeEngine::new(RuntimeConfig::default(), ethusdc_filters(), ledger).unwrap();
+    let state = AppState::new(engine);
+    let csrf = state.csrf_token.clone();
+    let gate_clone = Arc::clone(&state.katherine_chat_gate);
+    let app = build_router(Arc::clone(&state));
+
+    // 1. War Room UI includes Katherine drawer button & /katherine standalone link
+    let idx_resp = app
+        .clone()
+        .oneshot(Request::builder().uri("/").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    assert_eq!(idx_resp.status(), StatusCode::OK);
+    let idx_html = String::from_utf8(
+        axum::body::to_bytes(idx_resp.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(idx_html.contains("btnOpenKatherine"));
+    assert!(idx_html.contains("katherineDrawer"));
+    assert!(idx_html.contains("/katherine"));
+
+    // 2. GET /katherine serves standalone Katherine HTML with injected CSRF & strict headers
+    let kath_page = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/katherine")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(kath_page.status(), StatusCode::OK);
+    assert_eq!(kath_page.headers().get("x-frame-options").unwrap(), "DENY");
+    let kath_html = String::from_utf8(
+        axum::body::to_bytes(kath_page.into_body(), 2 * 1024 * 1024)
+            .await
+            .unwrap()
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(kath_html.contains(&csrf));
+    assert!(!kath_html.contains("__Z1_CSRF_TOKEN__"));
+    assert!(kath_html.contains("READ-ONLY"));
+
+    // 3. GET /api/katherine/status returns advisory_only=true & can_execute_orders=false
+    let status_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .uri("/api/katherine/status")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(status_resp.status(), StatusCode::OK);
+    let status_json: Value = serde_json::from_slice(
+        &axum::body::to_bytes(status_resp.into_body(), 1024 * 1024)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(status_json["advisory_only"], json!(true));
+    assert_eq!(status_json["can_execute_orders"], json!(false));
+    assert_eq!(status_json["paid_api_tokens"], json!(0));
+    assert_eq!(status_json["portfolio_pulse"]["symbol"], json!("ETHUSDC"));
+
+    // 4. POST /api/katherine/chat rejects missing CSRF -> 403
+    let no_csrf = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/katherine/chat")
+                .header("host", "127.0.0.1:8789")
+                .body(Body::from(r#"{"message":"สรุปพอร์ตหน่อย"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(no_csrf.status(), StatusCode::FORBIDDEN);
+
+    // 5. POST /api/katherine/chat rejects cross-origin -> 403
+    let cross_origin = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/katherine/chat")
+                .header("host", "127.0.0.1:8789")
+                .header("origin", "https://evil.example")
+                .header("x-z1-csrf", &csrf)
+                .body(Body::from(r#"{"message":"สรุปพอร์ตหน่อย"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cross_origin.status(), StatusCode::FORBIDDEN);
+
+    // 6. Concurrency guard returns 429 when semaphore permit is held (protects live engine)
+    let held_permit = gate_clone.try_acquire_owned().unwrap();
+    let busy_resp = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/katherine/chat")
+                .header("host", "127.0.0.1:8789")
+                .header("origin", "http://127.0.0.1:8789")
+                .header("x-z1-csrf", &csrf)
+                .body(Body::from(r#"{"message":"สรุปพอร์ตหน่อย"}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(busy_resp.status(), StatusCode::TOO_MANY_REQUESTS);
+    drop(held_permit);
+
+    // 7. Full end-to-end mock loopback Ollama turn verifies read-only isolation + secret redaction
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    let mock_router = axum::Router::new()
+        .route(
+            "/api/tags",
+            axum::routing::get(|| async {
+                axum::Json(json!({ "models": [{ "name": "gemma4:12b-it-q4_K_M" }] }))
+            }),
+        )
+        .route(
+            "/api/chat",
+            axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
+                assert_eq!(body["options"]["num_ctx"], json!(4096));
+                assert_eq!(body["think"], json!(false));
+                let sys = body["messages"][0]["content"].as_str().unwrap_or("");
+                assert!(sys.contains("LIVE_PORTFOLIO_PULSE"));
+                assert!(sys.contains("ETHUSDC"));
+                let user = body["messages"].as_array().unwrap().last().unwrap()["content"]
+                    .as_str()
+                    .unwrap_or("");
+                assert!(!user.contains("sk-leak99999"));
+                axum::Json(json!({
+                    "message": { "role": "assistant", "content": "พอร์ต ETHUSDC อยู่โหมด shadow ปลอดภัยค่ะ" },
+                    "prompt_eval_count": 420,
+                    "eval_count": 32
+                }))
+            }),
+        );
+    let mock_handle = tokio::spawn(async move {
+        let _ = axum::serve(listener, mock_router).await;
+    });
+
+    let cfg = z1_runtime::katherine_chat::KatherineOllamaConfig {
+        base_url: format!("http://{mock_addr}"),
+        preferred_model: "gemma4:12b-it-q4_K_M".to_owned(),
+        timeout_secs: 15,
+    };
+    let pulse = status_json["portfolio_pulse"].clone();
+    let reply = z1_runtime::katherine_chat::run_katherine_chat_turn(
+        &cfg,
+        &z1_runtime::katherine_chat::KatherineChatRequest {
+            message: "สรุปพอร์ตหน่อย อย่าให้ sk-leak99999 หลุด".to_owned(),
+            history: vec![],
+            model: None,
+        },
+        pulse,
+    )
+    .await
+    .unwrap();
+    assert!(reply.advisory_only);
+    assert!(!reply.can_execute_orders);
+    assert_eq!(reply.paid_api_tokens, 0);
+    assert_eq!(reply.local_prompt_tokens, 420);
+    assert!(reply.reply.contains("ETHUSDC"));
+    // Verify engine kill_switch & running state stayed 100% untouched
+    assert_eq!(
+        state.engine.lock().unwrap().telemetry.kill_switch,
+        KillSwitchState::Normal
+    );
+    mock_handle.abort();
+}

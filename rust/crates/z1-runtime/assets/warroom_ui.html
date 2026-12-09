@@ -992,6 +992,121 @@
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation: none !important; transition: none !important; }
   }
+
+  /* Katherine Local Advisory Slide-Over Drawer (Zero impact on 3-column flight deck) */
+  .btn-katherine {
+    border-color: rgba(168, 85, 247, 0.55) !important;
+    background: linear-gradient(135deg, rgba(168, 85, 247, 0.25), rgba(0, 240, 255, 0.14)) !important;
+    color: #e9d5ff !important;
+  }
+  .btn-katherine:hover {
+    border-color: #d8b4fe !important;
+    box-shadow: 0 0 12px rgba(168, 85, 247, 0.35);
+  }
+  .kath-drawer {
+    position: fixed;
+    top: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: min(440px, calc(100vw - 24px));
+    z-index: 95;
+    display: flex;
+    flex-direction: column;
+    background: rgba(5, 11, 24, 0.97);
+    border: 1px solid rgba(168, 85, 247, 0.55);
+    border-radius: 10px;
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.72), 0 0 24px rgba(168, 85, 247, 0.18);
+    overflow: hidden;
+  }
+  .kath-drawer.hidden { display: none; }
+  .kath-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(168, 85, 247, 0.3);
+    background: rgba(12, 20, 42, 0.95);
+  }
+  .kath-title { font-weight: 700; font-size: 13px; color: #f3e8ff; }
+  .kath-sub { font-family: var(--font-mono); font-size: 10px; color: #9ec0df; margin-top: 2px; }
+  .kath-chips {
+    display: flex; flex-wrap: wrap; gap: 5px;
+    padding: 7px 10px;
+    border-bottom: 1px solid rgba(0, 240, 255, 0.12);
+    background: rgba(4, 9, 20, 0.9);
+  }
+  .kath-chip {
+    cursor: pointer;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(168, 85, 247, 0.38);
+    background: rgba(168, 85, 247, 0.12);
+    color: #e9d5ff;
+  }
+  .kath-chip:hover { background: rgba(168, 85, 247, 0.25); }
+  .kath-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .kath-msg {
+    max-width: 90%;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 12.5px;
+    line-height: 1.48;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .kath-msg.user {
+    align-self: flex-end;
+    background: rgba(0, 240, 255, 0.12);
+    border: 1px solid rgba(0, 240, 255, 0.32);
+  }
+  .kath-msg.assistant {
+    align-self: flex-start;
+    background: rgba(168, 85, 247, 0.12);
+    border: 1px solid rgba(168, 85, 247, 0.34);
+  }
+  .kath-msg.err {
+    align-self: stretch;
+    max-width: 100%;
+    background: rgba(255, 42, 109, 0.12);
+    border: 1px solid rgba(255, 42, 109, 0.42);
+    color: #fecdd3;
+  }
+  .kath-meta {
+    font-family: var(--font-mono);
+    font-size: 9.5px;
+    color: var(--ink-orbit);
+    margin-bottom: 3px;
+  }
+  .kath-form {
+    display: flex;
+    gap: 6px;
+    padding: 8px 10px;
+    border-top: 1px solid rgba(168, 85, 247, 0.3);
+    background: rgba(8, 15, 32, 0.96);
+  }
+  .kath-form textarea {
+    flex: 1;
+    resize: none;
+    min-height: 38px;
+    max-height: 110px;
+    background: var(--hull-inset);
+    border: 1px solid var(--hud-line);
+    border-radius: 6px;
+    padding: 7px 9px;
+    color: var(--ink-starlight);
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+  }
 </style>
 </head>
 <body>
@@ -1135,6 +1250,7 @@
       </nav>
 
       <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <button id="btnOpenKatherine" class="btn btn-katherine btn-sm" type="button" title="คุยกับ Katherine แบบ Local Read-Only (0 API Cost)">💬 Katherine</button>
         <button id="btnOpenConnect" class="btn btn-ion btn-sm" type="button">เชื่อมต่อ API รันจริง</button>
         <button id="btnStart" class="btn btn-green btn-sm" type="button">เริ่มรัน</button>
         <button id="btnStop" class="btn btn-amber btn-sm" type="button">หยุด</button>
@@ -1660,6 +1776,31 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
+
+<!-- ==================== KATHERINE LOCAL ADVISORY DRAWER (READ-ONLY) ==================== -->
+<aside id="katherineDrawer" class="kath-drawer hidden" aria-label="Katherine Local Portfolio Chat">
+  <div class="kath-head">
+    <div>
+      <div class="kath-title">Katherine · Portfolio Advisory</div>
+      <div id="kathStatusLine" class="kath-sub">READ-ONLY · LOCAL OLLAMA · 0 API COST</div>
+    </div>
+    <div style="display:flex;gap:5px;align-items:center;">
+      <a class="btn btn-sm" href="/katherine" target="_blank" rel="noopener" title="เปิดห้องแชทแยกเต็มหน้าจอ">↗ หน้าแยก</a>
+      <button id="btnKathClear" class="btn btn-sm" type="button" title="ล้างประวัติแชท">ล้าง</button>
+      <button id="btnKathClose" class="btn btn-sm" type="button" aria-label="ปิดแชท">✕</button>
+    </div>
+  </div>
+  <div class="kath-chips">
+    <button class="kath-chip" type="button" data-kprompt="สรุปสถานะพอร์ตและความเสี่ยงตอนนี้ให้หน่อย">สรุปพอร์ต</button>
+    <button class="kath-chip" type="button" data-kprompt="เช็ก uniMMR กับ Exposure ตอนนี้ปลอดภัยไหม">เช็ก uniMMR</button>
+    <button class="kath-chip" type="button" data-kprompt="เช็ก Entry Gate และ Signal ตอนนี้ให้หน่อยว่าทำไมเข้าหรือไม่เข้าออเดอร์">เช็ก Entry Gate</button>
+  </div>
+  <div id="kathBody" class="kath-body" aria-live="polite"></div>
+  <form id="kathForm" class="kath-form">
+    <textarea id="kathInput" rows="2" placeholder="ถามหนูเรื่องพอร์ตได้เลยค่ะ (Read-Only)..."></textarea>
+    <button id="btnKathSend" class="btn btn-katherine btn-sm" type="submit">ส่ง</button>
+  </form>
+</aside>
 
 </div><!-- /.app-layer -->
 
@@ -3114,6 +3255,147 @@
   $("btnKsNormal").onclick = async function () { try { renderState(await apiPost("/api/kill-switch", { state: "Normal", reason: "ui_reset_normal" })); showToast("KILL SWITCH -> NORMAL"); } catch (e) { showErr("dashErr", e.message); } };
   $("btnKsSoft").onclick = async function () { try { renderState(await apiPost("/api/kill-switch", { state: "SoftKillCarry", reason: "ui_soft_kill" })); showToast("KILL SWITCH -> SOFT KILL CARRY"); } catch (e) { showErr("dashErr", e.message); } };
   $("btnKsHard").onclick = async function () { try { renderState(await apiPost("/api/kill-switch", { state: "HardKillAll", reason: "ui_hard_kill" })); showToast("KILL SWITCH -> HARD KILL ALL"); } catch (e) { showErr("dashErr", e.message); } };
+
+  // Katherine Local Read-Only Advisory Drawer
+  var KATH_HISTORY_KEY = "z1.katherineChatHistory.v1";
+  var kathHistory = [];
+  var kathBusy = false;
+
+  function loadKathHistory() {
+    try {
+      var raw = window.sessionStorage.getItem(KATH_HISTORY_KEY);
+      if (raw) {
+        var parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) kathHistory = parsed.slice(-12);
+      }
+    } catch (_) {}
+  }
+
+  function saveKathHistory() {
+    try { window.sessionStorage.setItem(KATH_HISTORY_KEY, JSON.stringify(kathHistory.slice(-12))); } catch (_) {}
+  }
+
+  function renderKathMessages() {
+    var box = $("kathBody");
+    if (!box) return;
+    box.textContent = "";
+    if (!kathHistory.length) {
+      var intro = document.createElement("div");
+      intro.className = "kath-msg assistant";
+      var m = document.createElement("div");
+      m.className = "kath-meta";
+      m.textContent = "KATHERINE · READ-ONLY ADVISORY";
+      var b = document.createElement("div");
+      b.textContent = "สวัสดีค่ะพี่ หนูเชื่อมต่อกับพอร์ต Plan Z1 แบบอ่านอย่างเดียว (Local Ollama · 0 API Cost) แล้วนะคะ ถามเรื่องความเสี่ยง uniMMR, Entry Gate หรือสรุปสถานะพอร์ตตอนนี้ได้เลยค่ะ";
+      intro.appendChild(m);
+      intro.appendChild(b);
+      box.appendChild(intro);
+      return;
+    }
+    kathHistory.forEach(function (item) {
+      var el = document.createElement("div");
+      el.className = "kath-msg " + (item.role === "user" ? "user" : item.role === "error" ? "err" : "assistant");
+      var m = document.createElement("div");
+      m.className = "kath-meta";
+      m.textContent = item.meta || (item.role === "user" ? "OWNER" : "KATHERINE");
+      var b = document.createElement("div");
+      b.textContent = item.content;
+      el.appendChild(m);
+      el.appendChild(b);
+      box.appendChild(el);
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function refreshKathStatus() {
+    var line = $("kathStatusLine");
+    if (!line) return;
+    try {
+      var r = await fetch("/api/katherine/status", { cache: "no-store" });
+      if (!r.ok) return;
+      var d = await r.json();
+      var ol = d.ollama || {};
+      line.textContent = ol.available
+        ? "READ-ONLY · LOCAL " + (ol.selected_model || "ollama") + " · 0 API COST"
+        : "READ-ONLY · OLLAMA OFFLINE";
+    } catch (_) {}
+  }
+
+  async function sendKathMessage(text) {
+    var trimmed = String(text || "").trim();
+    if (!trimmed || kathBusy) return;
+    kathBusy = true;
+    $("btnKathSend").disabled = true;
+    $("btnKathSend").textContent = "...";
+    var prior = kathHistory
+      .filter(function (x) { return x.role === "user" || x.role === "assistant"; })
+      .slice(-10)
+      .map(function (x) { return { role: x.role, content: x.content }; });
+    kathHistory.push({ role: "user", content: trimmed, meta: "OWNER" });
+    saveKathHistory();
+    renderKathMessages();
+    $("kathInput").value = "";
+    try {
+      var r = await fetch("/api/katherine/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Z1-CSRF": CSRF_TOKEN },
+        body: JSON.stringify({ message: trimmed, history: prior })
+      });
+      var d = await r.json();
+      if (!r.ok) {
+        kathHistory.push({ role: "error", content: d.error || ("HTTP " + r.status), meta: "SYSTEM" });
+      } else {
+        var sec = d.elapsed_ms ? (Number(d.elapsed_ms) / 1000).toFixed(1) + "s" : "";
+        kathHistory.push({
+          role: "assistant",
+          content: d.reply || "",
+          meta: "KATHERINE · " + (d.model || "local") + (sec ? " · " + sec : "") + " · 0 API"
+        });
+      }
+    } catch (e) {
+      kathHistory.push({ role: "error", content: String(e && e.message ? e.message : e), meta: "SYSTEM" });
+    } finally {
+      kathBusy = false;
+      $("btnKathSend").disabled = false;
+      $("btnKathSend").textContent = "ส่ง";
+      saveKathHistory();
+      renderKathMessages();
+      refreshKathStatus();
+    }
+  }
+
+  if ($("btnOpenKatherine")) {
+    $("btnOpenKatherine").onclick = function () {
+      var dr = $("katherineDrawer");
+      var opening = dr.classList.contains("hidden");
+      dr.classList.toggle("hidden");
+      if (opening) {
+        loadKathHistory();
+        renderKathMessages();
+        refreshKathStatus();
+        $("kathInput").focus();
+      }
+    };
+  }
+  if ($("btnKathClose")) $("btnKathClose").onclick = function () { $("katherineDrawer").classList.add("hidden"); };
+  if ($("btnKathClear")) $("btnKathClear").onclick = function () { kathHistory = []; saveKathHistory(); renderKathMessages(); };
+  if ($("kathForm")) {
+    $("kathForm").addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      sendKathMessage($("kathInput").value);
+    });
+  }
+  if ($("kathInput")) {
+    $("kathInput").addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" && !ev.shiftKey) {
+        ev.preventDefault();
+        sendKathMessage($("kathInput").value);
+      }
+    });
+  }
+  document.querySelectorAll(".kath-chip").forEach(function (chip) {
+    chip.addEventListener("click", function () { sendKathMessage(chip.getAttribute("data-kprompt")); });
+  });
 
   window.addEventListener("resize", function () { if (activeView === "market") drawMarketChart(); else if (lastState) renderState(lastState); });
 
