@@ -798,7 +798,7 @@ jobs:
         self.assertIn("actions/cache/save@v4", text)
         self.assertIn("path: data/cache/binance_vision", text)
         self.assertIn("--queue-file config/beta_mining/daily_queue.json", text)
-        self.assertIn('default: "2023-01-01"', text)
+        self.assertIn('default: "2024-01-01"', text)
         self.assertIn('default: "2026-11-30"', text)
         self.assertIn('--start-date "$START_DATE"', text)
         self.assertIn('--end-date "$END_DATE"', text)

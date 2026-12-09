@@ -63,7 +63,7 @@ from alpha_mining.strategy.lgb154 import (  # noqa: E402
 
 DEFAULT_STORE_DIR = REPO_ROOT / "beta_mining"
 DEFAULT_CACHE_DIR = REPO_ROOT / "data" / "cache" / "binance_vision"
-DEFAULT_BENCHMARK_START_DATE = "2023-01-01"
+DEFAULT_BENCHMARK_START_DATE = "2024-01-01"
 DEFAULT_BENCHMARK_END_DATE = "2026-11-30"
 
 
