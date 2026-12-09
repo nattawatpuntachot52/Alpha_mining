@@ -41,6 +41,10 @@ struct Cli {
     /// Periodic read-only mirror sync interval in seconds (Shadow mode only; 0 disables periodic sync)
     #[arg(long, default_value_t = 10)]
     mirror_sync_sec: u64,
+
+    /// Optional path to `ovca-brain-mcp` binary for read-only VSA recall and opt-in memory admission
+    #[arg(long)]
+    brain_mcp_bin: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -53,6 +57,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .init();
 
     let cli = Cli::parse();
+    let resolved_brain =
+        z1_runtime::ovca_brain::OvcaBrainBridge::resolve_for_cli(cli.brain_mcp_bin);
+    let resolved_brain_path = resolved_brain.status().binary_path.map(PathBuf::from);
     let running = start_runtime_server(RuntimeLaunchConfig {
         mode: cli.mode,
         account_type: AccountType::parse(&cli.account_type)?,
@@ -64,6 +71,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         offline: cli.offline,
         seed_from_db: cli.seed_from_db,
         live_mirror_sync_sec: cli.mirror_sync_sec,
+        brain_mcp_bin: resolved_brain_path,
     })
     .await?;
 

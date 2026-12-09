@@ -54,6 +54,10 @@ struct Cli {
     /// Periodic read-only mirror sync interval in seconds (Shadow mode only; 0 disables periodic sync)
     #[arg(long, default_value_t = 10)]
     mirror_sync_sec: u64,
+
+    /// Optional path to `ovca-brain-mcp` binary for read-only VSA recall and opt-in memory admission
+    #[arg(long)]
+    brain_mcp_bin: Option<PathBuf>,
 }
 
 fn default_data_dir_for_mode(mode: ExecutionMode) -> PathBuf {
@@ -81,6 +85,10 @@ fn main() {
         .data_dir
         .unwrap_or_else(|| default_data_dir_for_mode(mode));
 
+    let resolved_brain =
+        z1_runtime::ovca_brain::OvcaBrainBridge::resolve_for_cli(cli.brain_mcp_bin);
+    let resolved_brain_path = resolved_brain.status().binary_path.map(PathBuf::from);
+
     let launch = RuntimeLaunchConfig {
         mode,
         account_type,
@@ -92,6 +100,7 @@ fn main() {
         offline: cli.offline,
         seed_from_db: cli.seed_from_db,
         live_mirror_sync_sec: cli.mirror_sync_sec,
+        brain_mcp_bin: resolved_brain_path,
     };
 
     let rt = tokio::runtime::Builder::new_multi_thread()

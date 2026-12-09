@@ -1785,7 +1785,7 @@
       <div id="kathStatusLine" class="kath-sub">READ-ONLY · LOCAL OLLAMA · 0 API COST</div>
     </div>
     <div style="display:flex;gap:5px;align-items:center;">
-      <a class="btn btn-sm" href="/katherine" target="_blank" rel="noopener" title="เปิดห้องแชทแยกเต็มหน้าจอ">↗ หน้าแยก</a>
+      <a class="btn btn-sm" href="/katherine" target="_blank" rel="noopener" title="เปิดห้องแชทเต็มหน้าจอ (Vision รูปกราฟ + Document RAG + จำลง Brain)">↗ หน้าแยก (Vision/RAG)</a>
       <button id="btnKathClear" class="btn btn-sm" type="button" title="ล้างประวัติแชท">ล้าง</button>
       <button id="btnKathClose" class="btn btn-sm" type="button" aria-label="ปิดแชท">✕</button>
     </div>
@@ -3315,8 +3315,10 @@
       if (!r.ok) return;
       var d = await r.json();
       var ol = d.ollama || {};
+      var br = d.brain || {};
+      var brainTag = br.available ? " · BRAIN ON" : "";
       line.textContent = ol.available
-        ? "READ-ONLY · LOCAL " + (ol.selected_model || "ollama") + " · 0 API COST"
+        ? "READ-ONLY · LOCAL " + (ol.selected_model || "ollama") + brainTag + " · 0 API"
         : "READ-ONLY · OLLAMA OFFLINE";
     } catch (_) {}
   }

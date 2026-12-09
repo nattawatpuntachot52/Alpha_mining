@@ -35,31 +35,28 @@
     font-size: 13.5px;
     line-height: 1.5;
   }
+  .hidden { display: none !important; }
   .app {
     display: flex;
     flex-direction: column;
     height: 100vh;
-    max-width: 1120px;
+    max-width: 1180px;
     margin: 0 auto;
-    padding: 12px 16px;
-    gap: 10px;
+    padding: 10px 14px;
+    gap: 8px;
   }
   .topbar {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 10px 14px;
+    gap: 8px;
+    padding: 9px 13px;
     background: var(--hull-panel);
     border: 1px solid var(--violet-line);
     border-radius: 10px;
   }
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
+  .brand { display: flex; align-items: center; gap: 10px; }
   .avatar {
     width: 34px; height: 34px;
     border-radius: 8px;
@@ -72,7 +69,7 @@
     font-size: 14px;
   }
   .title { font-weight: 700; font-size: 15px; letter-spacing: 0.02em; }
-  .subtitle { font-size: 11.5px; color: var(--ink-telemetry); font-family: var(--font-mono); }
+  .subtitle { font-size: 11px; color: var(--ink-telemetry); font-family: var(--font-mono); }
   .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
   .badge {
     font-family: var(--font-mono);
@@ -88,12 +85,14 @@
   }
   .badge.safe { border-color: rgba(0, 255, 163, 0.45); color: var(--plasma-green); }
   .badge.violet { border-color: var(--violet-line); color: #d8b4fe; }
+  .badge.cyan { border-color: rgba(0, 240, 255, 0.45); color: var(--ion-cyan); }
   .badge.warn { border-color: rgba(255, 184, 0, 0.45); color: var(--solar-gold); }
   .badge.err { border-color: rgba(255, 42, 109, 0.5); color: var(--laser-red); }
   .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ink-orbit); }
   .dot.ok { background: var(--plasma-green); box-shadow: 0 0 8px var(--plasma-green); }
+  .dot.warn { background: var(--solar-gold); box-shadow: 0 0 8px var(--solar-gold); }
   .dot.err { background: var(--laser-red); box-shadow: 0 0 8px var(--laser-red); }
-  .btn {
+  .btn, .select-sm {
     cursor: pointer;
     font-family: var(--font-ui);
     font-size: 12px;
@@ -106,18 +105,21 @@
     text-decoration: none;
     transition: border-color 0.15s, background 0.15s;
   }
+  .select-sm { font-family: var(--font-mono); font-size: 11px; padding: 4px 8px; }
   .btn:hover { border-color: var(--ion-cyan); background: rgba(0, 240, 255, 0.1); }
   .btn.primary {
     border-color: var(--violet-line);
     background: linear-gradient(135deg, rgba(168, 85, 247, 0.35), rgba(37, 99, 235, 0.35));
   }
   .btn.primary:hover { border-color: #d8b4fe; }
+  .btn.green { border-color: rgba(0, 255, 163, 0.45); color: var(--plasma-green); }
+  .btn.xs { font-size: 11px; padding: 2px 7px; border-radius: 5px; }
   .btn:disabled { opacity: 0.45; cursor: not-allowed; }
   .pulse-strip {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
-    gap: 8px;
-    padding: 8px 10px;
+    grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+    gap: 7px;
+    padding: 7px 9px;
     background: var(--hull-panel);
     border: 1px solid var(--hud-line);
     border-radius: 10px;
@@ -126,18 +128,50 @@
     background: var(--hull-inset);
     border: 1px solid rgba(0, 240, 255, 0.12);
     border-radius: 7px;
-    padding: 6px 9px;
+    padding: 5px 8px;
   }
   .kpi-label { font-size: 10px; color: var(--ink-orbit); font-family: var(--font-mono); text-transform: uppercase; }
-  .kpi-val { font-size: 13px; font-weight: 700; font-family: var(--font-mono); margin-top: 2px; color: var(--ink-starlight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kpi-val { font-size: 12.5px; font-weight: 700; font-family: var(--font-mono); margin-top: 2px; color: var(--ink-starlight); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .kpi-val.ok { color: var(--plasma-green); }
   .kpi-val.warn { color: var(--solar-gold); }
   .kpi-val.err { color: var(--laser-red); }
-  .quick-bar {
+  .rag-tray {
+    padding: 8px 11px;
+    background: rgba(5, 14, 30, 0.96);
+    border: 1px solid rgba(0, 240, 255, 0.35);
+    border-radius: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .rag-head {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
+  .rag-title { font-size: 12px; font-weight: 700; color: var(--ion-cyan); font-family: var(--font-mono); }
+  .rag-list { display: flex; flex-wrap: wrap; gap: 6px; }
+  .doc-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(0, 240, 255, 0.3);
+    background: rgba(0, 240, 255, 0.08);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--ink-starlight);
+  }
+  .doc-pill button {
+    border: none; background: transparent; color: var(--laser-red);
+    cursor: pointer; font-weight: 700; padding: 0 2px; font-size: 12px;
+  }
+  .rag-note { font-size: 11.5px; color: var(--ink-telemetry); }
+  .rag-note.warn { color: var(--solar-gold); }
+  .quick-bar { display: flex; flex-wrap: wrap; gap: 6px; }
   .chip {
     cursor: pointer;
     font-size: 12px;
@@ -152,7 +186,7 @@
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 14px;
+    padding: 13px;
     background: var(--hull-panel);
     border: 1px solid var(--hud-line);
     border-radius: 10px;
@@ -161,7 +195,7 @@
     gap: 10px;
   }
   .msg {
-    max-width: 86%;
+    max-width: 88%;
     padding: 10px 13px;
     border-radius: 10px;
     white-space: pre-wrap;
@@ -191,15 +225,89 @@
     font-family: var(--font-mono);
     margin-bottom: 4px;
   }
-  .composer {
+  .msg-thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .msg-thumb {
+    max-width: 180px;
+    max-height: 110px;
+    border-radius: 6px;
+    border: 1px solid rgba(0, 240, 255, 0.35);
+    object-fit: cover;
+  }
+  .msg-footer {
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
     display: flex;
-    gap: 8px;
-    align-items: flex-end;
-    padding: 10px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .msg-sources { display: flex; flex-wrap: wrap; gap: 5px; }
+  .src-pill {
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(3, 8, 19, 0.8);
+    border: 1px solid rgba(168, 85, 247, 0.35);
+    color: #d8b4fe;
+  }
+  .src-pill.rag { border-color: rgba(0, 240, 255, 0.35); color: var(--ion-cyan); }
+  .remember-panel {
+    padding: 9px 11px;
+    background: rgba(6, 20, 28, 0.96);
+    border: 1px solid rgba(0, 255, 163, 0.42);
+    border-radius: 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .remember-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  .remember-panel textarea {
+    width: 100%;
+    min-height: 58px;
+    max-height: 140px;
+    resize: vertical;
+    background: var(--hull-inset);
+    border: 1px solid rgba(0, 255, 163, 0.3);
+    border-radius: 7px;
+    padding: 7px 9px;
+    color: var(--ink-starlight);
+    font-family: var(--font-ui);
+    font-size: 12.5px;
+  }
+  .remember-status { font-size: 11.5px; font-family: var(--font-mono); }
+  .remember-status.ok { color: var(--plasma-green); }
+  .remember-status.err { color: var(--laser-red); }
+  .composer-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 9px 10px;
     background: var(--hull-panel);
     border: 1px solid var(--violet-line);
     border-radius: 10px;
   }
+  .composer-wrap.drag-over { border-color: var(--ion-cyan); background: rgba(0, 240, 255, 0.08); }
+  .pending-images { display: flex; flex-wrap: wrap; gap: 8px; }
+  .img-chip {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 7px;
+    border: 1px solid rgba(0, 240, 255, 0.35);
+    background: var(--hull-inset);
+  }
+  .img-chip img { width: 48px; height: 36px; object-fit: cover; border-radius: 4px; }
+  .img-chip span { font-size: 11px; font-family: var(--font-mono); color: var(--ink-telemetry); max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .img-chip button {
+    border: none; background: transparent; color: var(--laser-red);
+    cursor: pointer; font-weight: 700; font-size: 13px; padding: 0 3px;
+  }
+  .composer { display: flex; gap: 8px; align-items: flex-end; }
   .composer textarea {
     flex: 1;
     resize: none;
@@ -215,6 +323,7 @@
     outline: none;
   }
   .composer textarea:focus { border-color: var(--nebula-violet); }
+  .tool-col { display: flex; gap: 6px; align-items: center; }
 </style>
 </head>
 <body>
@@ -223,13 +332,15 @@
     <div class="brand">
       <div class="avatar">K</div>
       <div>
-        <div class="title">Katherine · Plan Z1 Portfolio Advisory</div>
-        <div class="subtitle">LOCAL OLLAMA LOOPBACK · READ-ONLY SNAPSHOT · 0 PAID API TOKENS</div>
+        <div class="title">Katherine · Plan Z1 Advisory &amp; Research</div>
+        <div class="subtitle">LOCAL OLLAMA LOOPBACK · OVCA BRAIN · VISION · DOCUMENT RAG · 0 PAID API</div>
       </div>
     </div>
     <div class="badges">
       <span class="badge safe">READ-ONLY · NO ORDER EXEC</span>
       <span id="ollamaBadge" class="badge violet"><span id="ollamaDot" class="dot"></span><span id="ollamaLabel">Checking Ollama...</span></span>
+      <span id="brainBadge" class="badge cyan"><span id="brainDot" class="dot"></span><span id="brainLabel">BRAIN: ...</span></span>
+      <button id="btnToggleRag" class="btn" type="button">📄 RAG (0)</button>
       <button id="btnClearChat" class="btn" type="button">ล้างแชท</button>
       <a class="btn" href="/">← กลับ War Room</a>
     </div>
@@ -238,27 +349,61 @@
   <section class="pulse-strip" aria-label="Live Read-Only Portfolio Pulse">
     <div class="kpi"><div class="kpi-label">MODE / SYMBOL</div><div id="kpiMode" class="kpi-val">--</div></div>
     <div class="kpi"><div class="kpi-label">MARK PRICE</div><div id="kpiPrice" class="kpi-val">--</div></div>
-    <div class="kpi"><div class="kpi-label">EQUITY (USD)</div><div id="kpiEquity" class="kpi-val">--</div></div>
+    <div class="kpi"><div class="kpi-label">EQUITY / BASE</div><div id="kpiEquity" class="kpi-val">--</div></div>
     <div class="kpi"><div class="kpi-label">uniMMR</div><div id="kpiMmr" class="kpi-val">--</div></div>
     <div class="kpi"><div class="kpi-label">OPEN QTY / CAP</div><div id="kpiQty" class="kpi-val">--</div></div>
-    <div class="kpi"><div class="kpi-label">UNREALIZED PNL</div><div id="kpiPnl" class="kpi-val">--</div></div>
+    <div class="kpi"><div class="kpi-label">REALIZED / UPNL</div><div id="kpiPnl" class="kpi-val">--</div></div>
     <div class="kpi"><div class="kpi-label">KILL SWITCH</div><div id="kpiKs" class="kpi-val">--</div></div>
     <div class="kpi"><div class="kpi-label">ENTRY GATE</div><div id="kpiGate" class="kpi-val">--</div></div>
   </section>
 
+  <section id="ragTray" class="rag-tray hidden" aria-label="In-Memory Document RAG">
+    <div class="rag-head">
+      <div class="rag-title">📄 DOCUMENT RAG (READ-ONLY IN-MEMORY · ไม่เขียนลง LIVE DB)</div>
+      <div class="tool-col">
+        <input id="ragFileInput" type="file" class="hidden" multiple accept=".md,.txt,.csv,.json,.log,.py,.rs,.toml,.yaml,.yml,.pdf" />
+        <button id="btnAddRagDoc" class="btn xs" type="button">+ อัปโหลดเอกสาร (.md/.txt/.csv/.json/.pdf)</button>
+        <button id="btnClearRagDocs" class="btn xs" type="button">ล้างเอกสารทั้งหมด</button>
+      </div>
+    </div>
+    <div id="ragDocList" class="rag-list"></div>
+    <div id="ragNote" class="rag-note">อัปโหลดไฟล์งานวิจัย, กฎเทรด, หรือบันทึก Backtest แล้วถามคำถามได้เลย ระบบจะค้นเฉพาะช่วงที่เกี่ยวข้อง (Thai/EN) เข้า Context อัตโนมัติค่ะ</div>
+  </section>
+
   <div class="quick-bar">
-    <button class="chip" type="button" data-prompt="สรุปสถานะพอร์ตและความเสี่ยงตอนนี้ให้หน่อย">สรุปสถานะพอร์ตและความเสี่ยง</button>
-    <button class="chip" type="button" data-prompt="เช็ก uniMMR, Exposure และ Kill Switch ตอนนี้ให้หน่อยว่ามีจุดไหนต้องระวัง">เช็ก uniMMR &amp; Exposure</button>
+    <button class="chip" type="button" data-prompt="สรุปสถานะพอร์ต กำไรรายสัปดาห์ (weekly_realized_cf) และความเสี่ยงตอนนี้จาก bot_ledger ให้หน่อย">สรุปพอร์ต + กำไรรายสัปดาห์</button>
+    <button class="chip" type="button" data-prompt="เช็กสถานะพอร์ตและ Exposure ตอนนี้เทียบกับหลักปรัชญา 4 ชั้นและกฎ O1-O15 จาก OVCA Brain ให้หน่อย">เช็กพอร์ตเทียบกฎ O1–O15</button>
     <button class="chip" type="button" data-prompt="ตอนนี้ Entry Gate บอกอะไร และทำไมบอทถึงเข้าหรือไม่เข้าออเดอร์เพิ่ม">เช็ก Entry Gate / Signal</button>
-    <button class="chip" type="button" data-prompt="สรุป Open Orders และ Events ล่าสุดที่เกิดขึ้นในบอทตอนนี้">สรุป Open Orders &amp; Events</button>
+    <button class="chip" type="button" data-prompt="ช่วยสรุปประเด็นสำคัญจากเอกสารที่พี่อัปโหลดไว้ใน RAG และเทียบกับแผน Plan Z1 ให้หน่อย">สรุปเอกสาร RAG</button>
   </div>
 
   <main id="chatBox" class="chat-box" aria-live="polite"></main>
 
-  <form id="chatForm" class="composer">
-    <textarea id="chatInput" rows="2" placeholder="พิมพ์ถามหนูเรื่องพอร์ต ความเสี่ยง uniMMR หรือสถานะบอทได้เลยค่ะ... (Enter ส่ง / Shift+Enter ขึ้นบรรทัดใหม่)"></textarea>
-    <button id="btnSend" class="btn primary" type="submit">ส่งข้อความ</button>
-  </form>
+  <section id="rememberPanel" class="remember-panel hidden" aria-label="Opt-in Save to OVCA Brain">
+    <div class="remember-row">
+      <strong style="color:var(--plasma-green);font-size:12px;">🧠 บันทึกความทรงจำลง OVCA Core Brain (Opt-in · 0 API Quota)</strong>
+      <div class="tool-col">
+        <select id="rememberTenant" class="select-sm">
+          <option value="alpha_mining">alpha_mining (เทรด / O1–O15 / Plan Z1)</option>
+          <option value="katherine_hq">katherine_hq (งานทั่วไป / Governance)</option>
+        </select>
+        <button id="btnConfirmRemember" class="btn xs green" type="button">ยืนยันบันทึก (0 API)</button>
+        <button id="btnCancelRemember" class="btn xs" type="button">ยกเลิก</button>
+      </div>
+    </div>
+    <textarea id="rememberText" placeholder="แก้ไข/กลั่นข้อสรุปหรือกฎที่อยากให้หนูจำระยะยาว..."></textarea>
+    <div id="rememberStatus" class="remember-status"></div>
+  </section>
+
+  <div id="composerWrap" class="composer-wrap">
+    <div id="pendingImages" class="pending-images hidden"></div>
+    <form id="chatForm" class="composer">
+      <input id="imgFileInput" type="file" class="hidden" multiple accept="image/png,image/jpeg,image/webp" />
+      <button id="btnAttachImg" class="btn" type="button" title="แนบรูปกราฟ/Order Book สำหรับ Vision (หรือกด Ctrl+V วางรูปได้ทันที)">📷 รูปกราฟ</button>
+      <textarea id="chatInput" rows="2" placeholder="ถามเรื่องพอร์ต, กฎ O1–O15, ไอเดียเทรด, วางรูปกราฟ (Ctrl+V) หรือถามจากเอกสาร RAG ได้เลยค่ะ..."></textarea>
+      <button id="btnSend" class="btn primary" type="submit">ส่งข้อความ</button>
+    </form>
+  </div>
 </div>
 
 <script>
@@ -268,6 +413,9 @@
   var HISTORY_KEY = "z1.katherineChatHistory.v1";
   var busy = false;
   var history = [];
+  var pendingImages = []; // [{ name, mime_type, data_base64, preview_url }]
+  var runtimeThumbsByIdx = {}; // Keep image previews in RAM only (not sessionStorage)
+  var ragDocs = [];
 
   function $(id) { return document.getElementById(id); }
 
@@ -283,13 +431,29 @@
 
   function saveHistory() {
     try {
-      window.sessionStorage.setItem(HISTORY_KEY, JSON.stringify(history.slice(-12)));
+      var compact = history.slice(-12).map(function (m) {
+        return {
+          role: m.role,
+          content: m.content,
+          meta: m.meta,
+          brainCount: m.brainCount || 0,
+          brainHint: m.brainHint || "",
+          ragSources: m.ragSources || []
+        };
+      });
+      window.sessionStorage.setItem(HISTORY_KEY, JSON.stringify(compact));
     } catch (_) {}
   }
 
   function fmtNum(v, digits) {
     if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
     return Number(v).toFixed(digits);
+  }
+
+  function fmtSignedUsd(v) {
+    if (v === null || v === undefined || Number.isNaN(Number(v))) return "--";
+    var n = Number(v);
+    return (n >= 0 ? "+$" : "-$") + Math.abs(n).toFixed(2);
   }
 
   function renderPulse(pulse) {
@@ -303,8 +467,21 @@
     $("kpiPrice").textContent = mkt.mark_price ? "$" + fmtNum(mkt.mark_price, 2) : "--";
 
     var acct = pulse.exchange_account || {};
+    var ledger = pulse.bot_ledger || {};
+    var analytics = pulse.analytics_summary || {};
     var loggedIn = Boolean(pulse.logged_in);
-    $("kpiEquity").textContent = loggedIn && acct.equity_usd != null ? "$" + fmtNum(acct.equity_usd, 2) : (loggedIn ? "--" : "NOT LOGGED IN");
+
+    if (loggedIn && acct.equity_usd != null) {
+      $("kpiEquity").textContent = "$" + fmtNum(acct.equity_usd, 2);
+      $("kpiEquity").className = "kpi-val ok";
+    } else if (analytics.capital_base_usd != null) {
+      $("kpiEquity").textContent = "$" + fmtNum(analytics.capital_base_usd, 0) + " (BASE)";
+      $("kpiEquity").className = "kpi-val";
+    } else {
+      $("kpiEquity").textContent = loggedIn ? "--" : "SHADOW MIRROR";
+      $("kpiEquity").className = "kpi-val";
+    }
+
     var mmrEl = $("kpiMmr");
     if (loggedIn && acct.uni_mmr != null) {
       mmrEl.textContent = fmtNum(acct.uni_mmr, 2);
@@ -315,15 +492,30 @@
     }
 
     var cfg = pulse.config_bounds || {};
-    var qty = acct.exchange_pos_qty != null ? fmtNum(acct.exchange_pos_qty, 3) : "0.000";
-    var cap = cfg.max_open_qty != null ? String(cfg.max_open_qty) : "--";
-    $("kpiQty").textContent = qty + " / " + cap;
+    var capNum = cfg.max_open_qty != null ? Number(cfg.max_open_qty) : null;
+    var capStr = cfg.max_open_qty != null ? String(cfg.max_open_qty) : "--";
+    var qtyVal = null;
+    var qtySrc = "";
+    if (loggedIn && acct.exchange_pos_qty != null) {
+      qtyVal = Number(acct.exchange_pos_qty);
+    } else if (ledger.bot_open_qty != null) {
+      qtyVal = Number(ledger.bot_open_qty);
+      qtySrc = " (L)";
+    }
+    var qtyEl = $("kpiQty");
+    qtyEl.textContent = (qtyVal != null ? qtyVal.toFixed(3) : "0.000") + " / " + capStr + qtySrc;
+    qtyEl.className = "kpi-val" + (qtyVal != null && capNum != null && qtyVal > capNum ? " warn" : "");
 
     var pnlEl = $("kpiPnl");
     if (loggedIn && acct.exchange_unrealized_pnl_usd != null) {
       var pv = Number(acct.exchange_unrealized_pnl_usd);
-      pnlEl.textContent = (pv >= 0 ? "+$" : "-$") + Math.abs(pv).toFixed(2);
+      pnlEl.textContent = fmtSignedUsd(pv);
       pnlEl.className = "kpi-val " + (pv >= 0 ? "ok" : "err");
+    } else if (ledger.bot_realized_cashflow != null || ledger.bot_unrealized_pnl != null) {
+      var rcf = ledger.bot_realized_cashflow != null ? fmtSignedUsd(ledger.bot_realized_cashflow) : "--";
+      var upnl = ledger.bot_unrealized_pnl != null ? fmtSignedUsd(ledger.bot_unrealized_pnl) : "--";
+      pnlEl.textContent = rcf + " / " + upnl;
+      pnlEl.className = "kpi-val " + (Number(ledger.bot_realized_cashflow || 0) >= 0 ? "ok" : "err");
     } else {
       pnlEl.textContent = "--";
       pnlEl.className = "kpi-val";
@@ -337,6 +529,14 @@
     $("kpiGate").textContent = String(mkt.entry_gate_reason || "--");
   }
 
+  function openRememberPanel(initialText) {
+    $("rememberText").value = String(initialText || "").trim();
+    $("rememberStatus").textContent = "";
+    $("rememberStatus").className = "remember-status";
+    $("rememberPanel").classList.remove("hidden");
+    $("rememberText").focus();
+  }
+
   function renderMessages() {
     var box = $("chatBox");
     box.textContent = "";
@@ -345,27 +545,333 @@
       intro.className = "msg assistant";
       var meta = document.createElement("div");
       meta.className = "msg-meta";
-      meta.textContent = "KATHERINE · LOCAL ADVISORY (READ-ONLY)";
+      meta.textContent = "KATHERINE · LOCAL ADVISORY · OVCA BRAIN + VISION + RAG (0 PAID API)";
       var body = document.createElement("div");
-      body.textContent = "สวัสดีค่ะพี่ หนูพร้อมช่วยดูพอร์ต Plan Z1 แบบ Local (0 paid API) แล้วนะคะ หนูเห็นสถานะพอร์ตล่าสุดแบบ Read-Only แต่ไม่มีสิทธิ์ส่งหรือยกเลิกออเดอร์เอง พี่อยากเช็กความเสี่ยง uniMMR, Entry Gate หรือสรุปสถานะพอร์ตตอนนี้ถามหนูได้เลยค่ะ";
+      body.textContent = "สวัสดีค่ะพี่ หนูพร้อมดูแลพอร์ต Plan Z1 และคุยไอเดียเทรดแบบ Local (0 paid API) แล้วนะคะ ตอนนี้หนูเชื่อม Read-Only Recall กับ OVCA Brain (กฎ 4 ชั้น + O1–O15), อ่านเอกสารผ่าน Document RAG, และดูรูปกราฟผ่าน Vision (กด Ctrl+V วางรูปได้ทันที) ได้แล้วค่ะ — ประวัติแชทนี้เก็บชั่วคราวในเบราว์เซอร์ ถ้ามีข้อสรุปไหนอยากให้หนูจำถาวร พี่กดปุ่ม \"🧠 จำลง Brain\" ใต้ข้อความได้เลยนะคะ";
       intro.appendChild(meta);
       intro.appendChild(body);
       box.appendChild(intro);
       return;
     }
-    history.forEach(function (item) {
+    history.forEach(function (item, idx) {
       var el = document.createElement("div");
       el.className = "msg " + (item.role === "user" ? "user" : item.role === "error" ? "system-err" : "assistant");
+
       var meta = document.createElement("div");
       meta.className = "msg-meta";
       meta.textContent = item.meta || (item.role === "user" ? "OWNER" : "KATHERINE");
+      el.appendChild(meta);
+
+      var thumbs = runtimeThumbsByIdx[idx];
+      if (Array.isArray(thumbs) && thumbs.length) {
+        var tWrap = document.createElement("div");
+        tWrap.className = "msg-thumbs";
+        thumbs.forEach(function (src) {
+          var img = document.createElement("img");
+          img.className = "msg-thumb";
+          img.src = src;
+          img.alt = "attached chart";
+          tWrap.appendChild(img);
+        });
+        el.appendChild(tWrap);
+      }
+
       var body = document.createElement("div");
       body.textContent = item.content;
-      el.appendChild(meta);
       el.appendChild(body);
+
+      if (item.role === "assistant" || item.role === "user") {
+        var foot = document.createElement("div");
+        foot.className = "msg-footer";
+
+        var sources = document.createElement("div");
+        sources.className = "msg-sources";
+        if (item.brainCount > 0) {
+          var bp = document.createElement("span");
+          bp.className = "src-pill";
+          bp.textContent = "🧠 Brain: " + item.brainCount + " ความจำ";
+          if (item.brainHint) bp.title = item.brainHint;
+          sources.appendChild(bp);
+        }
+        if (Array.isArray(item.ragSources) && item.ragSources.length) {
+          item.ragSources.forEach(function (rs) {
+            var rp = document.createElement("span");
+            rp.className = "src-pill rag";
+            rp.textContent = "📄 " + rs.filename + " L" + rs.line_start + "-" + rs.line_end;
+            sources.appendChild(rp);
+          });
+        }
+        foot.appendChild(sources);
+
+        var saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "btn xs";
+        saveBtn.textContent = "🧠 จำลง Brain";
+        saveBtn.addEventListener("click", function () {
+          openRememberPanel(item.content);
+        });
+        foot.appendChild(saveBtn);
+        el.appendChild(foot);
+      }
+
       box.appendChild(el);
     });
     box.scrollTop = box.scrollHeight;
+  }
+
+  function renderPendingImages() {
+    var wrap = $("pendingImages");
+    wrap.textContent = "";
+    if (!pendingImages.length) {
+      wrap.classList.add("hidden");
+      return;
+    }
+    wrap.classList.remove("hidden");
+    pendingImages.forEach(function (img, idx) {
+      var chip = document.createElement("div");
+      chip.className = "img-chip";
+      var el = document.createElement("img");
+      el.src = img.preview_url;
+      el.alt = img.name || "chart";
+      var label = document.createElement("span");
+      label.textContent = img.name || ("image-" + (idx + 1) + ".jpg");
+      var del = document.createElement("button");
+      del.type = "button";
+      del.textContent = "×";
+      del.title = "ลบรูป";
+      del.addEventListener("click", function () {
+        pendingImages.splice(idx, 1);
+        renderPendingImages();
+      });
+      chip.appendChild(el);
+      chip.appendChild(label);
+      chip.appendChild(del);
+      wrap.appendChild(chip);
+    });
+  }
+
+  function compressImageFile(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error("อ่านไฟล์ภาพไม่สำเร็จ")); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error("รูปแบบไฟล์ภาพไม่ถูกต้อง")); };
+        img.onload = function () {
+          var maxDim = 1280;
+          var w = img.naturalWidth || img.width;
+          var h = img.naturalHeight || img.height;
+          if (w > maxDim || h > maxDim) {
+            var scale = maxDim / Math.max(w, h);
+            w = Math.max(1, Math.round(w * scale));
+            h = Math.max(1, Math.round(h * scale));
+          }
+          var canvas = document.createElement("canvas");
+          canvas.width = w;
+          canvas.height = h;
+          var ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, w, h);
+          var dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+          var rawB64 = dataUrl.split(",")[1] || "";
+          resolve({
+            name: file.name || "pasted-chart.jpg",
+            mime_type: "image/jpeg",
+            data_base64: rawB64,
+            preview_url: dataUrl
+          });
+        };
+        img.src = String(reader.result || "");
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function addImageFiles(fileList) {
+    var files = Array.from(fileList || []).filter(function (f) { return f && f.type && f.type.startsWith("image/"); });
+    for (var i = 0; i < files.length; i++) {
+      if (pendingImages.length >= 2) {
+        $("ragNote").textContent = "แนบรูปได้สูงสุด 2 รูปต่อข้อความค่ะ";
+        break;
+      }
+      try {
+        var processed = await compressImageFile(files[i]);
+        pendingImages.push(processed);
+      } catch (e) {
+        history.push({ role: "error", content: String(e.message || e), meta: "VISION" });
+        renderMessages();
+      }
+    }
+    renderPendingImages();
+  }
+
+  function decodePdfLiteralString(raw) {
+    var out = "";
+    for (var i = 0; i < raw.length; i++) {
+      var ch = raw[i];
+      if (ch === "\\" && i + 1 < raw.length) {
+        var nxt = raw[++i];
+        if (nxt === "n") out += "\n";
+        else if (nxt === "r") out += "\r";
+        else if (nxt === "t") out += "\t";
+        else if (nxt >= "0" && nxt <= "7") {
+          var oct = nxt;
+          if (i + 1 < raw.length && raw[i + 1] >= "0" && raw[i + 1] <= "7") oct += raw[++i];
+          if (i + 1 < raw.length && raw[i + 1] >= "0" && raw[i + 1] <= "7") oct += raw[++i];
+          out += String.fromCharCode(parseInt(oct, 8));
+        } else {
+          out += nxt;
+        }
+      } else {
+        out += ch;
+      }
+    }
+    return out;
+  }
+
+  function extractTextFromPdfStreamText(streamStr) {
+    var chunks = [];
+    var btRe = /BT([\s\S]*?)ET/g;
+    var m;
+    while ((m = btRe.exec(streamStr)) !== null) {
+      var block = m[1];
+      var strRe = /\(([^()\\]*(?:\\.[^()\\]*)*)\)/g;
+      var sm;
+      var line = [];
+      while ((sm = strRe.exec(block)) !== null) {
+        var decoded = decodePdfLiteralString(sm[1]).trim();
+        if (decoded) line.push(decoded);
+      }
+      if (line.length) chunks.push(line.join(" "));
+    }
+    return chunks.join("\n");
+  }
+
+  async function extractBasicPdfText(file) {
+    var buf = new Uint8Array(await file.arrayBuffer());
+    var latin = "";
+    for (var i = 0; i < buf.length; i++) latin += String.fromCharCode(buf[i]);
+    var extracted = [];
+    var direct = extractTextFromPdfStreamText(latin);
+    if (direct.trim()) extracted.push(direct);
+
+    if (typeof DecompressionStream !== "undefined") {
+      var pos = 0;
+      while (pos < latin.length) {
+        var sIdx = latin.indexOf("stream", pos);
+        if (sIdx < 0) break;
+        var dataStart = sIdx + 6;
+        if (latin[dataStart] === "\r" && latin[dataStart + 1] === "\n") dataStart += 2;
+        else if (latin[dataStart] === "\n" || latin[dataStart] === "\r") dataStart += 1;
+        var eIdx = latin.indexOf("endstream", dataStart);
+        if (eIdx < 0) break;
+        pos = eIdx + 9;
+        var slice = buf.slice(dataStart, eIdx);
+        if (slice.length < 4 || slice.length > 2 * 1024 * 1024) continue;
+        try {
+          var ds = new DecompressionStream("deflate");
+          var writer = ds.writable.getWriter();
+          writer.write(slice);
+          writer.close();
+          var outBuf = await new Response(ds.readable).arrayBuffer();
+          var text = new TextDecoder("latin1").decode(outBuf);
+          var t = extractTextFromPdfStreamText(text);
+          if (t.trim()) extracted.push(t);
+        } catch (_) {}
+      }
+    }
+    return extracted.join("\n\n").replace(/\s{3,}/g, "\n").trim();
+  }
+
+  function renderRagDocs() {
+    $("btnToggleRag").textContent = "📄 RAG (" + ragDocs.length + ")";
+    var list = $("ragDocList");
+    list.textContent = "";
+    if (!ragDocs.length) {
+      var empty = document.createElement("span");
+      empty.className = "rag-note";
+      empty.textContent = "(ยังไม่มีเอกสารในคลัง RAG)";
+      list.appendChild(empty);
+      return;
+    }
+    ragDocs.forEach(function (doc) {
+      var pill = document.createElement("span");
+      pill.className = "doc-pill";
+      var txt = document.createElement("span");
+      txt.textContent = doc.filename + " · " + doc.chunks + " chunks";
+      var btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = "×";
+      btn.title = "ลบเอกสารนี้";
+      btn.addEventListener("click", function () { clearRagDocs(doc.id); });
+      pill.appendChild(txt);
+      pill.appendChild(btn);
+      list.appendChild(pill);
+    });
+  }
+
+  async function refreshRagDocs() {
+    try {
+      var r = await fetch("/api/katherine/docs", { cache: "no-store" });
+      if (!r.ok) return;
+      var d = await r.json();
+      ragDocs = Array.isArray(d.docs) ? d.docs : [];
+      renderRagDocs();
+    } catch (_) {}
+  }
+
+  async function uploadRagFiles(fileList) {
+    var files = Array.from(fileList || []);
+    if (!files.length) return;
+    $("ragTray").classList.remove("hidden");
+    for (var i = 0; i < files.length; i++) {
+      var f = files[i];
+      try {
+        var content = "";
+        if (f.name.toLowerCase().endsWith(".pdf")) {
+          content = await extractBasicPdfText(f);
+          if (content.length < 40) {
+            $("ragNote").className = "rag-note warn";
+            $("ragNote").textContent = "ไฟล์ " + f.name + " เป็น PDF ภาพสแกนหรือฟอนต์พิเศษที่ดึงข้อความตรงไม่ได้ — พี่แคปหน้าจอแล้วกด Ctrl+V วางในแชทให้หนูอ่านด้วย Vision ได้เลยค่ะ";
+            continue;
+          }
+        } else {
+          content = await f.text();
+        }
+        var resp = await fetch("/api/katherine/docs", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Z1-CSRF": CSRF_TOKEN },
+          body: JSON.stringify({ filename: f.name, content: content.slice(0, 120000) })
+        });
+        var data = await resp.json();
+        if (!resp.ok) {
+          $("ragNote").className = "rag-note warn";
+          $("ragNote").textContent = data.error || ("อัปโหลด " + f.name + " ไม่สำเร็จ");
+        } else {
+          ragDocs = Array.isArray(data.docs) ? data.docs : ragDocs;
+          renderRagDocs();
+          $("ragNote").className = "rag-note";
+          $("ragNote").textContent = "โหลด " + f.name + " เข้าคลัง RAG เรียบร้อย (" + (data.doc ? data.doc.chunks : 0) + " ช่วง) — ถามจากเอกสารนี้ได้เลยค่ะ";
+        }
+      } catch (e) {
+        $("ragNote").className = "rag-note warn";
+        $("ragNote").textContent = "อ่านไฟล์ " + f.name + " ไม่สำเร็จ: " + String(e.message || e);
+      }
+    }
+  }
+
+  async function clearRagDocs(id) {
+    try {
+      var resp = await fetch("/api/katherine/docs/clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Z1-CSRF": CSRF_TOKEN },
+        body: JSON.stringify({ id: id || null })
+      });
+      var d = await resp.json();
+      if (resp.ok) {
+        ragDocs = Array.isArray(d.docs) ? d.docs : [];
+        renderRagDocs();
+      }
+    } catch (_) {}
   }
 
   async function refreshStatus() {
@@ -374,6 +880,7 @@
       if (!r.ok) return;
       var data = await r.json();
       if (data.portfolio_pulse) renderPulse(data.portfolio_pulse);
+
       var ol = data.ollama || {};
       var dot = $("ollamaDot");
       var label = $("ollamaLabel");
@@ -384,12 +891,26 @@
         dot.className = "dot err";
         label.textContent = "OLLAMA OFFLINE";
       }
+
+      var br = data.brain || {};
+      var bDot = $("brainDot");
+      var bLabel = $("brainLabel");
+      if (br.available) {
+        bDot.className = br.connected ? "dot ok" : "dot warn";
+        bLabel.textContent = br.connected ? "BRAIN: ONLINE (0 API)" : "BRAIN: READY (0 API)";
+      } else {
+        bDot.className = "dot err";
+        bLabel.textContent = "BRAIN: OFFLINE";
+      }
+      if (typeof data.rag_docs_count === "number" && data.rag_docs_count !== ragDocs.length) {
+        refreshRagDocs();
+      }
     } catch (_) {}
   }
 
   async function sendMessage(text) {
     var trimmed = String(text || "").trim();
-    if (!trimmed || busy) return;
+    if ((!trimmed && !pendingImages.length) || busy) return;
     busy = true;
     $("btnSend").disabled = true;
     $("btnSend").textContent = "กำลังคิด...";
@@ -399,10 +920,30 @@
       .slice(-10)
       .map(function (m) { return { role: m.role, content: m.content }; });
 
-    history.push({ role: "user", content: trimmed, meta: "OWNER" });
+    var attached = pendingImages.slice();
+    pendingImages = [];
+    renderPendingImages();
+
+    var userIdx = history.length;
+    if (attached.length) {
+      runtimeThumbsByIdx[userIdx] = attached.map(function (im) { return im.preview_url; });
+    }
+    history.push({
+      role: "user",
+      content: trimmed || "(แนบรูปภาพ " + attached.length + " รูปเพื่อวิเคราะห์)",
+      meta: attached.length ? "OWNER · 📷 " + attached.length + " IMG" : "OWNER"
+    });
     saveHistory();
     renderMessages();
     $("chatInput").value = "";
+
+    var payload = {
+      message: trimmed,
+      history: prior,
+      images: attached.map(function (im) {
+        return { mime_type: im.mime_type, data_base64: im.data_base64, name: im.name };
+      })
+    };
 
     try {
       var resp = await fetch("/api/katherine/chat", {
@@ -411,7 +952,7 @@
           "Content-Type": "application/json",
           "X-Z1-CSRF": CSRF_TOKEN
         },
-        body: JSON.stringify({ message: trimmed, history: prior })
+        body: JSON.stringify(payload)
       });
       var data = await resp.json();
       if (!resp.ok) {
@@ -423,10 +964,16 @@
       } else {
         if (data.portfolio_pulse) renderPulse(data.portfolio_pulse);
         var sec = data.elapsed_ms ? (Number(data.elapsed_ms) / 1000).toFixed(1) + "s" : "";
+        var brainList = Array.isArray(data.brain_memories_used) ? data.brain_memories_used : [];
+        var ragList = Array.isArray(data.rag_sources_used) ? data.rag_sources_used : [];
+        var brainHint = brainList.map(function (b) { return "[" + b.tenant + "] " + b.preview; }).join("\n");
         history.push({
           role: "assistant",
           content: data.reply || "",
-          meta: "KATHERINE · " + (data.model || "local") + (sec ? " · " + sec : "") + " · 0 API COST"
+          meta: "KATHERINE · " + (data.model || "local") + (sec ? " · " + sec : "") + " · 0 API COST",
+          brainCount: brainList.length,
+          brainHint: brainHint,
+          ragSources: ragList
         });
       }
     } catch (err) {
@@ -451,8 +998,81 @@
       sendMessage($("chatInput").value);
     }
   });
+  $("chatInput").addEventListener("paste", function (ev) {
+    var items = ev.clipboardData && ev.clipboardData.items ? Array.from(ev.clipboardData.items) : [];
+    var imgs = items.filter(function (it) { return it.type && it.type.startsWith("image/"); }).map(function (it) { return it.getAsFile(); }).filter(Boolean);
+    if (imgs.length) {
+      ev.preventDefault();
+      addImageFiles(imgs);
+    }
+  });
+
+  $("btnAttachImg").addEventListener("click", function () { $("imgFileInput").click(); });
+  $("imgFileInput").addEventListener("change", function (ev) {
+    addImageFiles(ev.target.files);
+    ev.target.value = "";
+  });
+
+  $("btnToggleRag").addEventListener("click", function () {
+    $("ragTray").classList.toggle("hidden");
+  });
+  $("btnAddRagDoc").addEventListener("click", function () { $("ragFileInput").click(); });
+  $("ragFileInput").addEventListener("change", function (ev) {
+    uploadRagFiles(ev.target.files);
+    ev.target.value = "";
+  });
+  $("btnClearRagDocs").addEventListener("click", function () { clearRagDocs(null); });
+
+  var dropZone = $("composerWrap");
+  dropZone.addEventListener("dragover", function (ev) { ev.preventDefault(); dropZone.classList.add("drag-over"); });
+  dropZone.addEventListener("dragleave", function () { dropZone.classList.remove("drag-over"); });
+  dropZone.addEventListener("drop", function (ev) {
+    ev.preventDefault();
+    dropZone.classList.remove("drag-over");
+    var files = Array.from((ev.dataTransfer && ev.dataTransfer.files) || []);
+    var imgs = files.filter(function (f) { return f.type && f.type.startsWith("image/"); });
+    var docs = files.filter(function (f) { return !f.type || !f.type.startsWith("image/"); });
+    if (imgs.length) addImageFiles(imgs);
+    if (docs.length) uploadRagFiles(docs);
+  });
+
+  $("btnCancelRemember").addEventListener("click", function () {
+    $("rememberPanel").classList.add("hidden");
+  });
+  $("btnConfirmRemember").addEventListener("click", async function () {
+    var summary = $("rememberText").value.trim();
+    var tenant = $("rememberTenant").value;
+    if (!summary) return;
+    $("btnConfirmRemember").disabled = true;
+    $("rememberStatus").className = "remember-status";
+    $("rememberStatus").textContent = "กำลังบันทึกลง OVCA Brain (0 API)...";
+    try {
+      var resp = await fetch("/api/katherine/remember", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Z1-CSRF": CSRF_TOKEN },
+        body: JSON.stringify({ tenant: tenant, summary: summary })
+      });
+      var d = await resp.json();
+      if (resp.ok && d.admitted) {
+        $("rememberStatus").className = "remember-status ok";
+        $("rememberStatus").textContent = "✓ " + (d.message || "บันทึกเรียบร้อยแล้วค่ะ") + (d.memory_id ? " [" + d.memory_id.slice(0, 8) + "]" : "");
+        setTimeout(function () { $("rememberPanel").classList.add("hidden"); }, 1800);
+        refreshStatus();
+      } else {
+        $("rememberStatus").className = "remember-status err";
+        $("rememberStatus").textContent = "✕ " + (d.error || d.message || "บันทึกไม่สำเร็จ");
+      }
+    } catch (e) {
+      $("rememberStatus").className = "remember-status err";
+      $("rememberStatus").textContent = "✕ " + String(e.message || e);
+    } finally {
+      $("btnConfirmRemember").disabled = false;
+    }
+  });
+
   $("btnClearChat").addEventListener("click", function () {
     history = [];
+    runtimeThumbsByIdx = {};
     saveHistory();
     renderMessages();
   });
@@ -464,6 +1084,7 @@
 
   loadHistory();
   renderMessages();
+  refreshRagDocs();
   refreshStatus();
   setInterval(refreshStatus, 5000);
 })();

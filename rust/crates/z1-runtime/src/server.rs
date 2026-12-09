@@ -2,7 +2,7 @@ use std::str::FromStr;
 use std::sync::{Arc, Mutex};
 
 use axum::body::Bytes;
-use axum::extract::{Query, State};
+use axum::extract::{DefaultBodyLimit, Query, State};
 use axum::http::{header, HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -27,17 +27,21 @@ use trading_core::TpMode;
 use crate::dispatcher::{
     cancel_all_owned_with_venue, handle_live_user_ws_event, reconcile_with_venue,
 };
+use crate::doc_rag::DocumentRagStore;
 use crate::engine::Z1RuntimeEngine;
 use crate::katherine_chat::{
-    build_portfolio_pulse, check_ollama_status, run_katherine_chat_turn, KatherineChatError,
-    KatherineChatRequest, KatherineOllamaConfig,
+    build_portfolio_pulse, check_ollama_status, run_katherine_chat_turn_with_context,
+    KatherineChatError, KatherineChatRequest, KatherineOllamaConfig,
 };
 use crate::options_gate::{evaluate_gate_h_options_cycle, GateHOptionsInput};
+use crate::ovca_brain::OvcaBrainBridge;
 
 const WARROOM_HTML_TEMPLATE: &str = include_str!("../assets/warroom_ui.html");
 const KATHERINE_CHAT_HTML_TEMPLATE: &str = include_str!("../assets/katherine_chat.html");
 const CSRF_PLACEHOLDER: &str = "__Z1_CSRF_TOKEN__";
 const MAX_BODY_BYTES: usize = 64 * 1024;
+const MAX_KATHERINE_CHAT_BODY_BYTES: usize = 3 * 1024 * 1024;
+const MAX_KATHERINE_DOC_BODY_BYTES: usize = 512 * 1024;
 
 pub struct AppState {
     pub engine: Mutex<Z1RuntimeEngine>,
@@ -49,6 +53,8 @@ pub struct AppState {
     pub cached_open_orders: Mutex<Vec<ExchangeOrder>>,
     user_ws_handle: Mutex<Option<tokio::task::JoinHandle<()>>>,
     pub katherine_chat_gate: Arc<Semaphore>,
+    pub ovca_brain: Arc<OvcaBrainBridge>,
+    pub rag_store: Arc<DocumentRagStore>,
 }
 
 impl AppState {
@@ -59,6 +65,19 @@ impl AppState {
 
     #[must_use]
     pub fn new_with_account_type(engine: Z1RuntimeEngine, account_type: AccountType) -> Arc<Self> {
+        Self::new_with_account_type_and_brain(
+            engine,
+            account_type,
+            Arc::new(OvcaBrainBridge::from_env()),
+        )
+    }
+
+    #[must_use]
+    pub fn new_with_account_type_and_brain(
+        engine: Z1RuntimeEngine,
+        account_type: AccountType,
+        ovca_brain: Arc<OvcaBrainBridge>,
+    ) -> Arc<Self> {
         let mut bytes = [0u8; 24];
         rand::rngs::OsRng.fill_bytes(&mut bytes);
         let csrf_token = hex::encode(bytes);
@@ -72,6 +91,8 @@ impl AppState {
             cached_open_orders: Mutex::new(Vec::new()),
             user_ws_handle: Mutex::new(None),
             katherine_chat_gate: Arc::new(Semaphore::new(1)),
+            ovca_brain,
+            rag_store: Arc::new(DocumentRagStore::new()),
         })
     }
 
@@ -664,10 +685,18 @@ async fn get_orderbook(State(state): State<Arc<AppState>>) -> Response {
 }
 
 fn parse_body<T: for<'de> Deserialize<'de>>(bytes: &Bytes) -> Result<T, (StatusCode, Json<Value>)> {
-    if bytes.len() > MAX_BODY_BYTES {
+    parse_body_with_limit(bytes, MAX_BODY_BYTES, "Request body exceeds 64KB limit")
+}
+
+fn parse_body_with_limit<T: for<'de> Deserialize<'de>>(
+    bytes: &Bytes,
+    max_bytes: usize,
+    limit_msg: &str,
+) -> Result<T, (StatusCode, Json<Value>)> {
+    if bytes.len() > max_bytes {
         return Err((
             StatusCode::PAYLOAD_TOO_LARGE,
-            Json(json!({"error": "Request body exceeds 64KB limit"})),
+            Json(json!({"error": limit_msg})),
         ));
     }
     serde_json::from_slice(bytes).map_err(|e| {
@@ -1239,6 +1268,8 @@ async fn get_katherine_status(State(state): State<Arc<AppState>>) -> Response {
     // Capture read-only portfolio pulse and release all locks BEFORE awaiting Ollama.
     let pulse = build_portfolio_pulse(&state.snapshot_json());
     let busy = state.katherine_chat_gate.available_permits() == 0;
+    let brain = state.ovca_brain.status();
+    let rag_docs_count = state.rag_store.doc_count();
     let cfg = KatherineOllamaConfig::from_env();
     let ollama = check_ollama_status(&cfg).await;
     with_security_headers(
@@ -1249,8 +1280,11 @@ async fn get_katherine_status(State(state): State<Arc<AppState>>) -> Response {
                 "advisory_only": true,
                 "can_execute_orders": false,
                 "paid_api_tokens": 0,
+                "vision_supported": true,
                 "busy": busy,
                 "ollama": ollama,
+                "brain": brain,
+                "rag_docs_count": rag_docs_count,
                 "portfolio_pulse": pulse,
             })),
         )
@@ -1267,7 +1301,11 @@ async fn post_katherine_chat(
     if let Err(err) = state.verify_post_security(&headers) {
         return with_security_headers(err.into_response(), false);
     }
-    let req: KatherineChatRequest = match parse_body(&body) {
+    let req: KatherineChatRequest = match parse_body_with_limit(
+        &body,
+        MAX_KATHERINE_CHAT_BODY_BYTES,
+        "Katherine chat payload exceeds 3MB limit",
+    ) {
         Ok(r) => r,
         Err(err) => return with_security_headers(err.into_response(), false),
     };
@@ -1286,18 +1324,44 @@ async fn post_katherine_chat(
         );
     };
 
-    // Snapshot portfolio strictly read-only and drop every mutex lock BEFORE awaiting Ollama.
+    // Snapshot portfolio + retrieve in-memory RAG chunks strictly read-only and drop every lock BEFORE awaiting.
     let pulse = build_portfolio_pulse(&state.snapshot_json());
+    let loaded_docs_count = state.rag_store.doc_count();
+    let rag_hits = state.rag_store.retrieve(&req.message, 4, 2_400);
     let cfg = KatherineOllamaConfig::from_env();
 
-    match run_katherine_chat_turn(&cfg, &req, pulse).await {
+    // Read-only 0-API-quota OVCA Brain recall with short timeout and silent fallback.
+    let recall_query = if req.message.trim().is_empty() {
+        "O1-O15 trading risk rules Plan Z1"
+    } else {
+        req.message.trim()
+    };
+    let brain_recall = state
+        .ovca_brain
+        .recall_read_only(recall_query, std::time::Duration::from_secs(8))
+        .await;
+
+    match run_katherine_chat_turn_with_context(
+        &cfg,
+        &req,
+        pulse,
+        &brain_recall.items,
+        &rag_hits,
+        loaded_docs_count,
+    )
+    .await
+    {
         Ok(reply) => with_security_headers((StatusCode::OK, Json(reply)).into_response(), false),
         Err(KatherineChatError::EmptyMessage) => with_security_headers(
             (
                 StatusCode::BAD_REQUEST,
-                Json(json!({ "error": "กรุณาพิมพ์ข้อความก่อนส่งค่ะ" })),
+                Json(json!({ "error": "กรุณาพิมพ์ข้อความหรือแนบรูปภาพก่อนส่งค่ะ" })),
             )
                 .into_response(),
+            false,
+        ),
+        Err(KatherineChatError::InvalidImage(msg)) => with_security_headers(
+            (StatusCode::BAD_REQUEST, Json(json!({ "error": msg }))).into_response(),
             false,
         ),
         Err(KatherineChatError::NonLoopbackHost(host)) => with_security_headers(
@@ -1327,6 +1391,174 @@ async fn post_katherine_chat(
     }
 }
 
+#[derive(Deserialize)]
+struct RememberReq {
+    #[serde(default = "default_remember_tenant")]
+    tenant: String,
+    summary: String,
+    #[serde(default)]
+    evidence_refs: Vec<String>,
+}
+
+fn default_remember_tenant() -> String {
+    "alpha_mining".to_owned()
+}
+
+async fn post_katherine_remember(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: RememberReq = match parse_body(&body) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    match state
+        .ovca_brain
+        .admit_opt_in_memory(
+            &req.tenant,
+            &req.summary,
+            req.evidence_refs,
+            std::time::Duration::from_secs(8),
+        )
+        .await
+    {
+        Ok(res) => with_security_headers(
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "ok": res.admitted,
+                    "admitted": res.admitted,
+                    "memory_id": res.memory_id,
+                    "tenant": res.tenant,
+                    "persisted_cloud": res.persisted_cloud,
+                    "paid_api_tokens": res.paid_api_tokens,
+                    "message": res.message,
+                })),
+            )
+                .into_response(),
+            false,
+        ),
+        Err(err) => with_security_headers(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({
+                    "ok": false,
+                    "admitted": false,
+                    "paid_api_tokens": 0,
+                    "error": err,
+                })),
+            )
+                .into_response(),
+            false,
+        ),
+    }
+}
+
+async fn get_katherine_docs(State(state): State<Arc<AppState>>) -> Response {
+    let docs = state.rag_store.list_documents();
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "docs": docs,
+            })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
+#[derive(Deserialize)]
+struct UploadDocReq {
+    filename: String,
+    content: String,
+}
+
+async fn post_katherine_docs(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: UploadDocReq = match parse_body_with_limit(
+        &body,
+        MAX_KATHERINE_DOC_BODY_BYTES,
+        "Document payload exceeds 512KB limit",
+    ) {
+        Ok(r) => r,
+        Err(err) => return with_security_headers(err.into_response(), false),
+    };
+    match state.rag_store.add_document(&req.filename, &req.content) {
+        Ok(doc) => with_security_headers(
+            (
+                StatusCode::OK,
+                Json(json!({
+                    "ok": true,
+                    "doc": doc,
+                    "docs": state.rag_store.list_documents(),
+                })),
+            )
+                .into_response(),
+            false,
+        ),
+        Err(err) => with_security_headers(
+            (
+                StatusCode::BAD_REQUEST,
+                Json(json!({ "ok": false, "error": err })),
+            )
+                .into_response(),
+            false,
+        ),
+    }
+}
+
+#[derive(Deserialize)]
+struct ClearDocReq {
+    #[serde(default)]
+    id: Option<String>,
+}
+
+async fn post_katherine_docs_clear(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
+    if let Err(err) = state.verify_post_security(&headers) {
+        return with_security_headers(err.into_response(), false);
+    }
+    let req: ClearDocReq = if body.is_empty() {
+        ClearDocReq { id: None }
+    } else {
+        match parse_body(&body) {
+            Ok(r) => r,
+            Err(err) => return with_security_headers(err.into_response(), false),
+        }
+    };
+    if let Some(id) = req.id.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+        let _ = state.rag_store.remove_document(id);
+    } else {
+        state.rag_store.clear();
+    }
+    with_security_headers(
+        (
+            StatusCode::OK,
+            Json(json!({
+                "ok": true,
+                "docs": state.rag_store.list_documents(),
+            })),
+        )
+            .into_response(),
+        false,
+    )
+}
+
 /// Build the complete Axum router with embedded War Room UI and CSRF-protected control routes.
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
@@ -1338,7 +1570,18 @@ pub fn build_router(state: Arc<AppState>) -> Router {
         .route("/api/candles", get(get_candles))
         .route("/api/orderbook", get(get_orderbook))
         .route("/api/katherine/status", get(get_katherine_status))
-        .route("/api/katherine/chat", post(post_katherine_chat))
+        .route(
+            "/api/katherine/chat",
+            post(post_katherine_chat).layer(DefaultBodyLimit::max(MAX_KATHERINE_CHAT_BODY_BYTES)),
+        )
+        .route("/api/katherine/remember", post(post_katherine_remember))
+        .route(
+            "/api/katherine/docs",
+            get(get_katherine_docs)
+                .post(post_katherine_docs)
+                .layer(DefaultBodyLimit::max(MAX_KATHERINE_DOC_BODY_BYTES)),
+        )
+        .route("/api/katherine/docs/clear", post(post_katherine_docs_clear))
         .route("/api/login", post(post_login))
         .route("/api/logout", post(post_logout))
         .route("/api/start", post(post_start))

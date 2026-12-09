@@ -18,6 +18,7 @@ use trading_core::SymbolFilters;
 use crate::config::{ExecutionMode, RuntimeConfig};
 use crate::dispatcher::{execute_live_buy_tick, reconcile_with_venue};
 use crate::engine::Z1RuntimeEngine;
+use crate::ovca_brain::OvcaBrainBridge;
 use crate::server::{build_router, AppState};
 
 #[derive(Debug, Clone)]
@@ -32,6 +33,7 @@ pub struct RuntimeLaunchConfig {
     pub offline: bool,
     pub seed_from_db: Option<PathBuf>,
     pub live_mirror_sync_sec: u64,
+    pub brain_mcp_bin: Option<PathBuf>,
 }
 
 impl Default for RuntimeLaunchConfig {
@@ -47,6 +49,7 @@ impl Default for RuntimeLaunchConfig {
             offline: false,
             seed_from_db: None,
             live_mirror_sync_sec: 10,
+            brain_mcp_bin: None,
         }
     }
 }
@@ -210,7 +213,22 @@ pub async fn start_runtime_server(
         }
     }
 
-    let state = AppState::new_with_account_type(engine, launch.account_type);
+    let brain = Arc::new(if launch.brain_mcp_bin.is_some() {
+        OvcaBrainBridge::with_optional_binary(launch.brain_mcp_bin.clone())
+    } else {
+        OvcaBrainBridge::from_env()
+    });
+    let state = AppState::new_with_account_type_and_brain(engine, launch.account_type, brain);
+
+    if !launch.offline && state.ovca_brain.status().available {
+        let state_brain = Arc::clone(&state);
+        tokio::spawn(async move {
+            state_brain.ovca_brain.warm_up().await;
+            if state_brain.ovca_brain.status().connected {
+                info!("Warmed up read-only OVCA Core Brain MCP bridge (0 API quota)");
+            }
+        });
+    }
 
     if !launch.offline {
         let (ws_tx, mut ws_rx) = mpsc::channel::<MarketWsEvent>(256);

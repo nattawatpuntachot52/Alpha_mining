@@ -12,9 +12,11 @@
 pub mod bootstrap;
 pub mod config;
 pub mod dispatcher;
+pub mod doc_rag;
 pub mod engine;
 pub mod katherine_chat;
 pub mod options_gate;
+pub mod ovca_brain;
 pub mod server;
 
 pub use bootstrap::{start_runtime_server, RunningServer, RuntimeLaunchConfig};

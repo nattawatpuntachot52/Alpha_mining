@@ -1210,7 +1210,86 @@ async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_
     assert_eq!(busy_resp.status(), StatusCode::TOO_MANY_REQUESTS);
     drop(held_permit);
 
-    // 7. Full end-to-end mock loopback Ollama turn verifies read-only isolation + secret redaction
+    // 7. Document RAG endpoints enforce CSRF, index chunks in memory, retrieve, and clear cleanly
+    let rag_no_csrf = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/katherine/docs")
+                .header("host", "127.0.0.1:8789")
+                .body(Body::from(
+                    r#"{"filename":"notes.md","content":"O15 Minimax LP"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rag_no_csrf.status(), StatusCode::FORBIDDEN);
+
+    let rag_upload = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/katherine/docs")
+                .header("host", "127.0.0.1:8789")
+                .header("origin", "http://127.0.0.1:8789")
+                .header("x-z1-csrf", &csrf)
+                .body(Body::from(
+                    r#"{"filename":"o15_strategy.md","content":"กฎ O15 Minimax LP คุม worst-case drawdown และห้าม Naked Short เด็ดขาด"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rag_upload.status(), StatusCode::OK);
+    let rag_upload_json: Value = serde_json::from_slice(
+        &axum::body::to_bytes(rag_upload.into_body(), 1024 * 1024)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(rag_upload_json["ok"], json!(true));
+    assert_eq!(rag_upload_json["docs"].as_array().unwrap().len(), 1);
+
+    // 8. Opt-in Remember endpoint enforces CSRF and strict tenant allowlist
+    let rem_no_csrf = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/katherine/remember")
+                .header("host", "127.0.0.1:8789")
+                .body(Body::from(
+                    r#"{"tenant":"alpha_mining","summary":"ห้าม Naked Short ทุกกรณี"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rem_no_csrf.status(), StatusCode::FORBIDDEN);
+
+    let rem_bad_tenant = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/katherine/remember")
+                .header("host", "127.0.0.1:8789")
+                .header("origin", "http://127.0.0.1:8789")
+                .header("x-z1-csrf", &csrf)
+                .body(Body::from(
+                    r#"{"tenant":"transisquant","summary":"cross tenant write must be rejected"}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rem_bad_tenant.status(), StatusCode::BAD_REQUEST);
+
+    // 9. Full end-to-end mock loopback Ollama turn verifies Vision images, OVCA Brain context,
+    //    Document RAG citations, num_ctx=6144, num_predict=1024, read-only isolation & secret redaction
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mock_addr = listener.local_addr().unwrap();
     let mock_router = axum::Router::new()
@@ -1223,17 +1302,22 @@ async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_
         .route(
             "/api/chat",
             axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
-                assert_eq!(body["options"]["num_ctx"], json!(4096));
+                assert_eq!(body["options"]["num_ctx"], json!(6144));
+                assert_eq!(body["options"]["num_predict"], json!(1024));
                 assert_eq!(body["think"], json!(false));
                 let sys = body["messages"][0]["content"].as_str().unwrap_or("");
                 assert!(sys.contains("LIVE_PORTFOLIO_PULSE"));
                 assert!(sys.contains("ETHUSDC"));
-                let user = body["messages"].as_array().unwrap().last().unwrap()["content"]
-                    .as_str()
-                    .unwrap_or("");
+                assert!(sys.contains("OVCA_BRAIN_RECALLED_MEMORIES"));
+                assert!(sys.contains("Pure Math O1-O15"));
+                assert!(sys.contains("ATTACHED_DOCUMENTS_RAG"));
+                assert!(sys.contains("o15_strategy.md"));
+                let last_msg = body["messages"].as_array().unwrap().last().unwrap();
+                let user = last_msg["content"].as_str().unwrap_or("");
                 assert!(!user.contains("sk-leak99999"));
+                assert_eq!(last_msg["images"][0], json!("iVBORw0KGgo="));
                 axum::Json(json!({
-                    "message": { "role": "assistant", "content": "พอร์ต ETHUSDC อยู่โหมด shadow ปลอดภัยค่ะ" },
+                    "message": { "role": "assistant", "content": "พอร์ต ETHUSDC อยู่โหมด shadow ปลอดภัยตามกฎ O15 ค่ะ" },
                     "prompt_eval_count": 420,
                     "eval_count": 32
                 }))
@@ -1247,16 +1331,34 @@ async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_
         base_url: format!("http://{mock_addr}"),
         preferred_model: "gemma4:12b-it-q4_K_M".to_owned(),
         timeout_secs: 15,
+        num_ctx: 6144,
+        num_predict: 1024,
     };
     let pulse = status_json["portfolio_pulse"].clone();
-    let reply = z1_runtime::katherine_chat::run_katherine_chat_turn(
+    let rag_hits = state.rag_store.retrieve("O15 Naked Short", 3, 2000);
+    assert_eq!(rag_hits.len(), 1);
+    let mock_memories = vec![z1_runtime::ovca_brain::BrainMemoryItem {
+        id: "d8c05fa1".into(),
+        tenant: "alpha_mining".into(),
+        summary: "Pure Math O1-O15 Non-Predictive Cashflow-Convexity".into(),
+        hamming_distance: 3953,
+    }];
+    let reply = z1_runtime::katherine_chat::run_katherine_chat_turn_with_context(
         &cfg,
         &z1_runtime::katherine_chat::KatherineChatRequest {
-            message: "สรุปพอร์ตหน่อย อย่าให้ sk-leak99999 หลุด".to_owned(),
+            message: "สรุปพอร์ตกับกราฟตามกฎ O15 หน่อย อย่าให้ sk-leak99999 หลุด".to_owned(),
             history: vec![],
             model: None,
+            images: vec![z1_runtime::katherine_chat::ChatImageInput {
+                mime_type: "image/png".into(),
+                data_base64: "data:image/png;base64,iVBORw0KGgo=".into(),
+                name: Some("eth_chart.png".into()),
+            }],
         },
         pulse,
+        &mock_memories,
+        &rag_hits,
+        state.rag_store.doc_count(),
     )
     .await
     .unwrap();
@@ -1264,7 +1366,29 @@ async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_
     assert!(!reply.can_execute_orders);
     assert_eq!(reply.paid_api_tokens, 0);
     assert_eq!(reply.local_prompt_tokens, 420);
+    assert_eq!(reply.images_attached, 1);
+    assert_eq!(reply.brain_memories_used.len(), 1);
+    assert_eq!(reply.rag_sources_used.len(), 1);
     assert!(reply.reply.contains("ETHUSDC"));
+
+    // Clear RAG docs via API and verify empty
+    let rag_clear = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/katherine/docs/clear")
+                .header("host", "127.0.0.1:8789")
+                .header("origin", "http://127.0.0.1:8789")
+                .header("x-z1-csrf", &csrf)
+                .body(Body::from(r#"{}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(rag_clear.status(), StatusCode::OK);
+    assert_eq!(state.rag_store.doc_count(), 0);
+
     // Verify engine kill_switch & running state stayed 100% untouched
     assert_eq!(
         state.engine.lock().unwrap().telemetry.kill_switch,
