@@ -1,9 +1,10 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-09T05:58:10Z",
-  "latest_date": "2026-12-07",
-  "total_days": 15,
+  "generated_at_utc": "2026-12-09T09:17:02Z",
+  "latest_date": "2026-12-09",
+  "total_days": 16,
   "dates": [
+    "2026-12-09",
     "2026-12-07",
     "2026-12-06",
     "2026-12-05",
@@ -22,8 +23,42 @@
   ],
   "days": [
     {
+      "batch_date": "2026-12-09",
+      "generated_at_utc": "2026-12-09T09:17:02Z",
+      "model_count": 15,
+      "qualified_count": 15,
+      "model_ids": [
+        "beta_431_tf15m_rsi_trend_28_50_50_fixed_1_5_net_fixed_3_0_size_u",
+        "beta_432_tf30m_supertrend_10_3_inv_convex_0_3_3_2_4_5_0_3_2_0_ne",
+        "beta_433_tf5m_spring_hooke_60_0_7_0_5_ewma_logret_60_4_8_1_8_0_1",
+        "beta_434_tf30m_vwap_z_60_0_6_0_4_asym_vol_60_2_8_5_5_0_2_1_6_net",
+        "beta_435_tf15m_ema_20_50_inv_step_0_1_3_0_1_6_0_1_1_5_net_decay",
+        "beta_436_tf30m_supertrend_14_4_fixed_1_5_net_fixed_5_0_size_usd",
+        "beta_437_tf15m_spring_hooke_60_0_7_0_5_inv_convex_0_2_2_8_4_0_0",
+        "beta_438_tf5m_vwap_z_60_0_6_0_4_asym_vol_45_2_4_5_0_0_2_1_4_net",
+        "beta_439_tf15m_rsi_trend_28_50_50_ewma_logret_60_4_8_1_8_0_1_1_8",
+        "beta_440_tf30m_ha_inv_step_0_2_3_5_2_0_0_1_2_0_net_fixed_2_5_siz",
+        "beta_441_tf15m_spring_hooke_60_0_7_0_5_fixed_2_0_net_fixed_4_0_s",
+        "beta_442_tf30m_supertrend_10_3_asym_vol_60_2_8_5_5_0_2_1_6_net_f",
+        "beta_443_tf5m_rsi_trend_21_50_50_atr_45_3_2_0_1_1_2_net_dyn_size",
+        "beta_444_tf30m_vwap_z_90_0_8_0_5_inv_step_0_2_3_5_2_0_0_1_2_0_ne",
+        "beta_445_tf5m_ema_20_50_inv_convex_0_3_3_2_4_5_0_3_2_0_net_decay"
+      ],
+      "best_cashflow_model_id": "beta_440_tf30m_ha_inv_step_0_2_3_5_2_0_0_1_2_0_net_fixed_2_5_siz",
+      "best_cashflow_usd": 4265.19,
+      "lowest_dd_model_id": "beta_431_tf15m_rsi_trend_28_50_50_fixed_1_5_net_fixed_3_0_size_u",
+      "lowest_dd_pct": 3.85,
+      "window_start_utc": "2023-01-01T00:00:00Z",
+      "window_end_utc": "2026-11-30T23:59:00Z",
+      "days_covered": 1430.0,
+      "has_dashboard": true,
+      "has_summary": true,
+      "dashboard_rel_path": "daily/2026-12-09/dashboard.html",
+      "summary_rel_path": "daily/2026-12-09/daily_summary.md"
+    },
+    {
       "batch_date": "2026-12-07",
-      "generated_at_utc": "2026-12-09T05:58:10Z",
+      "generated_at_utc": "2026-12-09T09:17:02Z",
       "model_count": 11,
       "qualified_count": 11,
       "model_ids": [
@@ -53,7 +88,7 @@
     },
     {
       "batch_date": "2026-12-06",
-      "generated_at_utc": "2026-12-09T05:58:10Z",
+      "generated_at_utc": "2026-12-09T09:17:01Z",
       "model_count": 60,
       "qualified_count": 60,
       "model_ids": [
@@ -132,7 +167,7 @@
     },
     {
       "batch_date": "2026-12-05",
-      "generated_at_utc": "2026-12-09T05:58:09Z",
+      "generated_at_utc": "2026-12-09T09:17:00Z",
       "model_count": 44,
       "qualified_count": 44,
       "model_ids": [
@@ -195,7 +230,7 @@
     },
     {
       "batch_date": "2026-12-04",
-      "generated_at_utc": "2026-12-09T05:58:08Z",
+      "generated_at_utc": "2026-12-09T09:16:59Z",
       "model_count": 60,
       "qualified_count": 59,
       "model_ids": [
@@ -274,7 +309,7 @@
     },
     {
       "batch_date": "2026-12-03",
-      "generated_at_utc": "2026-12-09T05:58:06Z",
+      "generated_at_utc": "2026-12-09T09:16:58Z",
       "model_count": 23,
       "qualified_count": 23,
       "model_ids": [
@@ -316,7 +351,7 @@
     },
     {
       "batch_date": "2026-12-02",
-      "generated_at_utc": "2026-12-09T05:58:06Z",
+      "generated_at_utc": "2026-12-09T09:16:57Z",
       "model_count": 40,
       "qualified_count": 40,
       "model_ids": [
@@ -375,7 +410,7 @@
     },
     {
       "batch_date": "2026-12-01",
-      "generated_at_utc": "2026-12-09T05:58:05Z",
+      "generated_at_utc": "2026-12-09T09:16:56Z",
       "model_count": 40,
       "qualified_count": 40,
       "model_ids": [
@@ -434,7 +469,7 @@
     },
     {
       "batch_date": "2026-11-30",
-      "generated_at_utc": "2026-12-09T05:58:04Z",
+      "generated_at_utc": "2026-12-09T09:16:55Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -473,7 +508,7 @@
     },
     {
       "batch_date": "2026-11-29",
-      "generated_at_utc": "2026-12-09T05:58:04Z",
+      "generated_at_utc": "2026-12-09T09:16:55Z",
       "model_count": 27,
       "qualified_count": 27,
       "model_ids": [
@@ -519,7 +554,7 @@
     },
     {
       "batch_date": "2026-11-28",
-      "generated_at_utc": "2026-12-09T05:58:03Z",
+      "generated_at_utc": "2026-12-09T09:16:54Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -558,7 +593,7 @@
     },
     {
       "batch_date": "2026-11-27",
-      "generated_at_utc": "2026-12-09T05:58:03Z",
+      "generated_at_utc": "2026-12-09T09:16:53Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -597,7 +632,7 @@
     },
     {
       "batch_date": "2026-11-26",
-      "generated_at_utc": "2026-12-09T05:58:02Z",
+      "generated_at_utc": "2026-12-09T09:16:53Z",
       "model_count": 35,
       "qualified_count": 35,
       "model_ids": [
@@ -651,7 +686,7 @@
     },
     {
       "batch_date": "2026-11-25",
-      "generated_at_utc": "2026-12-09T05:58:01Z",
+      "generated_at_utc": "2026-12-09T09:16:52Z",
       "model_count": 20,
       "qualified_count": 20,
       "model_ids": [
@@ -690,7 +725,7 @@
     },
     {
       "batch_date": "2026-11-24",
-      "generated_at_utc": "2026-12-09T05:58:01Z",
+      "generated_at_utc": "2026-12-09T09:16:51Z",
       "model_count": 10,
       "qualified_count": 10,
       "model_ids": [
@@ -719,7 +754,7 @@
     },
     {
       "batch_date": "2026-11-23",
-      "generated_at_utc": "2026-12-09T05:58:00Z",
+      "generated_at_utc": "2026-12-09T09:16:51Z",
       "model_count": 5,
       "qualified_count": 5,
       "model_ids": [

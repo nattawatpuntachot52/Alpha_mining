@@ -1,7 +1,7 @@
 # Alpha_mining — Beta Mining Daily Summary (2026-11-27)
 
-- **Generated (UTC):** `2026-12-09T05:57:33Z`
-- **Batch Models Tested Today:** `20` | **Cumulative Total Trials (`N_trials`):** `430`
+- **Generated (UTC):** `2026-12-09T09:16:26Z`
+- **Batch Models Tested Today:** `20` | **Cumulative Total Trials (`N_trials`):** `445`
 - **Top-9 Ranking Rule:** `Net Realized Cashflow DESC -> Max MTM DD % ASC` | **Hard Gate:** `No Liquidation` & `Max DD <= 40%`
 
 ## 1. สรุปโมเดลที่ Mine วันนี้ (2026-11-27 — 20 โมเดล)
