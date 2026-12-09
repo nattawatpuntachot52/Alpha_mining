@@ -1,0 +1,40 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1552_nasdaq_1h_comp_rsi_regime_impulse_ef_agree_lo",
+  "trial_number": 1552,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"agree\",\"entry_family\":\"impulse_efficiency\",\"entry_params\":{\"er_threshold\":0.72,\"hold_bars\":10,\"k\":3,\"mode\":\"continuation\",\"w\":20,\"z_threshold\":1.8},\"gate_family\":\"rsi_regime\",\"gate_params\":{\"lower\":46,\"mid\":50,\"period\":14,\"upper\":54}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "rsi_regime",
+    "gate_params": {
+      "period": 14,
+      "upper": 54,
+      "mid": 50,
+      "lower": 46
+    },
+    "entry_family": "impulse_efficiency",
+    "entry_params": {
+      "k": 3,
+      "w": 20,
+      "z_threshold": 1.8,
+      "er_threshold": 0.72,
+      "hold_bars": 10,
+      "mode": "continuation"
+    },
+    "combine": "agree"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (rsi_regime [agree] impulse_efficiency) on NASDAQ 1h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-09",
+  "updated_at_utc": "2026-12-09T00:15:48Z",
+  "spec_sha256": "sha256:b807521c724740dca31abd650757325d8ebfe2cc593090c910fdbea25b3ee986"
+}
