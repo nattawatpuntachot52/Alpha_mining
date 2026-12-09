@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0",
-  "generated_at_utc": "2026-12-09T04:16:51Z",
+  "generated_at_utc": "2026-12-09T05:17:28Z",
   "ranking_rule": {
     "primary": "cashflow_net_usd DESC",
     "secondary": "max_drawdown_pct ASC",
@@ -12,9 +12,9 @@
       "min_active_trading_pct": 70.0
     }
   },
-  "total_trials": 435,
-  "total_models": 435,
-  "qualified_count": 204,
+  "total_trials": 440,
+  "total_models": 440,
+  "qualified_count": 209,
   "disqualified_count": 231,
   "top_ranked": [
     {
