@@ -4,9 +4,15 @@
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
+import gc
 import json
+from multiprocessing import shared_memory
+import os
 import re
+import struct
 import sys
+import time
 from dataclasses import replace
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
@@ -44,6 +50,7 @@ from alpha_mining.research.kline_loader import (  # noqa: E402
     load_local_klines,
 )
 from alpha_mining.strategy.lgb154 import (  # noqa: E402
+    Bar,
     Lgb154Config,
     RpRange,
     build_grid_levels,
@@ -56,8 +63,8 @@ from alpha_mining.strategy.lgb154 import (  # noqa: E402
 
 DEFAULT_STORE_DIR = REPO_ROOT / "beta_mining"
 DEFAULT_CACHE_DIR = REPO_ROOT / "data" / "cache" / "binance_vision"
-DEFAULT_BENCHMARK_START_DATE = "2024-10-01"
-DEFAULT_BENCHMARK_END_DATE = "2026-10-31"
+DEFAULT_BENCHMARK_START_DATE = "2020-01-01"
+DEFAULT_BENCHMARK_END_DATE = "2026-11-30"
 
 
 def _slugify_signal(sig_spec: str) -> str:
@@ -626,14 +633,33 @@ def _rebuild_one_daily_date(
     board: dict[str, Any],
     available_dates: list[dict[str, Any]],
     stability_map: dict[str, dict[str, float]] | None = None,
+    refresh_from_latest: bool = False,
+    loader_meta_override: dict[str, Any] | None = None,
 ) -> Path:
     existing_batch = store.load_daily_batch(bdate)
+    latest_by_id = {str(m["model_id"]): dict(m) for m in all_metrics}
     if existing_batch and isinstance(existing_batch.get("models"), list) and existing_batch["models"]:
-        batch_metrics = [dict(m) for m in existing_batch["models"]]
+        if refresh_from_latest:
+            batch_metrics = []
+            for m in existing_batch["models"]:
+                mid = str(m.get("model_id", ""))
+                fresh = latest_by_id.get(mid)
+                if fresh is not None:
+                    merged = dict(fresh)
+                    if m.get("round_no") is not None and merged.get("round_no") is None:
+                        merged["round_no"] = m["round_no"]
+                    merged["batch_date"] = bdate
+                    batch_metrics.append(merged)
+                else:
+                    batch_metrics.append(dict(m))
+        else:
+            batch_metrics = [dict(m) for m in existing_batch["models"]]
         loader_meta = existing_batch.get("loader") if isinstance(existing_batch.get("loader"), dict) else None
+        if loader_meta_override:
+            loader_meta = {**(loader_meta or {}), **loader_meta_override}
     else:
         batch_metrics = [m for m in all_metrics if m.get("batch_date") == bdate] or all_metrics
-        loader_meta = None
+        loader_meta = dict(loader_meta_override) if loader_meta_override else None
     stab = stability_map if stability_map is not None else store.load_all_stability_map()
     batch_ids = [m["model_id"] for m in batch_metrics]
     series_ids = _select_dashboard_series_ids(batch_ids, all_metrics, board, stab)
@@ -676,6 +702,7 @@ def _cmd_rebuild_dashboard(args: argparse.Namespace) -> int:
     else:
         target_dates = [args.date or (available_dates[0]["batch_date"] if available_dates else datetime.now(timezone.utc).date().isoformat())]
 
+    refresh_latest = bool(getattr(args, "refresh_latest", False))
     rebuilt_paths: list[Path] = []
     for bdate in target_dates:
         ddir = _rebuild_one_daily_date(
@@ -685,6 +712,7 @@ def _cmd_rebuild_dashboard(args: argparse.Namespace) -> int:
             board=board,
             available_dates=available_dates,
             stability_map=stability_map,
+            refresh_from_latest=refresh_latest,
         )
         rebuilt_paths.append(ddir / "dashboard.html")
 
@@ -699,6 +727,431 @@ def _cmd_rebuild_dashboard(args: argparse.Namespace) -> int:
         print(f"Rebuilt dashboard: {p}")
     print(f"Rebuilt daily index: {store.daily_index_path}")
     print(f"Rebuilt archive hub: {portal_path}")
+    return 0
+
+
+_BAR_STRUCT = struct.Struct("<qdddddq")
+_BAR_SIZE = _BAR_STRUCT.size  # 56 bytes/bar -> ~204 MB for 3.64M bars shared across all workers
+
+
+class _SharedBarSequence:
+    """Zero-copy read-only Sequence[Bar] backed by OS SharedMemory (supports int indexing & slicing)."""
+
+    __slots__ = ("_buf", "_offset", "_length", "_last_idx", "_last_bar")
+
+    def __init__(self, buf: memoryview, length: int, offset: int = 0) -> None:
+        self._buf = buf
+        self._offset = offset
+        self._length = length
+        self._last_idx = -1
+        self._last_bar: Bar | None = None
+
+    def __len__(self) -> int:
+        return self._length
+
+    def __getitem__(self, idx: int | slice) -> Any:
+        if isinstance(idx, slice):
+            start, stop, step = idx.indices(self._length)
+            if step == 1:
+                return _SharedBarSequence(self._buf, max(0, stop - start), self._offset + start)
+            return [self[i] for i in range(start, stop, step)]
+        if idx < 0:
+            idx += self._length
+        if idx < 0 or idx >= self._length:
+            raise IndexError(idx)
+        if idx == self._last_idx and self._last_bar is not None:
+            return self._last_bar
+        t_open, o, h, l, c, v, t_close = _BAR_STRUCT.unpack_from(self._buf, (self._offset + idx) * _BAR_SIZE)
+        bar = Bar(open_time_ms=t_open, open=o, high=h, low=l, close=c, volume=v, close_time_ms=t_close)
+        self._last_idx = idx
+        self._last_bar = bar
+        return bar
+
+
+_WORKER_CTX: dict[str, Any] = {}
+
+
+def _rebacktest_worker_init(
+    shm_name: str,
+    bar_count: int,
+    funding_rates: dict[int, float],
+    crash_slice: tuple[int, int] | None,
+    profile: str,
+    symbol: str | None,
+    high: float,
+    low: float,
+    spacing_pct: float,
+    max_position_qty: float,
+    max_notional: float,
+    initial_capital: float,
+    fill_mode: str,
+    recovery_mode: str,
+    no_funding: bool,
+) -> None:
+    shm = shared_memory.SharedMemory(name=shm_name, create=False)
+    bars = _SharedBarSequence(shm.buf, bar_count)
+    cfg = _build_grid_cfg(
+        profile=profile,
+        symbol=symbol,
+        high=high,
+        low=low,
+        spacing_pct=spacing_pct,
+        max_position_qty=max_position_qty,
+        max_notional=max_notional,
+    )
+    opt = BacktestOptions(
+        initial_capital=Decimal(str(initial_capital)),
+        fill_mode=fill_mode,
+        use_funding=not no_funding,
+        record_trades=False,
+        recovery_mode=recovery_mode,
+    )
+    crash_bars = None
+    stress_cfg = None
+    if crash_slice is not None:
+        s_idx, e_idx = crash_slice
+        crash_bars = bars[s_idx : e_idx + 1]
+        peak = max(crash_bars[i].high for i in range(min(300, len(crash_bars))))
+        s_high = Decimal(f"{peak:.2f}")
+        s_low = Decimal(f"{peak * 0.80:.2f}")
+        s_levels = build_grid_levels(s_high, s_low, cfg.spacing_pct, cfg.tick_size)
+        s_entry_cap = max(cfg.max_entry_order_notional_usdt, cfg.quote_notional(cfg.order_quantity, s_high))
+        s_not_cap = max(cfg.max_notional_usdt, cfg.quote_notional(cfg.max_position_quantity, s_high))
+        stress_cfg = replace(
+            cfg,
+            high=s_high,
+            low=s_low,
+            max_entry_order_notional_usdt=s_entry_cap,
+            max_notional_usdt=s_not_cap,
+            rp_ranges=(
+                RpRange(
+                    from_grid=0,
+                    to_grid=s_levels[-1][0],
+                    rp_id=cfg.rp_ranges[0].rp_id,
+                    max_quantity=cfg.max_position_quantity,
+                    max_notional_usdt=s_not_cap,
+                ),
+            ),
+        )
+    _WORKER_CTX.clear()
+    _WORKER_CTX.update(
+        {
+            "shm": shm,
+            "bars": bars,
+            "funding_rates": funding_rates,
+            "cfg": cfg,
+            "opt": opt,
+            "crash_bars": crash_bars,
+            "stress_cfg": stress_cfg,
+            "spacing_pct": spacing_pct,
+        }
+    )
+
+
+def _rebacktest_worker_run_one(task: dict[str, Any]) -> dict[str, Any]:
+    t0 = time.perf_counter()
+    bars = _WORKER_CTX["bars"]
+    funding_rates = _WORKER_CTX["funding_rates"]
+    cfg = _WORKER_CTX["cfg"]
+    opt = _WORKER_CTX["opt"]
+    crash_bars = _WORKER_CTX["crash_bars"]
+    stress_cfg = _WORKER_CTX["stress_cfg"]
+    spacing_pct = _WORKER_CTX["spacing_pct"]
+
+    sig_spec = str(task["signal_spec"])
+    sig_only, sp_part, tp_part, sz_part = parse_beta_model_spec_full(
+        sig_spec,
+        default_spacing=f"fixed_{spacing_pct:g}",
+        default_tp="legacy_ppc",
+        default_size=f"size_fixed_{float(cfg.order_quantity):g}",
+    )
+    use_custom_spacing = "@" in sig_spec
+    use_custom_tp = "@" in sig_spec
+    use_custom_size = sig_spec.count("@") >= 3
+
+    sp = create_signal_provider(sig_only)
+    spacing_prov = create_spacing_provider(sp_part) if use_custom_spacing else None
+    tp_pol = create_tp_policy(tp_part) if use_custom_tp else None
+    size_prov = create_size_provider(sz_part) if use_custom_size else None
+
+    res = run_lgb154_backtest(
+        bars,
+        cfg,
+        signal_provider=sp,
+        spacing_provider=spacing_prov,
+        tp_policy=tp_pol,
+        size_provider=size_prov,
+        options=opt,
+        funding_rates_8h=funding_rates,
+    )
+    crash_res = None
+    if crash_bars is not None and stress_cfg is not None:
+        crash_res = run_lgb154_backtest(
+            crash_bars,
+            stress_cfg,
+            signal_provider=create_signal_provider(sig_only),
+            spacing_provider=create_spacing_provider(sp_part) if use_custom_spacing else None,
+            tp_policy=tp_pol,
+            size_provider=create_size_provider(sz_part) if use_custom_size else None,
+            options=opt,
+            funding_rates_8h=funding_rates,
+        )
+    out = {
+        "model_id": task["model_id"],
+        "batch_date": task["batch_date"],
+        "round_no": task["round_no"],
+        "signal_spec": sig_spec,
+        "spacing_spec": sp_part,
+        "tp_spec": tp_part,
+        "hypothesis": task["hypothesis"],
+        "tags": task["tags"],
+        "result": res,
+        "crash_result": crash_res,
+        "elapsed_sec": time.perf_counter() - t0,
+    }
+    gc.collect()
+    return out
+
+
+def _cmd_rebacktest_epoch(args: argparse.Namespace) -> int:
+    store = BetaModelStore(args.store_dir)
+    start_d = date.fromisoformat(args.start_date)
+    end_d = date.fromisoformat(args.end_date)
+    run_id = f"epoch_{start_d.isoformat()}_{end_d.isoformat()}"
+
+    cfg = _build_grid_cfg(
+        profile=args.profile,
+        symbol=args.symbol,
+        high=args.high,
+        low=args.low,
+        spacing_pct=args.spacing_pct,
+        max_position_qty=args.max_position_qty,
+        max_notional=args.max_notional,
+    )
+    market = "cm" if cfg.is_coinm else "um"
+    # Load once in main process and pack into one zero-copy OS SharedMemory block (~204 MB total for all workers).
+    print(f"[rebacktest-epoch] Loading Binance Vision cache for {cfg.symbol} {start_d} -> {end_d}...", flush=True)
+    bars_loaded, dl_stats = fetch_binance_vision_klines(
+        symbol=cfg.symbol,
+        interval="1m",
+        market=market,
+        start_date=start_d,
+        end_date=end_d,
+        cache_dir=args.cache_dir,
+    )
+    funding_rates: dict[int, float] = {}
+    if not args.no_funding and market in {"um", "cm"}:
+        funding_rates = fetch_binance_vision_funding_rates(
+            symbol=cfg.symbol,
+            market=market,
+            start_date=start_d,
+            end_date=end_d,
+            cache_dir=args.cache_dir,
+        )
+    bar_count = len(bars_loaded)
+    crash_slice: tuple[int, int] | None = None
+    if int(args.stress_crash_days) > 0 and bar_count >= 120:
+        s_idx, e_idx, _drop = find_worst_crash_window(bars_loaded, window_days=int(args.stress_crash_days))
+        crash_slice = (s_idx, e_idx)
+
+    all_loaded = store.load_all_models()
+    tasks: list[dict[str, Any]] = []
+    skipped = 0
+    for loaded in all_loaded:
+        lm = loaded.latest_metrics
+        w_start = str(lm.get("window_start_utc", ""))[:10]
+        w_end = str(lm.get("window_end_utc", ""))[:10]
+        if (not args.force) and w_start == start_d.isoformat() and w_end == end_d.isoformat():
+            skipped += 1
+            continue
+        sp = loaded.spec
+        tasks.append(
+            {
+                "model_id": loaded.model_id,
+                "batch_date": str(lm.get("batch_date") or sp.get("created_batch_date") or end_d.isoformat()),
+                "round_no": lm.get("round_no"),
+                "signal_spec": str(sp.get("signal_spec") or lm.get("signal_spec") or ""),
+                "hypothesis": str(sp.get("hypothesis") or ""),
+                "tags": tuple(sp.get("tags") or ("beta_mining",)),
+            }
+        )
+
+    total_models = len(all_loaded)
+    print(
+        f"[rebacktest-epoch] Epoch {start_d} -> {end_d} ({bar_count:,} bars) | total={total_models}, to_run={len(tasks)}, already_done={skipped}, workers={args.workers}",
+        flush=True,
+    )
+
+    t_start = time.perf_counter()
+    if tasks:
+        shm = shared_memory.SharedMemory(create=True, size=bar_count * _BAR_SIZE)
+        try:
+            pack_into = _BAR_STRUCT.pack_into
+            buf = shm.buf
+            for idx, b in enumerate(bars_loaded):
+                pack_into(buf, idx * _BAR_SIZE, b.open_time_ms, b.open, b.high, b.low, b.close, b.volume, b.close_time_ms)
+            del bars_loaded
+            gc.collect()
+            print(f"[rebacktest-epoch] Packed {bar_count:,} bars into SharedMemory ({bar_count * _BAR_SIZE / 1e6:.1f} MB, name={shm.name})", flush=True)
+
+            init_args = (
+                shm.name,
+                bar_count,
+                funding_rates,
+                crash_slice,
+                args.profile,
+                args.symbol,
+                float(args.high),
+                float(args.low),
+                float(args.spacing_pct),
+                float(args.max_position_qty),
+                float(args.max_notional),
+                float(args.initial_capital),
+                str(args.fill_mode),
+                str(args.recovery_mode),
+                bool(args.no_funding),
+            )
+            done = 0
+            workers = max(1, int(args.workers))
+            if workers == 1:
+                _rebacktest_worker_init(*init_args)
+                for t in tasks:
+                    out = _rebacktest_worker_run_one(t)
+                    store.record_model_run(
+                        model_id=out["model_id"],
+                        batch_date=out["batch_date"],
+                        signal_spec=out["signal_spec"],
+                        result=out["result"],
+                        crash_result=out["crash_result"],
+                        hypothesis=out["hypothesis"],
+                        round_no=out["round_no"],
+                        tags=out["tags"],
+                        run_id=run_id,
+                        config_snapshot={
+                            "profile": args.profile,
+                            "high": str(cfg.high),
+                            "low": str(cfg.low),
+                            "spacing_pct": str(cfg.spacing_pct),
+                            "spacing_spec": out["spacing_spec"],
+                            "tp_spec": out["tp_spec"],
+                            "order_quantity": str(cfg.order_quantity),
+                            "max_position_quantity": str(cfg.max_position_quantity),
+                            "max_notional_usdt": str(cfg.max_notional_usdt),
+                            "initial_capital": str(args.initial_capital),
+                            "recovery_mode": args.recovery_mode,
+                            "fill_mode": args.fill_mode,
+                        },
+                    )
+                    done += 1
+                    if done % 10 == 0 or done == len(tasks):
+                        el = time.perf_counter() - t_start
+                        eta = (el / done) * (len(tasks) - done)
+                        print(f"  [{done}/{len(tasks)}] {out['model_id']} ({out['elapsed_sec']:.1f}s) | elapsed={el/60:.1f}m | eta={eta/60:.1f}m", flush=True)
+                if "shm" in _WORKER_CTX:
+                    _WORKER_CTX["shm"].close()
+            else:
+                with concurrent.futures.ProcessPoolExecutor(
+                    max_workers=workers,
+                    initializer=_rebacktest_worker_init,
+                    initargs=init_args,
+                ) as pool:
+                    future_map = {pool.submit(_rebacktest_worker_run_one, t): t["model_id"] for t in tasks}
+                    for fut in concurrent.futures.as_completed(future_map):
+                        out = fut.result()
+                        store.record_model_run(
+                            model_id=out["model_id"],
+                            batch_date=out["batch_date"],
+                            signal_spec=out["signal_spec"],
+                            result=out["result"],
+                            crash_result=out["crash_result"],
+                            hypothesis=out["hypothesis"],
+                            round_no=out["round_no"],
+                            tags=out["tags"],
+                            run_id=run_id,
+                            config_snapshot={
+                                "profile": args.profile,
+                                "high": str(cfg.high),
+                                "low": str(cfg.low),
+                                "spacing_pct": str(cfg.spacing_pct),
+                                "spacing_spec": out["spacing_spec"],
+                                "tp_spec": out["tp_spec"],
+                                "order_quantity": str(cfg.order_quantity),
+                                "max_position_quantity": str(cfg.max_position_quantity),
+                                "max_notional_usdt": str(cfg.max_notional_usdt),
+                                "initial_capital": str(args.initial_capital),
+                                "recovery_mode": args.recovery_mode,
+                                "fill_mode": args.fill_mode,
+                            },
+                        )
+                        done += 1
+                        if done % 5 == 0 or done == len(tasks):
+                            el = time.perf_counter() - t_start
+                            eta = (el / done) * (len(tasks) - done)
+                            print(f"  [{done}/{len(tasks)}] {out['model_id']} ({out['elapsed_sec']:.1f}s) | elapsed={el/60:.1f}m | eta={eta/60:.1f}m", flush=True)
+        finally:
+            shm.close()
+            try:
+                shm.unlink()
+            except FileNotFoundError:
+                pass
+    else:
+        del bars_loaded
+
+    print("[rebacktest-epoch] Recomputing ranking_top9.json and rebuilding ALL daily dashboards...", flush=True)
+    min_active_pct = float(getattr(args, "min_active_trading_pct", DEFAULT_MIN_ACTIVE_TRADING_PCT))
+    board = store.compute_ranking(
+        top_n=args.top_n,
+        max_dd_pct=args.max_dd_gate,
+        min_active_trading_pct=min_active_pct,
+        rank_by="cashflow_dd",
+        write_file=True,
+    )
+    all_metrics = [m.latest_metrics for m in store.load_all_models()]
+    stability_map = store.load_all_stability_map()
+    loader_meta_override = {
+        "source": "vision",
+        "market": market,
+        "benchmark_start_date": start_d.isoformat(),
+        "benchmark_end_date": end_d.isoformat(),
+        **dl_stats,
+    }
+    target_dates = store.list_daily_dates()
+    available_dates = store.load_daily_batches_summary(max_dd_pct=args.max_dd_gate)
+    for bdate in target_dates:
+        _rebuild_one_daily_date(
+            store,
+            bdate=bdate,
+            all_metrics=all_metrics,
+            board=board,
+            available_dates=available_dates,
+            stability_map=stability_map,
+            refresh_from_latest=True,
+            loader_meta_override=loader_meta_override,
+        )
+    # Refresh daily_days summary after every daily batch.json was updated with the new epoch
+    daily_days = store.load_daily_batches_summary(max_dd_pct=args.max_dd_gate)
+    for bdate in target_dates:
+        _rebuild_one_daily_date(
+            store,
+            bdate=bdate,
+            all_metrics=all_metrics,
+            board=board,
+            available_dates=daily_days,
+            stability_map=stability_map,
+            refresh_from_latest=True,
+            loader_meta_override=loader_meta_override,
+        )
+    portal_html = render_portal_index_html(
+        daily_days=daily_days,
+        ranking_board=board,
+        latest_date=daily_days[0]["batch_date"] if daily_days else end_d.isoformat(),
+    )
+    portal_path = store.write_portal_index(portal_html)
+    total_el = time.perf_counter() - t_start
+    print(
+        f"[rebacktest-epoch] DONE in {total_el/60:.1f}m | models={len(all_metrics)} | qualified={board.get('qualified_count')} | top1={(board.get('top_ranked') or [{}])[0].get('model_id')} | portal={portal_path}",
+        flush=True,
+    )
     return 0
 
 
@@ -831,8 +1284,31 @@ def _build_parser() -> argparse.ArgumentParser:
     rb = sub.add_parser("rebuild-dashboard", help="Rebuild dashboard.html, daily/index.json, and beta_mining/index.html.")
     rb.add_argument("--date", default=None)
     rb.add_argument("--all-dates", action="store_true", help="Rebuild every historical daily dashboard with updated date switcher index.")
+    rb.add_argument("--refresh-latest", action="store_true", help="Sync each daily batch.json from each model's latest_metrics.json before rendering.")
     rb.add_argument("--top-n", type=int, default=DEFAULT_TOP_N)
     rb.add_argument("--max-dd-gate", type=float, default=DEFAULT_MAX_DD_GATE_PCT)
+
+    re_ep = sub.add_parser("rebacktest-epoch", help="Re-backtest all isolated Beta models on a fixed full-history Monthly Epoch and rebuild all dashboards.")
+    re_ep.add_argument("--start-date", default=DEFAULT_BENCHMARK_START_DATE)
+    re_ep.add_argument("--end-date", default=DEFAULT_BENCHMARK_END_DATE)
+    re_ep.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
+    re_ep.add_argument("--workers", type=int, default=min(6, max(1, (os.cpu_count() or 2) // 2)))
+    re_ep.add_argument("--force", action="store_true", help="Re-run even models already evaluated on this exact start/end epoch.")
+    re_ep.add_argument("--profile", choices=["usdm", "coinm"], default="usdm")
+    re_ep.add_argument("--symbol", default=None)
+    re_ep.add_argument("--high", type=float, default=5000.0)
+    re_ep.add_argument("--low", type=float, default=500.0)
+    re_ep.add_argument("--spacing-pct", type=float, default=0.20)
+    re_ep.add_argument("--max-position-qty", type=float, default=2.0)
+    re_ep.add_argument("--max-notional", type=float, default=10000.0)
+    re_ep.add_argument("--initial-capital", type=float, default=10000.0)
+    re_ep.add_argument("--fill-mode", choices=["strict_cross", "touch"], default="strict_cross")
+    re_ep.add_argument("--recovery-mode", choices=["partial_only", "legacy_v3"], default="partial_only")
+    re_ep.add_argument("--no-funding", action="store_true")
+    re_ep.add_argument("--stress-crash-days", type=int, default=30)
+    re_ep.add_argument("--top-n", type=int, default=DEFAULT_TOP_N)
+    re_ep.add_argument("--max-dd-gate", type=float, default=DEFAULT_MAX_DD_GATE_PCT)
+    re_ep.add_argument("--min-active-trading-pct", type=float, default=DEFAULT_MIN_ACTIVE_TRADING_PCT)
 
     ld = sub.add_parser("list-dates", help="List archived historical daily mining batches (newest-first).")
     ld.add_argument("--max-dd-gate", type=float, default=DEFAULT_MAX_DD_GATE_PCT)
@@ -854,6 +1330,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_compare(args)
     if args.command == "rebuild-dashboard":
         return _cmd_rebuild_dashboard(args)
+    if args.command == "rebacktest-epoch":
+        return _cmd_rebacktest_epoch(args)
     if args.command == "list-dates":
         return _cmd_list_dates(args)
     return 2

@@ -31,14 +31,14 @@ on:
         default: "1000"
         type: string
       start_date:
-        description: "Fixed benchmark start date YYYY-MM-DD (default: 2024-10-01)"
+        description: "Fixed monthly full-history benchmark start date YYYY-MM-DD (default: 2020-01-01)"
         required: false
-        default: "2024-10-01"
+        default: "2020-01-01"
         type: string
       end_date:
-        description: "Fixed benchmark end date YYYY-MM-DD (default: 2026-10-31)"
+        description: "Fixed monthly full-history benchmark end date YYYY-MM-DD (default: 2026-11-30)"
         required: false
-        default: "2026-10-31"
+        default: "2026-11-30"
         type: string
       batch_date:
         description: "Optional batch date YYYY-MM-DD (default: today UTC)"
@@ -62,7 +62,7 @@ concurrency:
 jobs:
   daily-beta-mining:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
         with:
@@ -99,8 +99,8 @@ jobs:
             echo "Invalid days: $DAYS" >&2
             exit 1
           fi
-          START_DATE="${INPUT_START_DATE:-2024-10-01}"
-          END_DATE="${INPUT_END_DATE:-2026-10-31}"
+          START_DATE="${INPUT_START_DATE:-2020-01-01}"
+          END_DATE="${INPUT_END_DATE:-2026-11-30}"
           if [[ ! "$START_DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
             echo "Invalid start_date: $START_DATE" >&2
             exit 1

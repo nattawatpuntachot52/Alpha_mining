@@ -10,7 +10,7 @@
   "settlement_unit": "USDT",
   "zone_high": 5000.0,
   "zone_low": 500.0,
-  "spacing_pct": 0.5572,
+  "spacing_pct": 0.6149,
   "spacing_spec": "atr_60_4.5_0.35_1.40",
   "spacing_mode": "atr_range",
   "tp_mode_label": "net_dyn",
@@ -40,6 +40,6 @@
     "fill_mode": "strict_cross"
   },
   "created_batch_date": "2026-12-01",
-  "updated_at_utc": "2026-12-01T13:24:34Z",
-  "spec_sha256": "sha256:aa97ce13299ddd2fc0972ee5f08dfdc6334363a50afde11610c0ebc5dba7d0de"
+  "updated_at_utc": "2026-12-08T17:25:02Z",
+  "spec_sha256": "sha256:df44e0befb49250afbfd70a76489c9a9039cada23dedc0d64c0331c0e5ee9c90"
 }

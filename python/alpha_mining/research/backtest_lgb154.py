@@ -480,6 +480,9 @@ def run_lgb154_backtest(
     def _cancel_all_buys() -> None:
         nonlocal max_pending_buy_f
         if pending_buys:
+            for ob in pending_buys.values():
+                if ob.group_id not in open_groups and ob.group_id not in recovery_groups:
+                    groups.pop(ob.group_id, None)
             pending_buys.clear()
             max_pending_buy_f = -math.inf
 
@@ -588,6 +591,8 @@ def run_lgb154_backtest(
             g.funding_open = ZERO
             _refresh_group_tp(g, cfg)
             open_groups.pop(gid, None)
+            if gid not in recovery_groups and all(o.group_id != gid for o in pending_buys.values()):
+                groups.pop(gid, None)
         open_qty_f = float(open_qty_total)
         open_cost_f = float(open_cost_total)
         _recompute_tp_bound()
@@ -895,6 +900,8 @@ def run_lgb154_backtest(
                             ob = pending_buys[oid]
                             if ob.price < cfg.low or ob.price > cfg.high or ob.price >= ask_d_chk - tick_d:
                                 pending_buys.pop(oid, None)
+                                if ob.group_id not in open_groups and ob.group_id not in recovery_groups:
+                                    groups.pop(ob.group_id, None)
                                 removed_b = True
                         if removed_b:
                             _recompute_order_bounds()
@@ -989,6 +996,8 @@ def run_lgb154_backtest(
                         ob = pending_buys[oid]
                         if ob.price < cfg.low or ob.price > cfg.high or ob.price >= ask_d_chk - tick_d:
                             pending_buys.pop(oid, None)
+                            if ob.group_id not in open_groups and ob.group_id not in recovery_groups:
+                                groups.pop(ob.group_id, None)
                             removed = True
                     if removed:
                         _recompute_order_bounds()
