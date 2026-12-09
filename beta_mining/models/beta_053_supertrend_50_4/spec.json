@@ -11,6 +11,11 @@
   "zone_high": 5000.0,
   "zone_low": 500.0,
   "spacing_pct": 0.2,
+  "spacing_spec": "fixed_0.2",
+  "spacing_mode": "fixed_pct",
+  "tp_mode_label": "profit_plus_commission",
+  "size_spec": "size_fixed_0.01",
+  "size_mode": "fixed_qty",
   "grid_levels_count": 1151,
   "initial_capital": 10000.0,
   "fill_mode": "strict_cross",
@@ -25,6 +30,8 @@
     "high": "5000.0",
     "low": "500.0",
     "spacing_pct": "0.2",
+    "spacing_spec": "fixed_0.2",
+    "tp_spec": "legacy_ppc",
     "order_quantity": "0.01",
     "max_position_quantity": "2.0",
     "max_notional_usdt": "10000.0",
@@ -33,6 +40,6 @@
     "fill_mode": "strict_cross"
   },
   "created_batch_date": "2026-11-26",
-  "updated_at_utc": "2026-11-26T08:43:34Z",
-  "spec_sha256": "sha256:26a00d9d222bfe42f190e3262451a1ec672faa00468f56906e8fa097d8b25756"
+  "updated_at_utc": "2026-12-08T16:33:28Z",
+  "spec_sha256": "sha256:8e7050b4074b5631b634a76c90aae087d2f3cfd52deef09cdfd63ca9a498b01b"
 }

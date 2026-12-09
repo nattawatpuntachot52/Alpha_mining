@@ -377,6 +377,18 @@ def collect_unified_portal_payload(
         for dt in all_dates[:14]
     ]
 
+    beta_top_list = list(beta_rank.get("top_ranked") or [])
+    beta_ref = beta_top_list[0] if beta_top_list else (beta_days[0] if beta_days else {})
+    beta_win_start = str(beta_ref.get("window_start_utc", ""))[:10]
+    beta_win_end = str(beta_ref.get("window_end_utc", ""))[:10]
+    beta_days_cov = int(round(float(beta_ref.get("days_covered", 0.0) or 0.0)))
+    if beta_win_start and beta_win_end and beta_days_cov > 0:
+        beta_window_badge = f"Full {beta_win_start} → {beta_win_end} ({beta_days_cov:,} วัน)"
+    elif beta_days_cov > 0:
+        beta_window_badge = f"Full Backtest · {beta_days_cov:,} วัน"
+    else:
+        beta_window_badge = "Full Backtest (Fixed Epoch)"
+
     return {
         "generated_at_utc": _now_utc_iso(),
         "latest_date": latest_overall,
@@ -398,7 +410,8 @@ def collect_unified_portal_payload(
             "total_trials": int(beta_rank.get("total_trials", 0)),
             "total_models": int(beta_rank.get("total_models", 0)),
             "qualified_count": int(beta_rank.get("qualified_count", 0)),
-            "leaders": [_slim_beta_item(r) for r in (beta_rank.get("top_ranked") or [])[:3]],
+            "window_badge": beta_window_badge,
+            "leaders": [_slim_beta_item(r) for r in beta_top_list[:3]],
         },
         "history": history,
     }
@@ -416,6 +429,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
 
     a_base = f"{a_pref}/daily/{a_latest}/dashboard.html" if a_latest else f"{a_pref}/index.html"
     b_base = f"{b_pref}/daily/{b_latest}/dashboard.html" if b_latest else f"{b_pref}/index.html"
+    b_win_badge = html.escape(str(beta.get("window_badge") or "Full Backtest (Fixed Epoch)"))
 
     return f"""<!DOCTYPE html>
 <html lang="th">
@@ -842,7 +856,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
           <div>
             <div class="cat-top">
               <span class="badge blue">BETA TRACK · ETH GRID</span>
-              <span class="mono" style="font-size:11.5px;color:var(--mut);">LGB154 · 1,000 วัน</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">LGB154 · {b_win_badge}</span>
             </div>
             <h3>ETH Grid — สร้างกระแสเงินสด</h3>
             <p class="cat-sub">ระบบกริดโซน 5000→500 วัด Realized Cashflow, Crash Stress และอัตราส่วน CF÷DD</p>
@@ -863,7 +877,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     <section class="lib-banner">
       <div class="lib-banner-l">
         <div class="lib-banner-t">ห้องสมุดโมเดล &amp; Dashboard รายโมเดล (Model Library)</div>
-        <div class="lib-banner-s">เจาะลึกโมเดลทุกตัวใน WriteTime Research Lab แบบเจาะจง — ดูกราฟ Equity vs Benchmark, Drawdown, Cashflow/Inventory, ตารางผลตอบแทนรายเดือน, IS vs OOS และเงื่อนไขสเปกครบชุด</div>
+        <div class="lib-banner-s">เจาะลึกโมเดลทุกตัวใน WriteTime Research Lab แบบเจาะจง — ดูกราฟ Equity vs Benchmark, Drawdown, Cashflow/Inventory, ตารางผลตอบแทนรายเดือน, IS/OOS (เฉพาะ Alpha), Full-Epoch Cashflow/DD (Beta) และเงื่อนไขสเปกครบชุด</div>
       </div>
       <a class="btn-pri" href="library.html">เปิดห้องสมุดโมเดลทั้งหมด →</a>
     </section>

@@ -14,6 +14,8 @@
   "spacing_spec": "fixed_0.40",
   "spacing_mode": "fixed_pct",
   "tp_mode_label": "net_dyn",
+  "size_spec": "size_fixed_0.01",
+  "size_mode": "fixed_qty",
   "grid_levels_count": 575,
   "initial_capital": 10000.0,
   "fill_mode": "strict_cross",
@@ -38,6 +40,6 @@
     "fill_mode": "strict_cross"
   },
   "created_batch_date": "2026-11-28",
-  "updated_at_utc": "2026-11-28T08:15:02Z",
-  "spec_sha256": "sha256:b4a62432441c7e7aa5732f7121325d97f00208aae8c4eabc192b4d14627a9dfe"
+  "updated_at_utc": "2026-12-08T16:41:51Z",
+  "spec_sha256": "sha256:0c4cef2ec921a873fcc249d8dbd850cb26c60d4e352021e53499e7ce099aaa9a"
 }
