@@ -328,6 +328,9 @@ def run_lgb154_backtest(
     opt = options or BacktestOptions()
     sig_prov: SignalProvider = signal_provider or HeikinAshiSignal(name="ha_1m")
     sig_prov.reset()
+    bind_funding = getattr(sig_prov, "bind_funding_rates", None)
+    if callable(bind_funding):
+        bind_funding(funding_rates_8h)
     is_sim_grid = bool(getattr(sig_prov, "is_simultaneous_grid", False))
     if spacing_provider is not None:
         spacing_provider.reset()

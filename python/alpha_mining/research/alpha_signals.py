@@ -51,12 +51,18 @@ class Series:
     c: tuple[float, ...]
     tf_ms: int
     v: tuple[float, ...] = ()
+    f: tuple[float, ...] = ()
 
     def __len__(self) -> int:
         return len(self.c)
 
     @staticmethod
-    def from_bars(bars: Sequence[Any], tf_ms: int) -> "Series":
+    def from_bars(
+        bars: Sequence[Any],
+        tf_ms: int,
+        *,
+        funding: Sequence[float] = (),
+    ) -> "Series":
         return Series(
             t=tuple(int(b.open_time_ms) for b in bars),
             o=tuple(float(b.open) for b in bars),
@@ -65,6 +71,7 @@ class Series:
             c=tuple(float(b.close) for b in bars),
             tf_ms=int(tf_ms),
             v=tuple(float(getattr(b, "volume", 0.0)) for b in bars),
+            f=tuple(float(x) for x in funding) if funding else (),
         )
 
     def truncate(self, n: int) -> "Series":
@@ -76,6 +83,7 @@ class Series:
             self.c[:n],
             self.tf_ms,
             self.v[:n] if self.v else (),
+            self.f[:n] if self.f else (),
         )
 
 
@@ -1080,6 +1088,61 @@ def sig_fluid_reynolds_breakout(s: Series, p: dict[str, Any], allow_long: bool, 
     return _mask_direction(desired, allow_long, allow_short)
 
 
+def sig_symbolic_gp(s: Series, p: dict[str, Any], allow_long: bool, allow_short: bool) -> list[int]:
+    """Evolved Symbolic / Genetic Programming directional signal formula (`symbolic_gp`).
+
+    Evaluates a complexity-capped (`depth<=3, nodes<=9`) causal expression tree over dimensionless
+    OHLCV + settled 8h Funding-Rate primitives (`-1` downside signal when score `<= -entry_th`,
+    `+1` upside signal when score `>= entry_th`, exiting to `0` on `exit_th` recovery or `max_hold`).
+    """
+    from ..ml.symbolic_gp import SymbolicGpError, canonicalize_tree, evaluate_gp_series, is_nontrivial_tree, parse_gp_dna
+
+    dna_raw = str(p.get("dna", "")).strip().lower()
+    if not dna_raw:
+        raise AlphaSpecError("symbolic_gp requires non-empty params['dna']")
+    try:
+        node = canonicalize_tree(parse_gp_dna(dna_raw))
+    except SymbolicGpError as exc:
+        raise AlphaSpecError(f"invalid symbolic_gp dna {dna_raw!r}: {exc}") from exc
+    if not is_nontrivial_tree(node, allow_funding=True):
+        raise AlphaSpecError(f"trivial symbolic_gp dna {dna_raw!r}")
+
+    entry_th = _p(p, "entry_th", 0.35)
+    exit_th = _p(p, "exit_th", 0.10)
+    max_hold = _p(p, "max_hold", 0, int)
+    if entry_th <= 0.0 or entry_th > 4.0:
+        raise AlphaSpecError(f"symbolic_gp entry_th must be in (0, 4], got {entry_th!r}")
+    if exit_th < -1.0 or exit_th >= entry_th:
+        raise AlphaSpecError(f"symbolic_gp exit_th ({exit_th!r}) must be < entry_th ({entry_th!r})")
+
+    scores = evaluate_gp_series(s.o, s.h, s.l, s.c, s.v, s.f, node_or_dna=node)
+    n = len(s)
+    desired = [0] * n
+    pos = 0
+    held = 0
+    for i, sc in enumerate(scores):
+        if pos == -1:
+            held += 1
+            if sc >= -exit_th or (max_hold > 0 and held >= max_hold):
+                pos = 0
+                held = 0
+        elif pos == 1:
+            held += 1
+            if sc <= exit_th or (max_hold > 0 and held >= max_hold):
+                pos = 0
+                held = 0
+
+        if pos == 0:
+            if allow_short and sc <= -entry_th:
+                pos = -1
+                held = 0
+            elif allow_long and sc >= entry_th:
+                pos = 1
+                held = 0
+        desired[i] = pos
+    return _mask_direction(desired, allow_long, allow_short)
+
+
 FAMILIES: dict[str, Callable[[Series, dict[str, Any], bool, bool], list[int]]] = {
     "momentum_roc": sig_momentum_roc,
     "ma_cross": sig_ma_cross,
@@ -1104,6 +1167,7 @@ FAMILIES: dict[str, Callable[[Series, dict[str, Any], bool, bool], list[int]]] =
     "damped_oscillator_reversion": sig_damped_oscillator_reversion,
     "thermo_entropy_regime": sig_thermo_entropy_regime,
     "fluid_reynolds_breakout": sig_fluid_reynolds_breakout,
+    "symbolic_gp": sig_symbolic_gp,
 }
 
 

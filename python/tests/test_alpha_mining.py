@@ -75,6 +75,7 @@ SAMPLE_PARAMS: dict[str, dict] = {
     "damped_oscillator_reversion": {"eq_period": 24, "atr_period": 14, "k": 1.0, "damping": 1.5, "z_entry": 1.5},
     "thermo_entropy_regime": {"window": 30, "entropy_max": 1.25, "drift_min": 0.15},
     "fluid_reynolds_breakout": {"fast": 8, "slow": 28, "visc_period": 20, "re_crit": 0.35},
+    "symbolic_gp": {"dna": "add-wick_4-tanh-ret_8", "entry_th": 0.35, "exit_th": 0.10, "max_hold": 18},
 }
 
 

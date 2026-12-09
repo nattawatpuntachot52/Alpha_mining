@@ -43,6 +43,7 @@ _FAMILY_LABELS = {
     "damped_oscillator_reversion": "Hooke Spring",
     "thermo_entropy_regime": "Thermo Entropy",
     "fluid_reynolds_breakout": "Reynolds Flow",
+    "symbolic_gp": "Symbolic GP",
 }
 
 _DIR_LABELS = {
@@ -112,6 +113,13 @@ def humanize_alpha_model(row: dict[str, Any]) -> str:
         ef = _FAMILY_LABELS.get(str(params.get("entry_family", "")), str(params.get("entry_family", ""))[:10])
         if gf and ef:
             strat = f"Combo ({gf} → {ef})"
+    elif fam == "symbolic_gp" and params.get("dna"):
+        from ..ml.symbolic_gp import SymbolicGpError, format_gp_formula
+
+        try:
+            strat = f"GP [{format_gp_formula(str(params['dna']), compact=True)}]"
+        except SymbolicGpError:
+            strat = "Symbolic GP"
     elif fam == "momentum_roc" and "lookback" in params:
         strat = f"Momentum {params['lookback']}"
     elif fam == "donchian_breakout" and "entry" in params and "exit" in params:
@@ -190,6 +198,15 @@ def humanize_beta_signal(signal_name: str, model_id: str = "") -> str:
         parts = low.split("_")
         if len(parts) == 5:
             return f"RSI({parts[2]}) Trend"
+    if low.startswith("gp_"):
+        gp_parts = low.split("_", 3)
+        if len(gp_parts) == 4 and gp_parts[3]:
+            from ..ml.symbolic_gp import SymbolicGpError, format_gp_formula
+
+            try:
+                return f"GP({format_gp_formula(gp_parts[3], compact=True)})"
+            except SymbolicGpError:
+                return "Symbolic GP"
     return s
 
 

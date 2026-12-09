@@ -1462,6 +1462,11 @@ class TimeframeSignalAdapter:
         self._v = 0.0
         self._last_signal = 0
 
+    def bind_funding_rates(self, funding_rates_8h: Mapping[int, float] | None) -> None:
+        bind_fn = getattr(self._inner, "bind_funding_rates", None)
+        if callable(bind_fn):
+            bind_fn(funding_rates_8h)
+
     def on_closed_bar(self, bar: Bar) -> int:
         bucket = (int(bar.open_time_ms) // self._tf_ms) * self._tf_ms
         if self._cur_bucket is not None and bucket != self._cur_bucket:
@@ -1506,6 +1511,88 @@ class TimeframeSignalAdapter:
             self._cur_bucket = None
 
         return self._last_signal
+
+
+class SymbolicGpGridSignal:
+    """Evolved Symbolic / Genetic Programming closed-bar Grid Signal (`gp_<buy_th>_<sell_th>_<dna>`).
+
+    Evaluates a complexity-capped (`depth<=3, nodes<=9`) causal expression tree over dimensionless
+    OHLCV + settled 8h Funding-Rate primitives:
+    - Score `>= buy_th`  -> `+1` (GREEN: arm BUY grid orders in healthy/oversold absorption regimes)
+    - Score `<= -sell_th` -> `-1` (RED: pause BUYs against falling knives & arm profitable TP SELLs)
+    - Hysteresis band `(-sell_th, buy_th)` preserves current `+1/-1` state so TP sells stay active.
+    """
+
+    def __init__(
+        self,
+        buy_th: float,
+        sell_th: float,
+        dna: str,
+        *,
+        name: str | None = None,
+    ) -> None:
+        from ..ml.symbolic_gp import StreamingGpEvaluator, canonicalize_tree, is_nontrivial_tree, parse_gp_dna
+
+        if not (math.isfinite(buy_th) and math.isfinite(sell_th)) or buy_th < 0.0 or sell_th < 0.0:
+            raise ValueError(f"SymbolicGpGridSignal thresholds must be finite >= 0: buy={buy_th!r}, sell={sell_th!r}")
+        if buy_th > 3.0 or sell_th > 3.0:
+            raise ValueError(f"SymbolicGpGridSignal thresholds must be <= 3.0: buy={buy_th!r}, sell={sell_th!r}")
+        node = canonicalize_tree(parse_gp_dna(dna))
+        if not is_nontrivial_tree(node, allow_funding=True):
+            raise ValueError(f"trivial or invalid Symbolic GP tree DNA: {dna!r}")
+        self.buy_th = float(buy_th)
+        self.sell_th = float(sell_th)
+        self.dna = node.to_dna()
+        self._eval = StreamingGpEvaluator(node)
+        self._name = name or f"gp_{self.buy_th:g}_{self.sell_th:g}_{self.dna}"
+        self._funding_sorted: list[tuple[int, float]] = []
+        self._fund_idx = 0
+        self._cur_funding = 0.0
+        self._state = 1
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def bind_funding_rates(self, funding_rates_8h: Mapping[int, float] | None) -> None:
+        if not funding_rates_8h:
+            self._funding_sorted = []
+        else:
+            self._funding_sorted = sorted(
+                (int(ts), float(rate))
+                for ts, rate in funding_rates_8h.items()
+                if math.isfinite(float(rate))
+            )
+        self._fund_idx = 0
+        self._cur_funding = 0.0
+
+    def reset(self) -> None:
+        self._eval.reset()
+        self._fund_idx = 0
+        self._cur_funding = 0.0
+        self._state = 1
+
+    def on_closed_bar(self, bar: Bar) -> int:
+        # Advance funding pointer causally: strictly settled funding_ts <= bar.close_time_ms
+        n_f = len(self._funding_sorted)
+        close_ms = int(bar.close_time_ms)
+        while self._fund_idx < n_f and self._funding_sorted[self._fund_idx][0] <= close_ms:
+            self._cur_funding = self._funding_sorted[self._fund_idx][1]
+            self._fund_idx += 1
+
+        score = self._eval.step(
+            float(bar.open),
+            float(bar.high),
+            float(bar.low),
+            float(bar.close),
+            float(bar.volume),
+            self._cur_funding,
+        )
+        if score <= -self.sell_th:
+            self._state = -1
+        elif score >= self.buy_th:
+            self._state = 1
+        return self._state
 
 
 def parse_beta_model_spec_full(
@@ -1674,6 +1761,10 @@ def create_signal_provider(spec: str) -> SignalProvider:
         parts = key.split("_")
         if len(parts) == 5:
             return MultiTfMacroBrakeSignal(int(parts[2]), int(parts[3]), int(parts[4]), name=key)
+    if key.startswith("gp_"):
+        parts = key.split("_", 3)
+        if len(parts) == 4 and parts[3]:
+            return SymbolicGpGridSignal(float(parts[1]), float(parts[2]), parts[3], name=key)
     raise ValueError(
         f"unknown signal spec {spec!r}; try one of: pure_grid, ha_1m, ema_9_21, "
         "rsi_reversion, rsi_trend, supertrend_10_3, kalman_er_30_0.55, vwap_z_60_-0.6_0.4, "

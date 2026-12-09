@@ -132,6 +132,7 @@ _ALPHA_SIGNAL_EXPLAINERS: dict[str, str] = {
     "damped_oscillator_reversion": "ฟิสิกส์กฎของฮุค: จำลองแรงดึงกลับสปริงแบบหน่วง F = -k·x - c·v รอบสมดุล EMA เพื่อจับจังหวะดีดกลับ",
     "thermo_entropy_regime": "ฟิสิกส์อุณหพลศาสตร์: วัด Shannon Entropy ของการกระจาย Return เพื่อเข้าเทรดเฉพาะช่วงตลาดมีระเบียบ (Entropy ต่ำ)",
     "fluid_reynolds_breakout": "ฟิสิกส์พลศาสตร์ของไหล: วัดเลขเรย์โนลด์ (แรงเฉื่อย EMA / ความหนืดของราคา) จับจังหวะทะลุจากไซด์เวย์สู่การไหล Laminar",
+    "symbolic_gp": "วิวัฒนาการสมการสัญญาณอัตโนมัติ (Symbolic GP Expression Tree, depth≤3, nodes≤9): ผสมตัวแปรดิบไร้มิติ (Return/ATR, Vol Ratio, Volume Surge, Wick Imbalance, Body Efficiency, Settled Funding Z) เพื่อค้นหาจุดเข้า-ออกสัญญาณทิศทางแบบ Causal",
 }
 
 
@@ -171,6 +172,16 @@ def _explain_beta_signal(sig_name: str) -> str:
         return f"Supertrend ({sig_name}): ใช้แถบ ATR Trend กรองทิศทางก่อนวางกริด"
     if k in {"ha_1m", "ha", "baseline"}:
         return "Heikin-Ashi: แปลงแท่งเทียนเป็น Heikin-Ashi เพื่อกรองแนวโน้มระยะสั้น"
+    if k.startswith("gp_"):
+        gp_parts = k.split("_", 3)
+        if len(gp_parts) == 4 and gp_parts[3]:
+            from ..ml.symbolic_gp import SymbolicGpError, format_gp_formula
+
+            try:
+                f_txt = format_gp_formula(gp_parts[3], compact=False)
+                return f"วิวัฒนาการสมการ Symbolic GP: S = {f_txt} (เปิดรับซื้อเมื่อ S ≥ {gp_parts[1]}, พักรับมีด/ตั้งขาย TP เมื่อ S ≤ -{gp_parts[2]})"
+            except SymbolicGpError:
+                pass
     return f"Signal ({sig_name}): คำนวณจากแท่งเทียนปิดล่าสุดแบบ Causal (ไม่มองอนาคต)"
 
 
@@ -181,6 +192,14 @@ def _describe_alpha_details(spec: dict[str, Any], metrics: dict[str, Any]) -> di
     direction = _DIR_LABELS.get(str(spec.get("direction") or metrics.get("direction") or ""), str(spec.get("direction") or ""))
     params = spec.get("params") if isinstance(spec.get("params"), dict) else {}
     param_str = ", ".join(f"{k}={v}" for k, v in params.items()) if params else "ค่ามาตรฐาน"
+    if fam == "symbolic_gp" and params.get("dna"):
+        from ..ml.symbolic_gp import SymbolicGpError, format_gp_formula
+
+        try:
+            f_txt = format_gp_formula(str(params["dna"]), compact=False)
+            param_str = f"S = {f_txt}, entry_th={params.get('entry_th', 0.35)}, exit_th={params.get('exit_th', 0.10)}, max_hold={params.get('max_hold', 0)}"
+        except SymbolicGpError:
+            pass
     sl = spec.get("sl_pct")
     tp = spec.get("tp_pct")
     ts = spec.get("time_stop_bars")
@@ -255,6 +274,14 @@ def _describe_alpha_conditions(spec: dict[str, Any], metrics: dict[str, Any]) ->
     direction = _DIR_LABELS.get(str(spec.get("direction") or metrics.get("direction") or ""), str(spec.get("direction") or ""))
     params = spec.get("params") if isinstance(spec.get("params"), dict) else {}
     param_str = ", ".join(f"{k}={v}" for k, v in params.items()) if params else "ค่ามาตรฐาน"
+    if fam == "symbolic_gp" and params.get("dna"):
+        from ..ml.symbolic_gp import SymbolicGpError, format_gp_formula
+
+        try:
+            f_txt = format_gp_formula(str(params["dna"]), compact=False)
+            param_str = f"S = {f_txt}, entry_th={params.get('entry_th', 0.35)}, exit_th={params.get('exit_th', 0.10)}, max_hold={params.get('max_hold', 0)}"
+        except SymbolicGpError:
+            pass
     sl = spec.get("sl_pct")
     tp = spec.get("tp_pct")
     ts = spec.get("time_stop_bars")

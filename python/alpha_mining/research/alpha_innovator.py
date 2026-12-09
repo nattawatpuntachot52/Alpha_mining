@@ -13,15 +13,125 @@ from __future__ import annotations
 from collections import Counter
 from typing import Iterator
 
-from ..ml.surrogate_search import build_alpha_surrogate_from_store, extract_alpha_features
+from ..ml.surrogate_search import (
+    alpha_quality_and_pass,
+    build_alpha_surrogate_from_store,
+    extract_alpha_features,
+)
+from ..ml.symbolic_gp import evolve_gp_formulas, format_gp_formula
 from .alpha_spec import AlphaSpec, parse_spec
 from .alpha_store import AlphaModelStore
+
+
+def _extract_historical_alpha_gp_records(
+    store: AlphaModelStore,
+    symbol: str,
+) -> tuple[list[tuple[str, float]], set[str]]:
+    """Extract `(dna, oos_quality)` and mined DNA set for `symbolic_gp` trials in AlphaModelStore."""
+    import json
+
+    records: list[tuple[str, float]] = []
+    mined_dnas: set[str] = set()
+    catalog = store.load_catalog()
+    for mid, info in (catalog.get("models") or {}).items():
+        if str(info.get("family", "")) != "symbolic_gp":
+            continue
+        sp_path = store.models_dir / mid / "spec.json"
+        m_path = store.models_dir / mid / "latest_metrics.json"
+        dna = ""
+        if sp_path.is_file():
+            try:
+                sp = json.loads(sp_path.read_text(encoding="utf-8"))
+                dna = str((sp.get("params") or {}).get("dna", "")).strip().lower()
+            except OSError:
+                dna = ""
+        if not dna:
+            continue
+        if str(info.get("symbol", "")).upper() == symbol.upper():
+            mined_dnas.add(dna)
+        if m_path.is_file():
+            try:
+                lm = json.loads(m_path.read_text(encoding="utf-8"))
+                qual, _p = alpha_quality_and_pass(lm)
+                # Bonus weight when matching the target symbol & short_only downside-protection mode
+                if str(info.get("symbol", "")).upper() == symbol.upper():
+                    qual += 0.15
+                if str(info.get("direction", "")) == "short_only":
+                    qual += 0.10
+                records.append((dna, qual))
+            except OSError:
+                pass
+    return records, mined_dnas
+
+
+def _build_evolved_gp_alpha_specs(
+    store: AlphaModelStore,
+    symbol: str,
+    preferred_tfs: tuple[str, ...],
+    mined_keys: set[str],
+    count: int = 24,
+) -> list[AlphaSpec]:
+    """Evolve Symbolic GP directional signal formulas (`short_only` downside hedge timing + `long_short` / `long_only`)."""
+    allow_funding = symbol.upper() in {"ETHUSDT", "NASDAQ"}
+    hist_records, mined_dnas = _extract_historical_alpha_gp_records(store, symbol)
+    total_trials = int((store.load_catalog().get("total_trials") or 0))
+    trees = evolve_gp_formulas(
+        hist_records,
+        count,
+        allow_funding=allow_funding,
+        exclude_dnas=mined_dnas,
+        seed_tag=f"alpha_{symbol}_{total_trials}_{len(mined_keys)}",
+    )
+    tfs = list(dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m"]))
+    # Prioritize downside-protection timing (`short_only`) alongside `long_short` and `long_only`
+    dir_cycle = ("short_only", "short_only", "long_short", "long_only")
+    th_cycle: tuple[tuple[float, float, int], ...] = (
+        (0.35, 0.10, 0),
+        (0.45, 0.12, 18),
+        (0.30, 0.08, 24),
+        (0.50, 0.15, 0),
+    )
+    out: list[AlphaSpec] = []
+    for i, tree in enumerate(trees):
+        dna = tree.to_dna()
+        tf = tfs[i % len(tfs)]
+        direction = dir_cycle[i % len(dir_cycle)]
+        entry_th, exit_th, max_hold = th_cycle[i % len(th_cycle)]
+        formula_str = format_gp_formula(tree)
+        mode_note = (
+            "Downside Hedge Signal Timing (-1 downside / 0 flat)"
+            if direction == "short_only"
+            else ("Upside Signal Timing (+1 upside / 0 flat)" if direction == "long_only" else "Bidirectional Symbolic GP Signal Timing")
+        )
+        spec = parse_spec(
+            {
+                "symbol": symbol,
+                "timeframe": tf,
+                "family": "symbolic_gp",
+                "params": {
+                    "dna": dna,
+                    "entry_th": entry_th,
+                    "exit_th": exit_th,
+                    "max_hold": max_hold,
+                },
+                "direction": direction,
+                "theme": "innov_symbolic_gp_downside" if direction == "short_only" else "innov_symbolic_gp",
+                "hypothesis": (
+                    f"{mode_note} on {symbol} {tf}: score={formula_str} "
+                    f"(entry_th={entry_th}, exit_th={exit_th}, max_hold={max_hold}; "
+                    f"nodes={tree.node_count}, depth={tree.depth})."
+                ),
+            }
+        )
+        if spec.key() not in mined_keys:
+            out.append(spec)
+    return out
 
 
 def _candidate_stream_for_symbol(symbol: str, preferred_tfs: tuple[str, ...]) -> Iterator[AlphaSpec]:
     """Deterministic, open-ended generator of Signal-only AlphaSpecs (`sl=0, tp=0, time_stop=0`)."""
     tfs = list(dict.fromkeys([*preferred_tfs, "1h", "4h", "30m", "15m", "1d", "5m"]))
-    dirs_for_sym = ("long_only", "long_short") if symbol in {"XAUUSD", "NASDAQ"} else ("long_short", "long_only")
+    dirs_for_sym = ("short_only", "long_short", "long_only")
 
     # 1. Interleaved round-robin streams across all novel & compositional mechanisms
     streams: list[list[AlphaSpec]] = []
@@ -319,22 +429,39 @@ def generate_novel_alpha_specs(
         if ranker.is_ready:
             surrogate = ranker
 
+    gp_specs = _build_evolved_gp_alpha_specs(store, symbol, preferred_tfs, mined_keys, count=max(12, quota * 2))
+
     if surrogate is None:
         picked: list[AlphaSpec] = []
-        for spec in _candidate_stream_for_symbol(symbol, preferred_tfs):
+        # Interleave evolved Symbolic GP formulas with deterministic mechanisms during cold-start
+        gp_iter = iter(gp_specs)
+        det_iter = _candidate_stream_for_symbol(symbol, preferred_tfs)
+        turn = 0
+        while len(picked) < quota:
+            turn += 1
+            spec = next(gp_iter, None) if (turn % 3 == 1) else None
+            if spec is None:
+                spec = next(det_iter, None)
+            if spec is None:
+                spec = next(gp_iter, None)
+            if spec is None:
+                break
             k = spec.key()
             if k in mined_keys:
                 continue
             mined_keys.add(k)
             picked.append(spec)
-            if len(picked) >= quota:
-                break
         return picked
 
-    # Gather a diverse unmined candidate window and select via UCB + intra-round diversity
+    # Gather a diverse unmined candidate window (seeding evolved Symbolic GP formulas first) and select via UCB + diversity
     pool_cap = min(750, max(240, quota * 25))
     pool: list[AlphaSpec] = []
     seen_pool: set[str] = set()
+    for spec in gp_specs:
+        k = spec.key()
+        if k not in mined_keys and k not in seen_pool:
+            seen_pool.add(k)
+            pool.append(spec)
     for spec in _candidate_stream_for_symbol(symbol, preferred_tfs):
         k = spec.key()
         if k in mined_keys or k in seen_pool:
@@ -348,6 +475,10 @@ def generate_novel_alpha_specs(
         spec.key(): surrogate.predict(extract_alpha_features(spec)).ucb_score
         for spec in pool
     }
+    mined_fam_dir: Counter[tuple[str, str]] = Counter(
+        (str(info.get("family", "")), str(info.get("direction", "")))
+        for info in (catalog.get("models") or {}).values()
+    )
     fam_counts: Counter[str] = Counter()
     tf_counts: Counter[str] = Counter()
     dir_counts: Counter[str] = Counter()
@@ -360,12 +491,19 @@ def generate_novel_alpha_specs(
         best_score = float("inf")
         for idx, spec in enumerate(remaining):
             k = spec.key()
+            novel_bonus = 0.0
+            if mined_fam_dir[(spec.family, spec.direction)] < 5:
+                if spec.family == "symbolic_gp" and spec.direction == "short_only" and dir_counts["short_only"] == 0:
+                    novel_bonus = 12.0
+                elif fam_counts[spec.family] == 0:
+                    novel_bonus = 8.0
             score = (
                 12.0 * combo_counts[(spec.family, spec.timeframe)]
                 + 6.0 * fam_counts[spec.family]
                 + 3.0 * tf_counts[spec.timeframe]
                 + 1.5 * dir_counts[spec.direction]
                 - 4.0 * ucb_by_key[k]
+                - novel_bonus
                 + idx * 1e-6
             )
             if score < best_score:
