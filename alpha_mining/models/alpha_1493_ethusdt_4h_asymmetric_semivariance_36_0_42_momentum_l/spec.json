@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1493_ethusdt_4h_asymmetric_semivariance_36_0_42_momentum_l",
+  "trial_number": 1493,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"asymmetric_semivariance\",\"params\":{\"mode\":\"momentum\",\"skew_thresh\":0.42,\"window\":36},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "4h",
+  "family": "asymmetric_semivariance",
+  "params": {
+    "window": 36,
+    "skew_thresh": 0.42,
+    "mode": "momentum"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_semivariance_skew",
+  "hypothesis": "Signal-only realized semivariance skew (36b, thresh=0.42, momentum) on ETHUSDT 4h.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-09",
+  "updated_at_utc": "2026-12-09T04:15:42Z",
+  "spec_sha256": "sha256:737cdfc5f2bb7de2815dd5b1473eb0043b813f422dc7cd88fc30926d4c43f086"
+}

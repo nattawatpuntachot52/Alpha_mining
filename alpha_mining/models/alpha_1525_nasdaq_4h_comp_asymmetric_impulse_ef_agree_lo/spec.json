@@ -1,0 +1,39 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1525_nasdaq_4h_comp_asymmetric_impulse_ef_agree_lo",
+  "trial_number": 1525,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"agree\",\"entry_family\":\"impulse_efficiency\",\"entry_params\":{\"er_threshold\":0.72,\"hold_bars\":10,\"k\":3,\"mode\":\"continuation\",\"w\":20,\"z_threshold\":1.8},\"gate_family\":\"asymmetric_semivariance\",\"gate_params\":{\"mode\":\"momentum\",\"skew_thresh\":0.24,\"window\":36}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "4h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "asymmetric_semivariance",
+    "gate_params": {
+      "window": 36,
+      "skew_thresh": 0.24,
+      "mode": "momentum"
+    },
+    "entry_family": "impulse_efficiency",
+    "entry_params": {
+      "k": 3,
+      "w": 20,
+      "z_threshold": 1.8,
+      "er_threshold": 0.72,
+      "hold_bars": 10,
+      "mode": "continuation"
+    },
+    "combine": "agree"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (asymmetric_semivariance [agree] impulse_efficiency) on NASDAQ 4h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-09",
+  "updated_at_utc": "2026-12-09T04:15:45Z",
+  "spec_sha256": "sha256:39e0da2842c2a1b5b293fb5b66d9d4ae5f66b17adce9d19428e49d52978fef37"
+}
