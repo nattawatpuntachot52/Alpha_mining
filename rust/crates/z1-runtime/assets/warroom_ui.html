@@ -3299,7 +3299,18 @@
       m.className = "kath-meta";
       m.textContent = item.meta || (item.role === "user" ? "OWNER" : "KATHERINE");
       var b = document.createElement("div");
-      b.textContent = item.content;
+      if (item.role === "assistant") {
+        String(item.content || "").replace(/\r\n/g, "\n").split("\n").forEach(function (ln) {
+          var t = ln.trim();
+          if (!t || /^[-*_]{3,}$/.test(t)) return;
+          var p = document.createElement("div");
+          p.style.marginBottom = "4px";
+          p.textContent = t.replace(/^#{1,4}\s+/, "").replace(/^[-*]\s+/, "• ").replace(/\*\*/g, "").replace(/`/g, "");
+          b.appendChild(p);
+        });
+      } else {
+        b.textContent = item.content;
+      }
       el.appendChild(m);
       el.appendChild(b);
       box.appendChild(el);

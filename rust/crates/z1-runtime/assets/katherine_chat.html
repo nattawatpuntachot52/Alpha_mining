@@ -196,11 +196,25 @@
   }
   .msg {
     max-width: 88%;
-    padding: 10px 13px;
+    padding: 11px 14px;
     border-radius: 10px;
-    white-space: pre-wrap;
     word-break: break-word;
+    line-height: 1.65;
   }
+  .msg-body { display: flex; flex-direction: column; gap: 6px; }
+  .md-p { margin: 0; }
+  .md-h { font-weight: 700; font-size: 13.8px; color: var(--ion-cyan); margin-top: 4px; }
+  .md-li { display: flex; gap: 7px; align-items: flex-start; padding-left: 2px; }
+  .md-bullet { color: #c084fc; font-weight: 700; flex: 0 0 auto; min-width: 14px; }
+  .md-code {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: rgba(0, 240, 255, 0.1);
+    color: #bae6fd;
+  }
+  .md-hr { border: none; border-top: 1px solid rgba(255, 255, 255, 0.1); margin: 4px 0; }
   .msg.user {
     align-self: flex-end;
     background: rgba(0, 240, 255, 0.12);
@@ -333,7 +347,7 @@
       <div class="avatar">K</div>
       <div>
         <div class="title">Katherine · Plan Z1 Advisory &amp; Research</div>
-        <div class="subtitle">LOCAL OLLAMA LOOPBACK · OVCA BRAIN · VISION · DOCUMENT RAG · 0 PAID API</div>
+        <div class="subtitle">LOCAL LLAMA.CPP LOOPBACK · OVCA BRAIN · VISION · DOCUMENT RAG · 0 PAID API</div>
       </div>
     </div>
     <div class="badges">
@@ -371,9 +385,9 @@
   </section>
 
   <div class="quick-bar">
-    <button class="chip" type="button" data-prompt="สรุปสถานะพอร์ต กำไรรายสัปดาห์ (weekly_realized_cf) และความเสี่ยงตอนนี้จาก bot_ledger ให้หน่อย">สรุปพอร์ต + กำไรรายสัปดาห์</button>
-    <button class="chip" type="button" data-prompt="เช็กสถานะพอร์ตและ Exposure ตอนนี้เทียบกับหลักปรัชญา 4 ชั้นและกฎ O1-O15 จาก OVCA Brain ให้หน่อย">เช็กพอร์ตเทียบกฎ O1–O15</button>
-    <button class="chip" type="button" data-prompt="ตอนนี้ Entry Gate บอกอะไร และทำไมบอทถึงเข้าหรือไม่เข้าออเดอร์เพิ่ม">เช็ก Entry Gate / Signal</button>
+    <button class="chip" type="button" data-prompt="สรุปสถานะพอร์ต กำไรรายสัปดาห์ และความเสี่ยงตอนนี้ให้หน่อย">สรุปพอร์ต + กำไรรายสัปดาห์</button>
+    <button class="chip" type="button" data-prompt="เช็กสถานะพอร์ตตอนนี้เทียบกับหลักปรัชญา 4 ชั้นและกฎ O1-O15 จาก OVCA Brain แบบสั้นกระชับให้หน่อย">เช็กพอร์ตเทียบกฎ O1–O15</button>
+    <button class="chip" type="button" data-prompt="ตอนนี้ประตูเข้าออเดอร์และสัญญาณบอกอะไร ทำไมบอทถึงเข้าหรือไม่เข้าออเดอร์เพิ่ม">เช็กสัญญาณ &amp; ประตูเข้าออเดอร์</button>
     <button class="chip" type="button" data-prompt="ช่วยสรุปประเด็นสำคัญจากเอกสารที่พี่อัปโหลดไว้ใน RAG และเทียบกับแผน Plan Z1 ให้หน่อย">สรุปเอกสาร RAG</button>
   </div>
 
@@ -537,6 +551,88 @@
     $("rememberText").focus();
   }
 
+  function appendInlineClean(parent, text) {
+    // 100% XSS-safe DOM inline renderer: converts **bold** and `code` without innerHTML.
+    var re = /(\*\*[^*]+?\*\*|`[^`]+?`)/g;
+    var last = 0;
+    var m;
+    while ((m = re.exec(text)) !== null) {
+      if (m.index > last) {
+        parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+      }
+      var tok = m[0];
+      if (tok.startsWith("**") && tok.endsWith("**")) {
+        var strong = document.createElement("strong");
+        strong.textContent = tok.slice(2, -2);
+        parent.appendChild(strong);
+      } else if (tok.startsWith("`") && tok.endsWith("`")) {
+        var code = document.createElement("code");
+        code.className = "md-code";
+        code.textContent = tok.slice(1, -1);
+        parent.appendChild(code);
+      }
+      last = m.index + tok.length;
+    }
+    if (last < text.length) {
+      parent.appendChild(document.createTextNode(text.slice(last)));
+    }
+  }
+
+  function renderCleanMessage(container, rawText) {
+    container.className = "msg-body";
+    var lines = String(rawText || "").replace(/\r\n/g, "\n").split("\n");
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i].trim();
+      if (!line) continue;
+      if (/^[-*_]{3,}$/.test(line)) {
+        var hr = document.createElement("hr");
+        hr.className = "md-hr";
+        container.appendChild(hr);
+        continue;
+      }
+      var hMatch = line.match(/^#{1,4}\s+(.+)$/);
+      if (hMatch) {
+        var h = document.createElement("div");
+        h.className = "md-h";
+        appendInlineClean(h, hMatch[1].replace(/\*\*/g, ""));
+        container.appendChild(h);
+        continue;
+      }
+      var ulMatch = line.match(/^[-*•]\s+(.+)$/);
+      if (ulMatch) {
+        var row = document.createElement("div");
+        row.className = "md-li";
+        var bul = document.createElement("span");
+        bul.className = "md-bullet";
+        bul.textContent = "•";
+        var txt = document.createElement("span");
+        appendInlineClean(txt, ulMatch[1]);
+        row.appendChild(bul);
+        row.appendChild(txt);
+        container.appendChild(row);
+        continue;
+      }
+      var olMatch = line.match(/^(\d+[.)])\s+(.+)$/);
+      if (olMatch) {
+        var oRow = document.createElement("div");
+        oRow.className = "md-li";
+        var num = document.createElement("span");
+        num.className = "md-bullet";
+        num.textContent = olMatch[1];
+        var oTxt = document.createElement("span");
+        appendInlineClean(oTxt, olMatch[2]);
+        oRow.appendChild(num);
+        oRow.appendChild(oTxt);
+        container.appendChild(oRow);
+        continue;
+      }
+      var p = document.createElement("p");
+      p.className = "md-p";
+      appendInlineClean(p, line);
+      container.appendChild(p);
+    }
+  }
+
   function renderMessages() {
     var box = $("chatBox");
     box.textContent = "";
@@ -547,7 +643,7 @@
       meta.className = "msg-meta";
       meta.textContent = "KATHERINE · LOCAL ADVISORY · OVCA BRAIN + VISION + RAG (0 PAID API)";
       var body = document.createElement("div");
-      body.textContent = "สวัสดีค่ะพี่ หนูพร้อมดูแลพอร์ต Plan Z1 และคุยไอเดียเทรดแบบ Local (0 paid API) แล้วนะคะ ตอนนี้หนูเชื่อม Read-Only Recall กับ OVCA Brain (กฎ 4 ชั้น + O1–O15), อ่านเอกสารผ่าน Document RAG, และดูรูปกราฟผ่าน Vision (กด Ctrl+V วางรูปได้ทันที) ได้แล้วค่ะ — ประวัติแชทนี้เก็บชั่วคราวในเบราว์เซอร์ ถ้ามีข้อสรุปไหนอยากให้หนูจำถาวร พี่กดปุ่ม \"🧠 จำลง Brain\" ใต้ข้อความได้เลยนะคะ";
+      renderCleanMessage(body, "สวัสดีค่ะพี่ หนูพร้อมดูแลพอร์ต Plan Z1 และคุยไอเดียเทรดแบบ Local (0 paid API) แล้วนะคะ ตอนนี้หนูเชื่อม Read-Only Recall กับ OVCA Brain (กฎ 4 ชั้น + O1–O15), อ่านเอกสารผ่าน Document RAG, และดูรูปกราฟผ่าน Vision (กด Ctrl+V วางรูปได้ทันที) ได้แล้วค่ะ — ประวัติแชทนี้เก็บชั่วคราวในเบราว์เซอร์ ถ้ามีข้อสรุปไหนอยากให้หนูจำถาวร พี่กดปุ่ม \"🧠 จำลง Brain\" ใต้ข้อความได้เลยนะคะ");
       intro.appendChild(meta);
       intro.appendChild(body);
       box.appendChild(intro);
@@ -577,7 +673,11 @@
       }
 
       var body = document.createElement("div");
-      body.textContent = item.content;
+      if (item.role === "assistant") {
+        renderCleanMessage(body, item.content);
+      } else {
+        body.textContent = item.content;
+      }
       el.appendChild(body);
 
       if (item.role === "assistant" || item.role === "user") {

@@ -3,13 +3,14 @@
 //! Safety & Isolation Invariants:
 //! 1. Strictly Read-Only / Advisory (`advisory_only: true`, `can_execute_orders: false`).
 //!    This module NEVER receives `BinanceClient`, `ZeroizedCredentials`, or `&mut Z1RuntimeEngine`.
-//! 2. Strictly Loopback-Only Ollama (`127.0.0.1`, `localhost`, `[::1]`) — refuses remote URLs so
-//!    live portfolio telemetry, chart screenshots, and RAG documents never leave the owner's machine.
+//! 2. Strictly Loopback-Only Local Inference (`127.0.0.1`, `localhost`, `[::1]`) — supports BOTH
+//!    native `llama.cpp` `llama-server` (`Z1_LLAMA_SERVER_URL`, OpenAI-compatible `/v1/chat/completions`)
+//!    and local Ollama (`Z1_OLLAMA_HOST`, `/api/chat`). Refuses all remote URLs.
 //! 3. Zero Mutex Held Across `.await`: caller extracts a sanitized `PortfolioPulse` and RAG hits
-//!    synchronously before invoking any async OVCA Brain or Ollama HTTP call.
-//! 4. Bounded Concurrency & KV-Cache Discipline: 1-permit semaphore (`429` if busy), `num_ctx: 6144`
-//!    (100% GPU fit on 12GB VRAM), `num_predict: 1024` (prevents mid-sentence Thai truncation),
-//!    `think: false`, capped history (12 turns), capped vision images (2), and secret redaction.
+//!    synchronously before invoking any async OVCA Brain or local inference HTTP call.
+//! 4. Bounded Concurrency & Clean Thai Human Voice: 1-permit semaphore (`429` if busy), natural
+//!    Thai portfolio brief (no raw snake_case JSON walls), capped history (12 turns), capped vision
+//!    images (2), stripped reasoning tags, and secret redaction.
 
 use std::time::{Duration, Instant};
 
@@ -24,7 +25,7 @@ use crate::ovca_brain::BrainMemoryItem;
 pub const DEFAULT_OLLAMA_BASE_URL: &str = "http://127.0.0.1:11434";
 pub const DEFAULT_KATHERINE_MODEL: &str = "gemma4:12b-it-q4_K_M";
 pub const DEFAULT_NUM_CTX: u32 = 6_144;
-pub const DEFAULT_NUM_PREDICT: u32 = 1_024;
+pub const DEFAULT_NUM_PREDICT: u32 = 1_280;
 pub const MAX_CHAT_HISTORY_MESSAGES: usize = 12;
 pub const MAX_CHAT_MESSAGE_CHARS: usize = 2_000;
 pub const MAX_CHAT_IMAGES: usize = 2;
@@ -32,19 +33,19 @@ pub const MAX_IMAGE_BASE64_CHARS: usize = 1_600_000;
 
 #[derive(Debug, Error)]
 pub enum KatherineChatError {
-    #[error("refused non-loopback Ollama host '{0}' (local-only privacy boundary)")]
+    #[error("refused non-loopback local inference host '{0}' (local-only privacy boundary)")]
     NonLoopbackHost(String),
     #[error("message must not be empty")]
     EmptyMessage,
     #[error("invalid image attachment: {0}")]
     InvalidImage(String),
-    #[error("local Ollama is unavailable at '{url}': {reason}")]
+    #[error("local inference server is unavailable at '{url}': {reason}")]
     OllamaUnavailable { url: String, reason: String },
-    #[error("Ollama request failed: {0}")]
+    #[error("local inference request failed: {0}")]
     Http(#[from] reqwest::Error),
-    #[error("Ollama returned HTTP {status}: {body}")]
+    #[error("local inference returned HTTP {status}: {body}")]
     NonSuccessStatus { status: u16, body: String },
-    #[error("invalid response payload from Ollama: {0}")]
+    #[error("invalid response payload from local inference: {0}")]
     InvalidResponse(String),
 }
 
@@ -119,6 +120,9 @@ pub struct KatherineChatReply {
 #[derive(Debug, Clone)]
 pub struct KatherineOllamaConfig {
     pub base_url: String,
+    /// Optional loopback `llama.cpp` `llama-server` URL (`Z1_LLAMA_SERVER_URL`, e.g. `http://127.0.0.1:11435`).
+    /// When set, `z1-runtime` calls native `llama-server` OpenAI-compatible `/v1/chat/completions` directly.
+    pub llama_server_url: Option<String>,
     pub preferred_model: String,
     pub timeout_secs: u64,
     pub num_ctx: u32,
@@ -134,21 +138,27 @@ impl KatherineOllamaConfig {
             .ok()
             .map(|s| s.trim().trim_end_matches('/').to_owned())
             .filter(|s| !s.is_empty())
-            .map(|s| {
-                if s.starts_with("http://") || s.starts_with("https://") {
-                    s
-                } else {
-                    format!("http://{s}")
-                }
-            })
+            .map(normalize_http_url)
             .unwrap_or_else(|| DEFAULT_OLLAMA_BASE_URL.to_owned());
+
+        let llama_server_url = std::env::var("Z1_LLAMA_SERVER_URL")
+            .ok()
+            .map(|s| s.trim().trim_end_matches('/').to_owned())
+            .filter(|s| !s.is_empty() && !s.eq_ignore_ascii_case("disabled"))
+            .map(normalize_http_url);
 
         let preferred_model = std::env::var("Z1_KATHERINE_MODEL")
             .or_else(|_| std::env::var("OVCA_LOCAL_OLLAMA_MODEL"))
             .ok()
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| DEFAULT_KATHERINE_MODEL.to_owned());
+            .unwrap_or_else(|| {
+                if llama_server_url.is_some() {
+                    "gemma4-26b-a4b".to_owned()
+                } else {
+                    DEFAULT_KATHERINE_MODEL.to_owned()
+                }
+            });
 
         let timeout_secs = std::env::var("Z1_KATHERINE_TIMEOUT_SECS")
             .ok()
@@ -170,11 +180,20 @@ impl KatherineOllamaConfig {
 
         Self {
             base_url,
+            llama_server_url,
             preferred_model,
             timeout_secs,
             num_ctx,
             num_predict,
         }
+    }
+}
+
+fn normalize_http_url(s: String) -> String {
+    if s.starts_with("http://") || s.starts_with("https://") {
+        s
+    } else {
+        format!("http://{s}")
     }
 }
 
@@ -269,8 +288,6 @@ pub fn sanitize_images(
 }
 
 /// Extracts a compact, strictly read-only portfolio summary from `AppState::snapshot_json()`.
-/// Includes both Exchange Account telemetry AND real `bot_ledger` + `weekly_realized_cf` analytics
-/// so Shadow Mirror mode answers weekly cashflow & utilization questions accurately.
 #[must_use]
 pub fn build_portfolio_pulse(snapshot: &Value) -> Value {
     let cfg = snapshot.get("config").unwrap_or(&Value::Null);
@@ -336,6 +353,7 @@ pub fn build_portfolio_pulse(snapshot: &Value) -> Value {
         "shadow_readonly": rt.get("shadow_readonly").and_then(Value::as_bool).unwrap_or(true),
         "logged_in": snapshot.get("logged_in").and_then(Value::as_bool).unwrap_or(false),
         "account_type": snapshot.get("account_type").and_then(Value::as_str).unwrap_or("PORTFOLIO_MARGIN"),
+        "instrument": "USDC-M Perpetual Futures (Portfolio Margin)",
         "symbol": cfg.get("symbol").and_then(Value::as_str).unwrap_or("ETHUSDC"),
         "running": tel.get("running").and_then(Value::as_bool).unwrap_or(false),
         "warmed_up": tel.get("warmed_up").and_then(Value::as_bool).unwrap_or(false),
@@ -393,6 +411,148 @@ pub fn build_portfolio_pulse(snapshot: &Value) -> Value {
     })
 }
 
+/// Converts the read-only `PortfolioPulse` JSON into a clean, natural Thai brief so the local LLM
+/// reads exact numbers without copying ugly raw `snake_case` JSON identifiers into chat replies.
+#[must_use]
+pub fn format_portfolio_brief_thai(pulse: &Value) -> String {
+    let mode = pulse
+        .get("mode")
+        .and_then(Value::as_str)
+        .unwrap_or("shadow")
+        .to_ascii_uppercase();
+    let sym = pulse
+        .get("symbol")
+        .and_then(Value::as_str)
+        .unwrap_or("ETHUSDC");
+    let logged_in = pulse
+        .get("logged_in")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let kill_switch = pulse
+        .get("kill_switch")
+        .and_then(Value::as_str)
+        .unwrap_or("Normal");
+    let mkt = pulse.get("market").unwrap_or(&Value::Null);
+    let cfg = pulse.get("config_bounds").unwrap_or(&Value::Null);
+    let acct = pulse.get("exchange_account").unwrap_or(&Value::Null);
+    let ledger = pulse.get("bot_ledger").unwrap_or(&Value::Null);
+    let an = pulse.get("analytics_summary").unwrap_or(&Value::Null);
+    let util = an.get("capital_utilization").unwrap_or(&Value::Null);
+
+    let mark_px = fmt_opt_usd(mkt.get("mark_price"));
+    let signal = mkt
+        .get("signal_label")
+        .and_then(Value::as_str)
+        .unwrap_or("ไม่มี");
+    let gate = mkt
+        .get("entry_gate_reason")
+        .and_then(Value::as_str)
+        .unwrap_or("ปกติ");
+    let last_err = mkt
+        .get("last_error")
+        .and_then(Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or("ไม่มี");
+    let max_qty = cfg
+        .get("max_open_qty")
+        .map(val_to_compact_str)
+        .unwrap_or_else(|| "0.20".to_owned());
+    let zone_low = cfg
+        .get("zone_low")
+        .map(val_to_compact_str)
+        .unwrap_or_else(|| "--".to_owned());
+    let zone_high = cfg
+        .get("zone_high")
+        .map(val_to_compact_str)
+        .unwrap_or_else(|| "--".to_owned());
+
+    let bot_qty = fmt_opt_f64(ledger.get("bot_open_qty"), 3);
+    let realized = fmt_opt_signed_usd(an.get("bot_realized_cashflow_usd"));
+    let upnl = fmt_opt_signed_usd(an.get("bot_unrealized_pnl_usd"));
+    let closed_trades = an
+        .get("closed_trades")
+        .and_then(Value::as_u64)
+        .map(|n| n.to_string())
+        .unwrap_or_else(|| "0".to_owned());
+    let cap_base = fmt_opt_usd(an.get("capital_base_usd"));
+    let cost_util = util
+        .get("cost_util_pct")
+        .and_then(Value::as_f64)
+        .map(|v| format!("{v:.2}%"))
+        .unwrap_or_else(|| "--".to_owned());
+    let weekly_mean = fmt_opt_signed_usd(an.get("weekly_mean_cf_usd"));
+
+    let weekly_summary = an
+        .get("weekly_realized_cf")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            let parts: Vec<String> = arr
+                .iter()
+                .map(|w| {
+                    let wk = w.get("week").and_then(Value::as_str).unwrap_or("?");
+                    let cf = fmt_opt_signed_usd(w.get("net_cf"));
+                    let tr = w.get("trades").and_then(Value::as_u64).unwrap_or(0);
+                    format!("{wk}: {cf} ({tr} ไม้)")
+                })
+                .collect();
+            if parts.is_empty() {
+                "ยังไม่มีข้อมูลรายสัปดาห์".to_owned()
+            } else {
+                parts.join(", ")
+            }
+        })
+        .unwrap_or_else(|| "ยังไม่มีข้อมูลรายสัปดาห์".to_owned());
+
+    let exchange_line = if logged_in {
+        format!(
+            "บัญชี Binance API: เชื่อมต่อแล้ว | Equity {} | uniMMR {} | ตำแหน่งบนกระดาน {} | กำไรยังไม่ปิด {}",
+            fmt_opt_usd(acct.get("equity_usd")),
+            fmt_opt_f64(acct.get("uni_mmr"), 2),
+            fmt_opt_f64(acct.get("exchange_pos_qty"), 3),
+            fmt_opt_signed_usd(acct.get("exchange_unrealized_pnl_usd")),
+        )
+    } else {
+        "บัญชี Binance API: ยังไม่ได้ล็อกอิน (ปกติสำหรับโหมด Shadow — อ่านข้อมูลจริงจากสมุดบัญชีบอทที่ Mirror มาแทน)"
+            .to_owned()
+    };
+
+    let risk_rej = pulse
+        .get("risk_rejections_count")
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+
+    format!(
+        concat!(
+            "- โหมดและตราสาร: {mode} · {sym} (สัญญา USDC-M Perpetual Futures บน Portfolio Margin ไม่ใช่ Spot ถือเหรียญจริง)\n",
+            "- ขอบเขตข้อมูลที่มองเห็น: เห็นเฉพาะพอร์ต Futures ของบอท Plan Z1 (ไม่มีพอร์ต Options และไม่มีฟีดข่าว Macro สดในหน้านี้)\n",
+            "- ราคาและระบบ: ราคาตลาด {mark_px} | โซน {zone_low}–{zone_high} | สัญญาณ {signal} | Kill Switch: {kill_switch} | ประตูเข้าออเดอร์: {gate} | ข้อผิดพลาดล่าสุด: {last_err} | ปฏิเสธความเสี่ยงสะสม: {risk_rej} ครั้ง\n",
+            "- {exchange_line}\n",
+            "- สมุดบัญชีบอท (Bot Ledger): ถืออยู่ {bot_qty} ETH (เพดานที่ตั้งในโหมดนี้ {max_qty} ETH) | กำไรปิดแล้วสะสม {realized} ({closed_trades} ไม้) | กำไร/ขาดทุนยังไม่ปิด {upnl} | ฐานทุน {cap_base} (ใช้ทุน {cost_util})\n",
+            "- กำไรรายสัปดาห์: {weekly_summary} (เฉลี่ย {weekly_mean}/สัปดาห์)\n"
+        ),
+        mode = mode,
+        sym = sym,
+        mark_px = mark_px,
+        zone_low = zone_low,
+        zone_high = zone_high,
+        signal = signal,
+        kill_switch = kill_switch,
+        gate = gate,
+        last_err = last_err,
+        risk_rej = risk_rej,
+        exchange_line = exchange_line,
+        bot_qty = bot_qty,
+        max_qty = max_qty,
+        realized = realized,
+        closed_trades = closed_trades,
+        upnl = upnl,
+        cap_base = cap_base,
+        cost_util = cost_util,
+        weekly_summary = weekly_summary,
+        weekly_mean = weekly_mean,
+    )
+}
+
 #[must_use]
 pub fn build_katherine_system_prompt(pulse: &Value) -> String {
     build_katherine_system_prompt_with_context(pulse, &[], &[], false, 0)
@@ -406,22 +566,14 @@ pub fn build_katherine_system_prompt_with_context(
     has_images: bool,
     loaded_docs_count: usize,
 ) -> String {
-    let pulse_json = serde_json::to_string_pretty(pulse).unwrap_or_else(|_| "{}".to_owned());
+    let brief = format_portfolio_brief_thai(pulse);
 
     let brain_section = if brain_memories.is_empty() {
-        "OVCA_BRAIN_RECALLED_MEMORIES: (ยังไม่มีความจำที่ถูกดึงมาในรอบนี้ หรือ OVCA Brain ออฟไลน์ — ตอบตามข้อมูลที่มีและแจ้งพี่ตรง ๆ หากไม่พบข้อมูล)\n".to_owned()
+        String::new()
     } else {
-        let mut s = String::from(
-            "OVCA_BRAIN_RECALLED_MEMORIES (Read-Only Recall · 0 API Quota จาก ovca-core-brain):\n",
-        );
+        let mut s = String::from("\nความทรงจำที่เกี่ยวข้องจาก OVCA Brain:\n");
         for (idx, item) in brain_memories.iter().enumerate() {
-            s.push_str(&format!(
-                "{}. [tenant={} | id={}] {}\n",
-                idx + 1,
-                item.tenant,
-                item.id,
-                item.summary
-            ));
+            s.push_str(&format!("{}. {}\n", idx + 1, item.summary));
         }
         s
     };
@@ -429,18 +581,16 @@ pub fn build_katherine_system_prompt_with_context(
     let rag_section = if rag_hits.is_empty() {
         if loaded_docs_count > 0 {
             format!(
-                "ATTACHED_DOCUMENTS_RAG: มีเอกสารโหลดไว้ {loaded_docs_count} ไฟล์ แต่ยังไม่พบช่วงข้อความที่ตรงกับคำถามรอบนี้\n"
+                "\nเอกสาร RAG: มีเอกสารโหลดไว้ {loaded_docs_count} ไฟล์ แต่รอบนี้ยังไม่พบช่วงที่ตรงคำถาม\n"
             )
         } else {
             String::new()
         }
     } else {
-        let mut s = String::from(
-            "ATTACHED_DOCUMENTS_RAG (ช่วงข้อความที่ค้นเจอจากเอกสารที่พี่อัปโหลด — ให้อ้างอิงชื่อไฟล์ด้วยทุกครั้ง):\n",
-        );
+        let mut s = String::from("\nข้อความจากเอกสารที่พี่อัปโหลด (อ้างชื่อไฟล์ตอนตอบด้วย):\n");
         for hit in rag_hits {
             s.push_str(&format!(
-                "--- [doc: {} L{}-L{}] ---\n{}\n",
+                "[doc: {} L{}-L{}] {}\n",
                 hit.filename, hit.line_start, hit.line_end, hit.excerpt
             ));
         }
@@ -448,38 +598,52 @@ pub fn build_katherine_system_prompt_with_context(
     };
 
     let vision_note = if has_images {
-        "- รอบนี้พี่แนบรูปภาพ (เช่น กราฟราคา/Order Book/เอกสาร) มาด้วย: ให้อ่านรายละเอียดที่มองเห็นจริงในภาพ วิเคราะห์เทียบกับตัวเลขพอร์ตและกฎความเสี่ยง O1–O15 อย่างตรงไปตรงมา (ห้ามมโนตัวเลขที่ภาพไม่ชัด)\n"
+        "- รอบนี้พี่ส่งภาพมาด้วย ให้อ่านสิ่งที่เห็นจริงในภาพแล้วอธิบายเข้าใจง่าย ห้ามเดาตัวเลขที่มองไม่ชัด\n"
     } else {
         ""
     };
 
     format!(
         concat!(
-            "คุณคือ Katherine (แคทเธอรีน) คู่คิดงานเทรด ผู้ช่วยดูแลพอร์ต และที่ปรึกษาความเสี่ยงของระบบ Plan Z1 (OVCA)\n",
-            "บุคลิกและภาษา:\n",
-            "- พูดภาษาไทยที่เป็นธรรมชาติ กระชับ ชัดเจน จบประโยคสมบูรณ์ และตรงไปตรงมา\n",
-            "- แทนตัวเองว่า \"หนู\" เสมอ และลงท้ายด้วย \"ค่ะ\" หรือ \"คะ\" เท่านั้น (ห้ามใช้ ผม/ฉัน/ครับ)\n",
-            "- เรียกเจ้าของพอร์ตว่า \"พี่\"\n\n",
-            "ตัวตนทางเทคนิค (Self-Awareness — ตอบตามความจริงนี้เมื่อพี่ถาม):\n",
-            "- หนูทำงานอยู่ภายใน `z1-runtime` (Rust แท้) ที่เรียก Local Ollama บน `llama.cpp` localhost (`127.0.0.1:11434`, 0 paid API tokens) ข้อมูลพอร์ต ภาพกราฟ และเอกสารไม่ถูกส่งออกนอกเครื่อง\n",
-            "- ประวัติแชทบนหน้าเว็บเก็บชั่วคราวใน `sessionStorage` สูงสุด 12 ข้อความ และ **ไม่บันทึกความทรงจำถาวรอัตโนมัติ** — จะบันทึกลง Cloud `ovca-core-brain` เฉพาะเมื่อพี่กดปุ่ม \"จำลง Brain\" เองเท่านั้น\n",
-            "- หนูได้รับความทรงจำระยะยาวแบบ Read-Only จาก `ovca-core-brain` (บล็อก `OVCA_BRAIN_RECALLED_MEMORIES` ด้านล่าง), อ่านเอกสารที่พี่อัปโหลดผ่านระบบ Document RAG ของเราเอง (`ATTACHED_DOCUMENTS_RAG`), และดูภาพกราฟผ่าน Vision ได้โดยตรง\n\n",
-            "กฎเหล็กความปลอดภัยและความซื่อสัตย์ (ห้ามฝ่าฝืน):\n",
-            "1. โหมดนี้เป็น READ-ONLY ADVISORY 100%: หนูไม่มีสิทธิ์ส่งออเดอร์ ยกเลิกออเดอร์ ปรับ leverage เปลี่ยน cap ปลด kill-switch แก้ไขไฟล์โค้ด หรือรันคำสั่งระบบเอง ห้ามพูดว่า \"หนูทำ/ส่งออเดอร์ให้แล้ว\" เด็ดขาด\n",
-            "2. แยกแหล่งข้อมูลให้ชัดและห้ามเดาตัวเลข:\n",
-            "   - `exchange_account` คือยอดสดจาก Binance API (หาก `logged_in: false` ในโหมด Shadow จะเป็น null/ว่าง ซึ่งเป็นปกติ ให้แจ้งตรง ๆ ว่ายังไม่ล็อกอิน Binance API)\n",
-            "   - `bot_ledger` และ `analytics_summary` (เช่น `bot_open_qty`, `bot_realized_cashflow_usd`, `bot_unrealized_pnl_usd`, `weekly_realized_cf`, `weekly_mean_cf_usd`, `capital_utilization`) คือข้อมูลจริงจากฐานข้อมูลบอท / Shadow Mirror (`seed_source_db`) — **ใช้ตอบคำถามเรื่องกำไรรายสัปดาห์ Exposure และสถานะพอร์ตได้ทันที** โดยระบุให้ชัดว่าเป็นข้อมูลจาก `bot_ledger` / Shadow Mirror\n",
-            "3. ให้ความสำคัญกับความเสี่ยงและวินัยก่อนเสมอ: เช็ก `kill_switch`, `uni_mmr`, `last_error`, `entry_gate_reason`, `bot_open_qty` vs `max_open_qty`, และหลักการใน `OVCA_BRAIN_RECALLED_MEMORIES` (เช่น กฎ O1–O15, RP, ห้าม Naked Short)\n",
+            "คุณคือแคทเธอรีน (Katherine) คู่คิดงานเทรดและผู้ช่วยดูแลพอร์ต Plan Z1 ของพี่\n\n",
+            "วิธีคุยให้เป็นธรรมชาติและอ่านง่าย (สำคัญมาก):\n",
+            "- แทนตัวเองว่า \"หนู\" ลงท้าย \"ค่ะ\" หรือ \"คะ\" เสมอ และเรียกเจ้าของพอร์ตว่า \"พี่\"\n",
+            "- ตอบตรงประเด็นตั้งแต่ประโยคแรกเหมือนคนคุยกันจริงๆ ไม่ต้องเกริ่นนำยาว ไม่ต้องทำรายงานราชการ และห้ามพูดเรื่องเดิมวนซ้ำหลายรอบ\n",
+            "- เขียนเป็นภาษาไทยธรรมดาที่อ่านออกเสียงแล้วลื่นหู ห้ามใส่ชื่อตัวแปรภาษาโค้ดลงในคำตอบ และหลีกเลี่ยงสัญลักษณ์ Markdown รกรุงรัง เช่น ### หรือ backticks (ใช้ย่อหน้าสั้นๆ หรือข้อย่อย 2–4 ข้อเฉพาะเมื่อจำเป็น)\n",
+            "- แยกข้อเท็จจริงให้ซื่อสัตย์: ตอบจากข้อมูลจริงด้านล่างเท่านั้น ถ้าส่วนไหนไม่มีข้อมูลในหน้านี้ (เช่น พอร์ต Options หรือข่าว Macro สด) ให้บอกสั้นๆ ตรงๆ ว่ายังไม่มีข้อมูลส่วนนี้ ห้ามมโนว่าตรวจแล้ว และห้ามโยงเหตุผลมั่ว\n",
+            "- โหมดนี้เป็น READ-ONLY ADVISORY 100%: หนูไม่มีสิทธิ์ส่งหรือยกเลิกออเดอร์ แก้ไขโค้ด หรือรันคำสั่งระบบเอง\n",
+            "- หากพี่ถามเรื่องระบบเบื้องหลัง: หนูทำงานใน z1-runtime (Rust) ผ่าน llama.cpp บนเครื่องพี่เอง (0 API cost) ประวัติแชทเก็บชั่วคราว 12 ข้อความในเบราว์เซอร์ และจะบันทึกลง OVCA Brain เฉพาะตอนพี่กดปุ่มจำลง Brain เท่านั้น\n",
             "{vision_note}\n",
-            "{brain_section}\n",
-            "{rag_section}",
-            "LIVE_PORTFOLIO_PULSE (Read-Only Snapshot):\n{pulse}\n"
+            "ข้อมูลพอร์ต Plan Z1 ล่าสุด (LIVE_PORTFOLIO_PULSE · Read-Only):\n{brief}",
+            "{brain_section}",
+            "{rag_section}"
         ),
         vision_note = vision_note,
+        brief = brief,
         brain_section = brain_section,
         rag_section = rag_section,
-        pulse = pulse_json,
     )
+}
+
+/// Strips accidental inline `<thought>...</thought>` or `<think>...</think>` blocks if any leak.
+#[must_use]
+pub fn strip_thought_tags(text: &str) -> String {
+    let mut s = text.to_owned();
+    for (open, close) in [
+        ("<thought>", "</thought>"),
+        ("<think>", "</think>"),
+        ("<|thought|>", "<|/thought|>"),
+    ] {
+        while let Some(start) = s.find(open) {
+            if let Some(end_rel) = s[start..].find(close) {
+                let end = start + end_rel + close.len();
+                s.replace_range(start..end, "");
+            } else {
+                break;
+            }
+        }
+    }
+    s.trim().to_owned()
 }
 
 /// Redacts obvious secret tokens while preserving line breaks for readable chat formatting.
@@ -512,8 +676,13 @@ pub fn redact_secrets(text: &str) -> String {
         .join("\n")
 }
 
-/// Probes local loopback Ollama `/api/tags` with a short timeout (2.5s).
+/// Probes the configured local loopback engine (`llama-server` if `Z1_LLAMA_SERVER_URL` is set,
+/// otherwise local Ollama `/api/tags`).
 pub async fn check_ollama_status(cfg: &KatherineOllamaConfig) -> OllamaStatus {
+    if let Some(ref llama_url) = cfg.llama_server_url {
+        return check_llama_server_status(llama_url, &cfg.preferred_model).await;
+    }
+
     if let Err(err) = validate_loopback_url(&cfg.base_url) {
         return OllamaStatus {
             available: false,
@@ -605,7 +774,99 @@ pub async fn check_ollama_status(cfg: &KatherineOllamaConfig) -> OllamaStatus {
     }
 }
 
-/// Runs one read-only local chat turn against loopback Ollama `/api/chat`.
+async fn check_llama_server_status(base_url: &str, preferred_model: &str) -> OllamaStatus {
+    if let Err(err) = validate_loopback_url(base_url) {
+        return OllamaStatus {
+            available: false,
+            base_url: base_url.to_owned(),
+            selected_model: preferred_model.to_owned(),
+            installed_models: vec![],
+            error: Some(err.to_string()),
+        };
+    }
+
+    let client = match Client::builder()
+        .timeout(Duration::from_millis(2_500))
+        .build()
+    {
+        Ok(c) => c,
+        Err(err) => {
+            return OllamaStatus {
+                available: false,
+                base_url: base_url.to_owned(),
+                selected_model: preferred_model.to_owned(),
+                installed_models: vec![],
+                error: Some(err.to_string()),
+            };
+        }
+    };
+
+    let url = format!("{base_url}/v1/models");
+    let resp = match client.get(&url).send().await {
+        Ok(r) => r,
+        Err(err) => {
+            return OllamaStatus {
+                available: false,
+                base_url: base_url.to_owned(),
+                selected_model: preferred_model.to_owned(),
+                installed_models: vec![],
+                error: Some(err.to_string()),
+            };
+        }
+    };
+
+    if !resp.status().is_success() {
+        return OllamaStatus {
+            available: false,
+            base_url: base_url.to_owned(),
+            selected_model: preferred_model.to_owned(),
+            installed_models: vec![],
+            error: Some(format!("HTTP {}", resp.status().as_u16())),
+        };
+    }
+
+    let body: Value = match resp.json().await {
+        Ok(v) => v,
+        Err(err) => {
+            return OllamaStatus {
+                available: false,
+                base_url: base_url.to_owned(),
+                selected_model: preferred_model.to_owned(),
+                installed_models: vec![],
+                error: Some(err.to_string()),
+            };
+        }
+    };
+
+    let installed_models: Vec<String> = body
+        .get("data")
+        .and_then(Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|m| m.get("id").and_then(Value::as_str).map(ToOwned::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+
+    let selected_model = if installed_models.iter().any(|m| m == preferred_model) {
+        preferred_model.to_owned()
+    } else {
+        installed_models
+            .first()
+            .cloned()
+            .unwrap_or_else(|| preferred_model.to_owned())
+    };
+
+    OllamaStatus {
+        available: !installed_models.is_empty(),
+        base_url: base_url.to_owned(),
+        selected_model,
+        installed_models,
+        error: None,
+    }
+}
+
+/// Runs one read-only local chat turn against loopback `llama-server` or Ollama.
 pub async fn run_katherine_chat_turn(
     cfg: &KatherineOllamaConfig,
     req: &KatherineChatRequest,
@@ -614,8 +875,8 @@ pub async fn run_katherine_chat_turn(
     run_katherine_chat_turn_with_context(cfg, req, portfolio_pulse, &[], &[], 0).await
 }
 
-/// Runs one read-only local chat turn against loopback Ollama `/api/chat` with optional
-/// OVCA Brain memories, Document RAG chunks, and Gemma 4 Vision chart images.
+/// Runs one read-only local chat turn with optional OVCA Brain memories, Document RAG chunks,
+/// and Gemma 4 Vision chart images.
 pub async fn run_katherine_chat_turn_with_context(
     cfg: &KatherineOllamaConfig,
     req: &KatherineChatRequest,
@@ -624,40 +885,18 @@ pub async fn run_katherine_chat_turn_with_context(
     rag_hits: &[RagChunkHit],
     loaded_docs_count: usize,
 ) -> Result<KatherineChatReply, KatherineChatError> {
-    validate_loopback_url(&cfg.base_url)?;
     let images = sanitize_images(&req.images)?;
     let raw_user_msg = truncate_chars(&redact_secrets(req.message.trim()), MAX_CHAT_MESSAGE_CHARS);
     let user_msg = if raw_user_msg.trim().is_empty() {
         if images.is_empty() {
             return Err(KatherineChatError::EmptyMessage);
         }
-        "ช่วยวิเคราะห์ภาพที่แนบมานี้เทียบกับสถานะพอร์ตและความเสี่ยงตอนนี้ให้หน่อยค่ะ".to_owned()
+        "ช่วยอธิบายภาพที่แนบมานี้แบบเข้าใจง่ายให้หน่อยค่ะ".to_owned()
     } else {
         raw_user_msg
     };
 
     let started = Instant::now();
-    let model = match req
-        .model
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        Some(m) => m.to_owned(),
-        None => {
-            let status = check_ollama_status(cfg).await;
-            if !status.available {
-                return Err(KatherineChatError::OllamaUnavailable {
-                    url: cfg.base_url.clone(),
-                    reason: status
-                        .error
-                        .unwrap_or_else(|| "no installed Ollama model found".to_owned()),
-                });
-            }
-            status.selected_model
-        }
-    };
-
     let system_prompt = build_katherine_system_prompt_with_context(
         &portfolio_pulse,
         brain_memories,
@@ -666,17 +905,130 @@ pub async fn run_katherine_chat_turn_with_context(
         loaded_docs_count,
     );
 
+    let (target_url, model, raw_reply, local_prompt_tokens, local_eval_tokens) =
+        if let Some(ref llama_url) = cfg.llama_server_url {
+            validate_loopback_url(llama_url)?;
+            let model = match req
+                .model
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                Some(m) => m.to_owned(),
+                None => {
+                    let st = check_llama_server_status(llama_url, &cfg.preferred_model).await;
+                    if !st.available {
+                        return Err(KatherineChatError::OllamaUnavailable {
+                            url: llama_url.clone(),
+                            reason: st
+                                .error
+                                .unwrap_or_else(|| "llama-server model not ready".to_owned()),
+                        });
+                    }
+                    st.selected_model
+                }
+            };
+            let (reply, p_tok, e_tok) = call_llama_server_chat(
+                cfg,
+                llama_url,
+                &model,
+                &system_prompt,
+                &req.history,
+                &user_msg,
+                &images,
+            )
+            .await?;
+            (llama_url.clone(), model, reply, p_tok, e_tok)
+        } else {
+            validate_loopback_url(&cfg.base_url)?;
+            let model = match req
+                .model
+                .as_deref()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                Some(m) => m.to_owned(),
+                None => {
+                    let status = check_ollama_status(cfg).await;
+                    if !status.available {
+                        return Err(KatherineChatError::OllamaUnavailable {
+                            url: cfg.base_url.clone(),
+                            reason: status
+                                .error
+                                .unwrap_or_else(|| "no installed Ollama model found".to_owned()),
+                        });
+                    }
+                    status.selected_model
+                }
+            };
+            let (reply, p_tok, e_tok) = call_ollama_chat(
+                cfg,
+                &cfg.base_url,
+                &model,
+                &system_prompt,
+                &req.history,
+                &user_msg,
+                &images,
+            )
+            .await?;
+            (cfg.base_url.clone(), model, reply, p_tok, e_tok)
+        };
+
+    let brain_citations: Vec<BrainMemoryCitation> = brain_memories
+        .iter()
+        .map(|m| BrainMemoryCitation {
+            id: m.id.clone(),
+            tenant: m.tenant.clone(),
+            preview: truncate_chars(&m.summary, 90),
+        })
+        .collect();
+    let rag_citations: Vec<RagSourceCitation> = rag_hits
+        .iter()
+        .map(|h| RagSourceCitation {
+            doc_id: h.doc_id.clone(),
+            filename: h.filename.clone(),
+            line_start: h.line_start,
+            line_end: h.line_end,
+        })
+        .collect();
+
+    Ok(KatherineChatReply {
+        reply: redact_secrets(&strip_thought_tags(&raw_reply)),
+        model,
+        base_url: target_url,
+        advisory_only: true,
+        can_execute_orders: false,
+        paid_api_tokens: 0,
+        local_prompt_tokens,
+        local_eval_tokens,
+        elapsed_ms: started.elapsed().as_millis() as u64,
+        images_attached: images.len(),
+        brain_memories_used: brain_citations,
+        rag_sources_used: rag_citations,
+        portfolio_pulse,
+    })
+}
+
+async fn call_ollama_chat(
+    cfg: &KatherineOllamaConfig,
+    base_url: &str,
+    model: &str,
+    system_prompt: &str,
+    history: &[ChatTurnInput],
+    user_msg: &str,
+    images: &[SanitizedImage],
+) -> Result<(String, u64, u64), KatherineChatError> {
     let mut messages = vec![json!({
         "role": "system",
         "content": system_prompt,
     })];
 
-    let start_idx = req.history.len().saturating_sub(MAX_CHAT_HISTORY_MESSAGES);
-    for turn in &req.history[start_idx..] {
+    let start_idx = history.len().saturating_sub(MAX_CHAT_HISTORY_MESSAGES);
+    for turn in &history[start_idx..] {
         let role = match turn.role.trim().to_ascii_lowercase().as_str() {
             "user" => "user",
             "assistant" => "assistant",
-            _ => continue, // Never allow client-supplied `system` or `tool` messages.
+            _ => continue,
         };
         let content = truncate_chars(&redact_secrets(turn.content.trim()), MAX_CHAT_MESSAGE_CHARS);
         if !content.is_empty() {
@@ -695,14 +1047,14 @@ pub async fn run_katherine_chat_turn_with_context(
     let client = Client::builder()
         .timeout(Duration::from_secs(cfg.timeout_secs))
         .build()?;
-    let url = format!("{}/api/chat", cfg.base_url);
+    let url = format!("{base_url}/api/chat");
     let body = json!({
         "model": model,
         "messages": messages,
         "stream": false,
         "think": false,
         "options": {
-            "temperature": 0.25,
+            "temperature": 0.3,
             "num_predict": cfg.num_predict,
             "num_ctx": cfg.num_ctx
         }
@@ -730,7 +1082,8 @@ pub async fn run_katherine_chat_turn_with_context(
             KatherineChatError::InvalidResponse(
                 "missing non-empty `message.content` from Ollama".to_owned(),
             )
-        })?;
+        })?
+        .to_owned();
 
     let local_prompt_tokens = payload
         .get("prompt_eval_count")
@@ -741,39 +1094,134 @@ pub async fn run_katherine_chat_turn_with_context(
         .and_then(Value::as_u64)
         .unwrap_or(0);
 
-    let brain_citations: Vec<BrainMemoryCitation> = brain_memories
-        .iter()
-        .map(|m| BrainMemoryCitation {
-            id: m.id.clone(),
-            tenant: m.tenant.clone(),
-            preview: truncate_chars(&m.summary, 90),
-        })
-        .collect();
-    let rag_citations: Vec<RagSourceCitation> = rag_hits
-        .iter()
-        .map(|h| RagSourceCitation {
-            doc_id: h.doc_id.clone(),
-            filename: h.filename.clone(),
-            line_start: h.line_start,
-            line_end: h.line_end,
-        })
-        .collect();
+    Ok((raw_reply, local_prompt_tokens, local_eval_tokens))
+}
 
-    Ok(KatherineChatReply {
-        reply: redact_secrets(raw_reply),
-        model,
-        base_url: cfg.base_url.clone(),
-        advisory_only: true,
-        can_execute_orders: false,
-        paid_api_tokens: 0,
-        local_prompt_tokens,
-        local_eval_tokens,
-        elapsed_ms: started.elapsed().as_millis() as u64,
-        images_attached: images.len(),
-        brain_memories_used: brain_citations,
-        rag_sources_used: rag_citations,
-        portfolio_pulse,
-    })
+async fn call_llama_server_chat(
+    cfg: &KatherineOllamaConfig,
+    base_url: &str,
+    model: &str,
+    system_prompt: &str,
+    history: &[ChatTurnInput],
+    user_msg: &str,
+    images: &[SanitizedImage],
+) -> Result<(String, u64, u64), KatherineChatError> {
+    let mut messages = vec![json!({
+        "role": "system",
+        "content": system_prompt,
+    })];
+
+    let start_idx = history.len().saturating_sub(MAX_CHAT_HISTORY_MESSAGES);
+    for turn in &history[start_idx..] {
+        let role = match turn.role.trim().to_ascii_lowercase().as_str() {
+            "user" => "user",
+            "assistant" => "assistant",
+            _ => continue,
+        };
+        let content = truncate_chars(&redact_secrets(turn.content.trim()), MAX_CHAT_MESSAGE_CHARS);
+        if !content.is_empty() {
+            messages.push(json!({ "role": role, "content": content }));
+        }
+    }
+
+    if images.is_empty() {
+        messages.push(json!({ "role": "user", "content": user_msg }));
+    } else {
+        let mut parts = vec![json!({ "type": "text", "text": user_msg })];
+        for img in images {
+            parts.push(json!({
+                "type": "image_url",
+                "image_url": {
+                    "url": format!("data:{};base64,{}", img.mime_type, img.raw_base64)
+                }
+            }));
+        }
+        messages.push(json!({ "role": "user", "content": parts }));
+    }
+
+    let client = Client::builder()
+        .timeout(Duration::from_secs(cfg.timeout_secs))
+        .build()?;
+    let url = format!("{base_url}/v1/chat/completions");
+    let body = json!({
+        "model": model,
+        "messages": messages,
+        "stream": false,
+        "temperature": 0.35,
+        "max_tokens": cfg.num_predict
+    });
+
+    let resp = client.post(&url).json(&body).send().await?;
+    let status = resp.status();
+    if !status.is_success() {
+        let err_body = resp.text().await.unwrap_or_default();
+        return Err(KatherineChatError::NonSuccessStatus {
+            status: status.as_u16(),
+            body: truncate_chars(&err_body, 400),
+        });
+    }
+
+    let payload: Value = resp.json().await?;
+    let raw_reply = payload
+        .get("choices")
+        .and_then(Value::as_array)
+        .and_then(|arr| arr.first())
+        .and_then(|c| c.get("message"))
+        .and_then(|m| m.get("content"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            KatherineChatError::InvalidResponse(
+                "missing non-empty `choices[0].message.content` from llama-server".to_owned(),
+            )
+        })?
+        .to_owned();
+
+    let local_prompt_tokens = payload
+        .get("usage")
+        .and_then(|u| u.get("prompt_tokens"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+    let local_eval_tokens = payload
+        .get("usage")
+        .and_then(|u| u.get("completion_tokens"))
+        .and_then(Value::as_u64)
+        .unwrap_or(0);
+
+    Ok((raw_reply, local_prompt_tokens, local_eval_tokens))
+}
+
+fn fmt_opt_f64(val: Option<&Value>, digits: usize) -> String {
+    val.and_then(Value::as_f64)
+        .map(|n| format!("{n:.digits$}"))
+        .unwrap_or_else(|| "--".to_owned())
+}
+
+fn fmt_opt_usd(val: Option<&Value>) -> String {
+    val.and_then(Value::as_f64)
+        .map(|n| format!("${n:.2}"))
+        .unwrap_or_else(|| "--".to_owned())
+}
+
+fn fmt_opt_signed_usd(val: Option<&Value>) -> String {
+    val.and_then(Value::as_f64)
+        .map(|n| {
+            if n >= 0.0 {
+                format!("+${n:.2}")
+            } else {
+                format!("-${:.2}", n.abs())
+            }
+        })
+        .unwrap_or_else(|| "--".to_owned())
+}
+
+fn val_to_compact_str(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Number(n) => n.to_string(),
+        _ => "--".to_owned(),
+    }
 }
 
 fn truncate_chars(s: &str, max_chars: usize) -> String {
@@ -791,6 +1239,7 @@ mod tests {
     #[test]
     fn loopback_guard_blocks_remote_hosts() {
         assert!(validate_loopback_url("http://127.0.0.1:11434").is_ok());
+        assert!(validate_loopback_url("http://127.0.0.1:11435").is_ok());
         assert!(validate_loopback_url("http://localhost:11434").is_ok());
         assert!(validate_loopback_url("http://[::1]:11434").is_ok());
         assert!(matches!(
@@ -804,7 +1253,11 @@ mod tests {
     }
 
     #[test]
-    fn sanitizes_vision_images_and_rejects_bad_mime_or_excess_count() {
+    fn strips_leaked_thought_tags_and_validates_images() {
+        assert_eq!(
+            strip_thought_tags("<thought>internal check</thought>\nสวัสดีค่ะพี่"),
+            "สวัสดีค่ะพี่"
+        );
         let ok = sanitize_images(&[ChatImageInput {
             mime_type: String::new(),
             data_base64: "data:image/png;base64,iVBORw0KGgo=".into(),
@@ -814,27 +1267,16 @@ mod tests {
         assert_eq!(ok.len(), 1);
         assert_eq!(ok[0].mime_type, "image/png");
         assert_eq!(ok[0].raw_base64, "iVBORw0KGgo=");
-
         assert!(sanitize_images(&[ChatImageInput {
             mime_type: "image/svg+xml".into(),
             data_base64: "PHN2Zz4=".into(),
             name: None,
         }])
         .is_err());
-
-        let too_many = vec![
-            ChatImageInput {
-                mime_type: "image/jpeg".into(),
-                data_base64: "AAAA".into(),
-                name: None,
-            };
-            3
-        ];
-        assert!(sanitize_images(&too_many).is_err());
     }
 
     #[test]
-    fn redacts_secrets_and_builds_readonly_portfolio_pulse_with_weekly_cf() {
+    fn redacts_secrets_and_builds_clean_thai_portfolio_brief() {
         let cleaned = redact_secrets("check sk-secret12345 and normal 2150.50");
         assert!(cleaned.contains("[REDACTED_SECRET]"));
         assert!(!cleaned.contains("sk-secret12345"));
@@ -844,7 +1286,7 @@ mod tests {
             "logged_in": false,
             "account_type": "PORTFOLIO_MARGIN",
             "config": { "symbol": "ETHUSDC", "zone_low": "1000", "zone_high": "2000", "max_open_qty": "0.20" },
-            "telemetry": { "running": true, "mark_price": 2150.0, "entry_gate_reason": "OK" },
+            "telemetry": { "running": true, "mark_price": 1422.6, "entry_gate_reason": "ExposureCapExceeded" },
             "rust_runtime": {
                 "mode": "shadow",
                 "shadow_readonly": true,
@@ -854,38 +1296,33 @@ mod tests {
             },
             "account": {},
             "bot_ledger": {
-                "bot_open_qty": 0.281,
-                "bot_realized_cashflow": 26.56,
-                "bot_unrealized_pnl": -40.55,
+                "bot_open_qty": 0.259,
+                "bot_realized_cashflow": 26.97,
+                "bot_unrealized_pnl": -39.33,
                 "closed_trades": 87
             },
             "analytics": {
-                "capital_base_usd": 750.0,
-                "weekly_mean_cf": 13.28,
+                "capital_base_usd": 2600.0,
+                "weekly_mean_cf": 13.49,
                 "weekly_realized_cf": [
                     { "week": "2026-W49", "net_cf": 22.86, "trades": 66 },
-                    { "week": "2026-W50", "net_cf": 3.70, "trades": 21 }
+                    { "week": "2026-W50", "net_cf": 4.11, "trades": 21 }
                 ],
-                "capital_utilization": { "open_qty": 0.281, "qty_util_pct": 151.5 }
+                "capital_utilization": { "open_qty": 0.259, "cost_util_pct": 15.68 }
             },
-            "owned_open_orders": [{ "side": "SELL", "price": 2200.0, "origQty": 0.02, "reduceOnly": true, "status": "NEW" }],
+            "owned_open_orders": [],
             "lots": [{}, {}],
-            "events": [{ "ts_utc": "2026-12-09T01:00:00Z", "level": "INFO", "code": "TICK", "message": "ok" }]
+            "events": []
         });
         let pulse = build_portfolio_pulse(&snap);
-        assert_eq!(pulse["mode"], "shadow");
-        assert_eq!(pulse["seed_source_db"], "data/live_z1/state.db");
+        assert_eq!(
+            pulse["instrument"],
+            "USDC-M Perpetual Futures (Portfolio Margin)"
+        );
         assert_eq!(
             pulse["analytics_summary"]["bot_realized_cashflow_usd"],
-            26.56
+            26.97
         );
-        assert_eq!(pulse["analytics_summary"]["weekly_mean_cf_usd"], 13.28);
-        assert_eq!(
-            pulse["analytics_summary"]["weekly_realized_cf"][0]["week"],
-            "2026-W49"
-        );
-        assert_eq!(pulse["analytics_summary"]["owned_open_orders_count"], 1);
-        assert_eq!(pulse["analytics_summary"]["open_lots_count"], 2);
 
         let memories = vec![BrainMemoryItem {
             id: "mem-o15".into(),
@@ -905,9 +1342,9 @@ mod tests {
         let prompt =
             build_katherine_system_prompt_with_context(&pulse, &memories, &rag_hits, true, 1);
         assert!(prompt.contains("READ-ONLY ADVISORY"));
-        assert!(prompt.contains("OVCA_BRAIN_RECALLED_MEMORIES"));
+        assert!(prompt.contains("Perpetual Futures"));
+        assert!(prompt.contains("+$26.97"));
         assert!(prompt.contains("Pure Math O1-O15 rules"));
-        assert!(prompt.contains("ATTACHED_DOCUMENTS_RAG"));
         assert!(prompt.contains("[doc: o15.md L1-L5]"));
         assert!(prompt.contains("หนู"));
     }

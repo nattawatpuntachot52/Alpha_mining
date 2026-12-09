@@ -24,7 +24,7 @@ use crate::katherine_chat::redact_secrets;
 pub const ALLOWED_BRAIN_TENANTS: [&str; 2] = ["alpha_mining", "katherine_hq"];
 const MAX_SUMMARY_CHARS: usize = 1_200;
 const MAX_RECALLED_ITEM_CHARS: usize = 950;
-const MAX_RECALLED_ITEMS_TOTAL: usize = 5;
+const MAX_RECALLED_ITEMS_TOTAL: usize = 3;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct BrainMemoryItem {

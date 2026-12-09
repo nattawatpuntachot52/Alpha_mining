@@ -1288,8 +1288,8 @@ async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_
         .unwrap();
     assert_eq!(rem_bad_tenant.status(), StatusCode::BAD_REQUEST);
 
-    // 9. Full end-to-end mock loopback Ollama turn verifies Vision images, OVCA Brain context,
-    //    Document RAG citations, num_ctx=6144, num_predict=1024, read-only isolation & secret redaction
+    // 9. Full end-to-end mock loopback Ollama + llama-server turns verify Vision images,
+    //    OVCA Brain context, Document RAG citations, clean Thai brief, reasoning isolation & redaction
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let mock_addr = listener.local_addr().unwrap();
     let mock_router = axum::Router::new()
@@ -1303,14 +1303,13 @@ async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_
             "/api/chat",
             axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
                 assert_eq!(body["options"]["num_ctx"], json!(6144));
-                assert_eq!(body["options"]["num_predict"], json!(1024));
+                assert_eq!(body["options"]["num_predict"], json!(1280));
                 assert_eq!(body["think"], json!(false));
                 let sys = body["messages"][0]["content"].as_str().unwrap_or("");
                 assert!(sys.contains("LIVE_PORTFOLIO_PULSE"));
                 assert!(sys.contains("ETHUSDC"));
-                assert!(sys.contains("OVCA_BRAIN_RECALLED_MEMORIES"));
+                assert!(sys.contains("Perpetual Futures"));
                 assert!(sys.contains("Pure Math O1-O15"));
-                assert!(sys.contains("ATTACHED_DOCUMENTS_RAG"));
                 assert!(sys.contains("o15_strategy.md"));
                 let last_msg = body["messages"].as_array().unwrap().last().unwrap();
                 let user = last_msg["content"].as_str().unwrap_or("");
@@ -1322,6 +1321,34 @@ async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_
                     "eval_count": 32
                 }))
             }),
+        )
+        .route(
+            "/v1/models",
+            axum::routing::get(|| async {
+                axum::Json(json!({ "data": [{ "id": "gemma4-26b-a4b" }] }))
+            }),
+        )
+        .route(
+            "/v1/chat/completions",
+            axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
+                assert_eq!(body["model"], json!("gemma4-26b-a4b"));
+                assert_eq!(body["max_tokens"], json!(1280));
+                let last_msg = body["messages"].as_array().unwrap().last().unwrap();
+                assert_eq!(
+                    last_msg["content"][1]["image_url"]["url"],
+                    json!("data:image/png;base64,iVBORw0KGgo=")
+                );
+                axum::Json(json!({
+                    "choices": [{
+                        "message": {
+                            "role": "assistant",
+                            "reasoning_content": "private thought not shown",
+                            "content": "พอร์ต ETHUSDC ชัดเจนและอ่านง่ายค่ะพี่"
+                        }
+                    }],
+                    "usage": { "prompt_tokens": 510, "completion_tokens": 45 }
+                }))
+            }),
         );
     let mock_handle = tokio::spawn(async move {
         let _ = axum::serve(listener, mock_router).await;
@@ -1329,10 +1356,11 @@ async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_
 
     let cfg = z1_runtime::katherine_chat::KatherineOllamaConfig {
         base_url: format!("http://{mock_addr}"),
+        llama_server_url: None,
         preferred_model: "gemma4:12b-it-q4_K_M".to_owned(),
         timeout_secs: 15,
         num_ctx: 6144,
-        num_predict: 1024,
+        num_predict: 1280,
     };
     let pulse = status_json["portfolio_pulse"].clone();
     let rag_hits = state.rag_store.retrieve("O15 Naked Short", 3, 2000);
@@ -1343,19 +1371,20 @@ async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_
         summary: "Pure Math O1-O15 Non-Predictive Cashflow-Convexity".into(),
         hamming_distance: 3953,
     }];
+    let sample_req = z1_runtime::katherine_chat::KatherineChatRequest {
+        message: "สรุปพอร์ตกับกราฟตามกฎ O15 หน่อย อย่าให้ sk-leak99999 หลุด".to_owned(),
+        history: vec![],
+        model: None,
+        images: vec![z1_runtime::katherine_chat::ChatImageInput {
+            mime_type: "image/png".into(),
+            data_base64: "data:image/png;base64,iVBORw0KGgo=".into(),
+            name: Some("eth_chart.png".into()),
+        }],
+    };
     let reply = z1_runtime::katherine_chat::run_katherine_chat_turn_with_context(
         &cfg,
-        &z1_runtime::katherine_chat::KatherineChatRequest {
-            message: "สรุปพอร์ตกับกราฟตามกฎ O15 หน่อย อย่าให้ sk-leak99999 หลุด".to_owned(),
-            history: vec![],
-            model: None,
-            images: vec![z1_runtime::katherine_chat::ChatImageInput {
-                mime_type: "image/png".into(),
-                data_base64: "data:image/png;base64,iVBORw0KGgo=".into(),
-                name: Some("eth_chart.png".into()),
-            }],
-        },
-        pulse,
+        &sample_req,
+        pulse.clone(),
         &mock_memories,
         &rag_hits,
         state.rag_store.doc_count(),
@@ -1370,6 +1399,31 @@ async fn katherine_local_chat_is_csrf_protected_readonly_rate_limited_and_never_
     assert_eq!(reply.brain_memories_used.len(), 1);
     assert_eq!(reply.rag_sources_used.len(), 1);
     assert!(reply.reply.contains("ETHUSDC"));
+
+    // Verify native llama-server OpenAI-compatible path (gemma4-26b-a4b + Vision + reasoning stripped)
+    let llama_cfg = z1_runtime::katherine_chat::KatherineOllamaConfig {
+        base_url: format!("http://{mock_addr}"),
+        llama_server_url: Some(format!("http://{mock_addr}")),
+        preferred_model: "gemma4-26b-a4b".to_owned(),
+        timeout_secs: 15,
+        num_ctx: 8192,
+        num_predict: 1280,
+    };
+    let llama_reply = z1_runtime::katherine_chat::run_katherine_chat_turn_with_context(
+        &llama_cfg,
+        &sample_req,
+        pulse,
+        &mock_memories,
+        &rag_hits,
+        state.rag_store.doc_count(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(llama_reply.model, "gemma4-26b-a4b");
+    assert_eq!(llama_reply.paid_api_tokens, 0);
+    assert_eq!(llama_reply.local_prompt_tokens, 510);
+    assert!(!llama_reply.reply.contains("private thought"));
+    assert!(llama_reply.reply.contains("อ่านง่ายค่ะพี่"));
 
     // Clear RAG docs via API and verify empty
     let rag_clear = app
