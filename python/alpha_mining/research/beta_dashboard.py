@@ -716,7 +716,10 @@ def render_dashboard_html(
         <div class="panel">
           <div class="panel-hdr">
             <span class="panel-title">03 / Equity Returns vs ETH Benchmark</span>
-            <span id="sub-equity" class="panel-sub">% · Daily MTM + Dashed ETH Buy &amp; Hold</span>
+            <span style="display:flex;align-items:center;gap:8px;">
+              <span id="sub-equity" class="panel-sub">% · Daily MTM + Dashed ETH Buy &amp; Hold</span>
+              <button type="button" id="toggle-eth-bench" style="padding:2px 8px;font-size:11px;border-radius:6px;border:1px solid var(--bm-border);background:var(--bm-surface-2,transparent);color:var(--bm-fg);cursor:pointer;" title="ซ่อน/แสดงเส้น ETH Buy &amp; Hold เพื่อซูมดูความต่างระหว่างโมเดลชัดขึ้น">ETH B&amp;H: ON</button>
+            </span>
           </div>
           <div class="canvas-box"><canvas id="chart-equity"></canvas></div>
         </div>
@@ -1073,6 +1076,7 @@ def render_dashboard_html(
     }}
 
     let activePanelScope = "daily"; // "daily" | "top9"
+    let showEthBenchmark = true;
     function getPoolModels() {{
       if (activePanelScope === "top9") {{
         const top = computeBetaRankedPool().top;
@@ -2348,7 +2352,7 @@ def render_dashboard_html(
         color: MODEL_COLOR.get(m.model_id),
         values: byM[m.model_id].equity || []
       }}));
-      if ((win.ethReturn || []).length) {{
+      if (showEthBenchmark && (win.ethReturn || []).length) {{
         eqLines.push({{
           label: "ETH Benchmark",
           color: theme.eth,
@@ -3027,6 +3031,16 @@ def render_dashboard_html(
       renderDailyPillsAndTables();
       drawAllDailyCharts();
     }});
+
+    const toggleEthBtn = document.getElementById("toggle-eth-bench");
+    if (toggleEthBtn) {{
+      toggleEthBtn.addEventListener("click", () => {{
+        showEthBenchmark = !showEthBenchmark;
+        toggleEthBtn.textContent = showEthBenchmark ? "ETH B&H: ON" : "ETH B&H: OFF";
+        toggleEthBtn.style.opacity = showEthBenchmark ? "1" : "0.65";
+        drawAllDailyCharts();
+      }});
+    }}
 
     document.getElementById("btn-top3").addEventListener("click", () => {{
       const win = getWindowData();
