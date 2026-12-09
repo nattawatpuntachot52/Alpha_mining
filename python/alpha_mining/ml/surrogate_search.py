@@ -433,6 +433,7 @@ def _infer_beta_signal_family(sig_only: str) -> tuple[str, str]:
         tf, body = "1m", raw
 
     known_prefixes = (
+        "gp",
         "choppiness_grid",
         "hurst_vr",
         "amihud_abs",
@@ -542,6 +543,13 @@ def extract_beta_features(record_or_candidate: dict[str, Any]) -> dict[str, floa
         f"ix:sp_fam={sp_fam}|tp_fam={tp_fam}": 1.0,
         f"ix:sp_fam={sp_fam}|sz_fam={sz_fam}": 1.0,
     }
+    raw_body = sig_only.split(":", 1)[-1].strip().lower() if sig_only else ""
+    if raw_body.startswith("gp_"):
+        gp_parts = raw_body.split("_", 3)
+        if len(gp_parts) == 4:
+            from .symbolic_gp import extract_gp_ast_features
+
+            feats.update(extract_gp_ast_features(gp_parts[3], prefix="gp"))
     return feats
 
 
@@ -665,6 +673,10 @@ def extract_alpha_features(record_or_spec: dict[str, Any] | AlphaSpec) -> dict[s
             feats[f"comp_comb:{str(params['combine']).lower()}"] = 1.0
         if params.get("mode"):
             feats[f"param_mode:{fam}:{str(params['mode']).lower()}"] = 1.0
+        if fam == "symbolic_gp" and params.get("dna"):
+            from .symbolic_gp import extract_gp_ast_features
+
+            feats.update(extract_gp_ast_features(str(params["dna"]), prefix="gp"))
     return feats
 
 

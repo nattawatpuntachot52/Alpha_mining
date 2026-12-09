@@ -48,6 +48,10 @@ class AlphaSpec:
             ef = str(self.params.get("entry_family", "e"))[:10]
             cb = str(self.params.get("combine", "f"))[:6]
             bits = ["comp", gf, ef, cb]
+        elif self.family == "symbolic_gp":
+            dna = str(self.params.get("dna", "gp"))[:24]
+            eth = str(self.params.get("entry_th", ""))
+            bits = ["gp", dna, eth]
         else:
             bits = [self.family]
             for v in self.params.values():
