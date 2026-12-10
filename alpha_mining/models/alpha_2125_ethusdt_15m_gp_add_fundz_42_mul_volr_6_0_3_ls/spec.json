@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2125_ethusdt_15m_gp_add_fundz_42_mul_volr_6_0_3_ls",
+  "trial_number": 2125,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"add-fundz_42-mul-volr_6_24-vsurge_36\",\"entry_th\":0.3,\"exit_th\":0.08,\"max_hold\":24},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "15m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "add-fundz_42-mul-volr_6_24-vsurge_36",
+    "entry_th": 0.3,
+    "exit_th": 0.08,
+    "max_hold": 24
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp",
+  "hypothesis": "Bidirectional Symbolic GP Signal Timing on ETHUSDT 15m: score=0.5·(funding_z(42) + (vol_ratio(6,24) × vol_surge(36))) (entry_th=0.3, exit_th=0.08, max_hold=24; nodes=5, depth=2).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-10",
+  "updated_at_utc": "2026-12-10T02:58:32Z",
+  "spec_sha256": "sha256:414cfd309bb58400817268b4e6e0113be01b69e9212bf16c50782bcf5adb0b67"
+}

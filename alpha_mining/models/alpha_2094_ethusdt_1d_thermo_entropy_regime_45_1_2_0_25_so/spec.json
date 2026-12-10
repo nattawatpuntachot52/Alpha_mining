@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2094_ethusdt_1d_thermo_entropy_regime_45_1_2_0_25_so",
+  "trial_number": 2094,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"thermo_entropy_regime\",\"params\":{\"drift_min\":0.25,\"entropy_max\":1.2,\"window\":45},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "1d",
+  "family": "thermo_entropy_regime",
+  "params": {
+    "window": 45,
+    "entropy_max": 1.2,
+    "drift_min": 0.25
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_entropy",
+  "hypothesis": "Physics Thermo Shannon Entropy (win=45, H<=1.2) on ETHUSDT 1d.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-10",
+  "updated_at_utc": "2026-12-10T02:58:25Z",
+  "spec_sha256": "sha256:b379e59b7eb4a90737ddc761258d16ab6c73d66746309ef2fe8877a9568ed492"
+}

@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2098_ethusdt_30m_gp_mul_max2_fundz_9_volr_8_0_5_lo",
+  "trial_number": 2098,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"mul-max2-fundz_9-volr_8_32-sub-fundz_42-ret_16\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "mul-max2-fundz_9-volr_8_32-sub-fundz_42-ret_16",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp",
+  "hypothesis": "Upside Signal Timing (+1 upside / 0 flat) on ETHUSDT 30m: score=(max(funding_z(9), vol_ratio(8,32)) × 0.5·(funding_z(42) - ret_z(16))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=7, depth=2).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-10",
+  "updated_at_utc": "2026-12-10T02:58:26Z",
+  "spec_sha256": "sha256:c63dc641f14aa0faff5a68e44c81c74006105ea43607493f79fb3f22eaab103f"
+}
