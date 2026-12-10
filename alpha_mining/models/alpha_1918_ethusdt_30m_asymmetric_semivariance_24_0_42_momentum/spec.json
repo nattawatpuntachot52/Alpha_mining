@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_1918_ethusdt_30m_asymmetric_semivariance_24_0_42_momentum",
+  "trial_number": 1918,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"asymmetric_semivariance\",\"params\":{\"mode\":\"momentum\",\"skew_thresh\":0.42,\"window\":24},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "30m",
+  "family": "asymmetric_semivariance",
+  "params": {
+    "window": 24,
+    "skew_thresh": 0.42,
+    "mode": "momentum"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_semivariance_skew",
+  "hypothesis": "Signal-only realized semivariance skew (24b, thresh=0.42, momentum) on ETHUSDT 30m.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-08",
+  "updated_at_utc": "2026-12-08T10:52:49Z",
+  "spec_sha256": "sha256:3776672ddd96f5bfe5d6c9c5dcf0d5baa772e635f43cbec7bfe9c7ffbf7890b6"
+}

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "batch_date": "2026-11-30",
-  "generated_at_utc": "2026-12-02T02:09:55Z",
+  "generated_at_utc": "2026-12-10T01:43:13Z",
   "model_count": 60,
   "rounds": [
     1,
@@ -974,7 +974,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "current_top9_rank": 3
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",

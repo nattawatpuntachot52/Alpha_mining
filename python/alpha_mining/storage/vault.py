@@ -326,7 +326,10 @@ def _safe_extract_tar(tf: tarfile.TarFile, dest_dir: Path, expected_relpaths: se
     if missing:
         raise VaultIntegrityError(f"manifested file(s) missing from archive: {sorted(missing)}")
 
-    tf.extractall(dest_dir, members=members, numeric_owner=True)
+    if hasattr(tarfile, "data_filter"):
+        tf.extractall(dest_dir, members=members, numeric_owner=True, filter="data")
+    else:
+        tf.extractall(dest_dir, members=members, numeric_owner=True)
 
 
 def extract_verified_archive(

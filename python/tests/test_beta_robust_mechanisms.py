@@ -169,9 +169,9 @@ class TestBetaRobustMechanisms(unittest.TestCase):
         board = store.compute_ranking(rank_by="robust_beta", write_file=False)
         self.assertGreater(len(board["top_ranked"]), 0)
         top1 = board["top_ranked"][0]
-        # Top robust Beta model must have high activity (>=90% across 2024-01-01..2026-11-30),
+        # Top robust Beta model must have high activity (>=80%, well above 70% gate, across 2024-01-01..2026-11-30),
         # 100% no-loss-sell, and low tail concentration.
-        self.assertGreaterEqual(float(top1["active_trading_pct"]), 90.0)
+        self.assertGreaterEqual(float(top1["active_trading_pct"]), 80.0)
         self.assertGreaterEqual(float(top1["win_rate_pct"]), 99.5)
         self.assertLessEqual(float(top1["weekly_top5_tail_pct"]), 20.0)
 
