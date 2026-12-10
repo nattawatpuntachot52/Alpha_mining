@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2128_ethusdt_4h_comp_heiken_ma_donchian_b_filter_ls",
+  "trial_number": 2128,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"filter\",\"entry_family\":\"donchian_breakout\",\"entry_params\":{\"entry\":24,\"exit\":10},\"gate_family\":\"heiken_ma_cross\",\"gate_params\":{\"fast\":9,\"ma\":\"ema\",\"slow\":26}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "4h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "heiken_ma_cross",
+    "gate_params": {
+      "ma": "ema",
+      "fast": 9,
+      "slow": 26
+    },
+    "entry_family": "donchian_breakout",
+    "entry_params": {
+      "entry": 24,
+      "exit": 10
+    },
+    "combine": "filter"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (heiken_ma_cross [filter] donchian_breakout) on ETHUSDT 4h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-10",
+  "updated_at_utc": "2026-12-10T02:58:32Z",
+  "spec_sha256": "sha256:66fd1719ef5562b6d69ef88edbad8f691c56e20643e3a3afc483a07d7254c62a"
+}
