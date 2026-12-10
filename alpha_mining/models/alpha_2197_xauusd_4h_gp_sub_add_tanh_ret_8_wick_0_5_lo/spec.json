@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2197_xauusd_4h_gp_sub_add_tanh_ret_8_wick_0_5_lo",
+  "trial_number": 2197,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"sub-add-tanh-ret_8-wick_4-ema20-vsurge_20\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "4h",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "sub-add-tanh-ret_8-wick_4-ema20-vsurge_20",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp",
+  "hypothesis": "Upside Signal Timing (+1 upside / 0 flat) on XAUUSD 4h: score=0.5·(0.5·(tanh(ret_z(8)) + wick_imb(4)) - EMA20(vol_surge(20))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=7, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-10",
+  "updated_at_utc": "2026-12-10T12:35:30Z",
+  "spec_sha256": "sha256:17b48386fc05e5c47c16247f4314d879ee62836790667b2ca72773b3a7a75841"
+}
