@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "batch_date": "2026-12-04",
-  "generated_at_utc": "2026-12-04T00:15:30Z",
+  "generated_at_utc": "2026-12-10T01:43:16Z",
   "model_count": 188,
   "rounds": [
     1
@@ -1173,7 +1173,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "current_top9_rank": 8
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -1580,7 +1580,7 @@
       "liquidated": false,
       "data_source": "binance_vision:spot:PAXGUSDT",
       "data_is_proxy": true,
-      "current_top9_rank": 5
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -7584,7 +7584,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:QQQUSDT",
       "data_is_proxy": true,
-      "current_top9_rank": 4
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",

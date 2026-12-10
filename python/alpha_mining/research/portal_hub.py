@@ -810,7 +810,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
           <div>
             <div class="cat-top">
               <span class="badge gold">ALPHA TRACK · XAUUSD</span>
-              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 4 รอบ/วัน</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 3 รอบ/วัน</span>
             </div>
             <h3>ทองคำ — จับทิศทาง (XAUUSD)</h3>
             <p class="cat-sub">กลยุทธ์จับทิศทางและกลับตัวบนทองคำ ทดสอบ Out-of-Sample แบบ Walk-Forward</p>
@@ -831,7 +831,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
           <div>
             <div class="cat-top">
               <span class="badge cyan">ALPHA TRACK · ETHUSDT</span>
-              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 4 รอบ/วัน</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 3 รอบ/วัน</span>
             </div>
             <h3>คริปโต — จับทิศทาง (ETHUSDT)</h3>
             <p class="cat-sub">โมเดลจับโมเมนตัมและฟิสิกส์ราคาบน ETHUSDT พร้อมวัดความนิ่ง Equity R²</p>
@@ -852,7 +852,7 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
           <div>
             <div class="cat-top">
               <span class="badge purple">ALPHA TRACK · NASDAQ</span>
-              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 4 รอบ/วัน</span>
+              <span class="mono" style="font-size:11.5px;color:var(--mut);">M5–D1 · 3 รอบ/วัน</span>
             </div>
             <h3>ดัชนีหุ้นสหรัฐฯ — จับทิศทาง (NASDAQ)</h3>
             <p class="cat-sub">ทดสอบกลยุทธ์บนดัชนี NASDAQ (QQQUSDT proxy) แยก IS/OOS ชัดเจน</p>
@@ -902,7 +902,11 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     <section class="history">
       <div class="h-title">
         <span>ประวัติผลทดสอบรายวัน (Daily Research Archive)</span>
-        <span class="mono" style="font-size:12px;color:var(--mut);" id="hist-meta"></span>
+        <span style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <a class="h-btn a" href="{a_pref}/archive.html">สารบัญรายวัน Alpha ทั้งหมด →</a>
+          <a class="h-btn b" href="{b_pref}/archive.html">สารบัญรายวัน Beta ทั้งหมด →</a>
+          <span class="mono" style="font-size:12px;color:var(--mut);" id="hist-meta"></span>
+        </span>
       </div>
       <div class="h-days" id="history-row"></div>
     </section>

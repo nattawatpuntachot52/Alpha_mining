@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import shutil
 import subprocess
 from dataclasses import dataclass
@@ -111,14 +112,14 @@ class OvcaBridge:
                 )
             return self._explicit_binary
 
+        bin_names = ("alpha-ovca.exe", "alpha-ovca") if os.name == "nt" else ("alpha-ovca",)
         if self.manifest_path.is_file():
             latest_input_mtime = self._latest_rust_input_mtime()
-            for candidate in (
-                self.repo_root / "rust" / "target" / "release" / "alpha-ovca",
-                self.repo_root / "rust" / "target" / "debug" / "alpha-ovca",
-            ):
-                if candidate.is_file() and candidate.stat().st_mtime >= latest_input_mtime:
-                    return candidate
+            for profile in ("release", "debug"):
+                for bname in bin_names:
+                    candidate = self.repo_root / "rust" / "target" / profile / bname
+                    if candidate.is_file() and candidate.stat().st_mtime >= latest_input_mtime:
+                        return candidate
 
             try:
                 build_proc = subprocess.run(
@@ -145,10 +146,12 @@ class OvcaBridge:
                     f"failed to build alpha-ovca: {build_proc.stderr.strip()}"
                 )
 
-            built = self.repo_root / "rust" / "target" / "debug" / "alpha-ovca"
-            if not built.is_file():
-                raise OvcaBridgeError(f"built binary missing at expected path: {built}")
-            return built
+            for bname in bin_names:
+                built = self.repo_root / "rust" / "target" / "debug" / bname
+                if built.is_file():
+                    return built
+            expected_built = self.repo_root / "rust" / "target" / "debug" / bin_names[0]
+            raise OvcaBridgeError(f"built binary missing at expected path: {expected_built}")
 
         which_bin = shutil.which("alpha-ovca")
         if which_bin:

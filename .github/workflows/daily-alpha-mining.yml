@@ -249,18 +249,65 @@ jobs:
           BRANCH="bot/daily-alpha-mining-${BATCH_DATE}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin --prune
+          if git show-ref --verify --quiet "refs/remotes/origin/${BRANCH}"; then
+            REMOTE_COUNT=$(git show "origin/${BRANCH}:alpha_mining/daily/${BATCH_DATE}/batch.json" 2>/dev/null | python3 -c "import json,sys; d=json.loads(sys.stdin.read() or '{}'); print(int(d.get('model_count', 0)))" || echo "0")
+            if [[ "$REMOTE_COUNT" -gt "$MODEL_COUNT" ]]; then
+              echo "Remote ${BRANCH} already holds ${REMOTE_COUNT} models (> local ${MODEL_COUNT}); skipping overwrite."
+              exit 0
+            fi
+          fi
           git checkout -B "$BRANCH"
           git add alpha_mining/
           git commit -m "chore(alpha-mining): daily ${MODEL_COUNT}-model XAUUSD+ETH+NASDAQ batch (${ROUNDS_TAG}) & 9-panel dashboard (${BATCH_DATE})"
-          git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"
+          if ! git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"; then
+            git fetch origin --prune
+            git push --force-with-lease origin "HEAD:refs/heads/${BRANCH}"
+          fi
 
           PY_VER=$(python3 --version 2>&1)
           GIT_VER=$(git --version 2>&1)
           GH_VER=$(gh --version | sed -n '1p')
           PR_BODY_FILE=$(mktemp)
-          trap 'rm -f "$PR_BODY_FILE"' EXIT
+          SUMMARY_COMPACT=$(mktemp)
+          trap 'rm -f "$PR_BODY_FILE" "$SUMMARY_COMPACT"' EXIT
+          python3 - "alpha_mining/daily/${BATCH_DATE}/daily_summary.md" "$SUMMARY_COMPACT" <<'PYEOF'
+          from pathlib import Path
+          import sys
+
+          src = Path(sys.argv[1]).read_text(encoding="utf-8")
+          limit = 50000
+          if len(src) <= limit:
+              Path(sys.argv[2]).write_text(src, encoding="utf-8")
+          else:
+              lines = src.splitlines()
+              out = []
+              in_sec1_table = False
+              sec1_rows = 0
+              skipped = 0
+              for line in lines:
+                  if line.startswith("## 2."):
+                      if skipped > 0:
+                          out.append("")
+                          out.append(f"> *(ตัดทอน {skipped} แถวจากตารางรายวันเพื่อไม่ให้เกินเพดาน 65,536 ตัวอักษรของ GitHub PR — ดูครบทุกโมเดลในไฟล์ `{sys.argv[1]}` และ `dashboard.html`)*")
+                          out.append("")
+                      in_sec1_table = False
+                  elif line.startswith("| Model ID |"):
+                      in_sec1_table = True
+                      sec1_rows = 0
+                  elif in_sec1_table and line.startswith("|"):
+                      sec1_rows += 1
+                      if sec1_rows > 41:
+                          skipped += 1
+                          continue
+                  out.append(line)
+              compact = "\n".join(out)
+              if len(compact) > limit:
+                  compact = compact[:limit] + f"\n\n> *(ดูตารางฉบับเต็มใน `{sys.argv[1]}`)*\n"
+              Path(sys.argv[2]).write_text(compact, encoding="utf-8")
+          PYEOF
           {
-            cat "alpha_mining/daily/${BATCH_DATE}/daily_summary.md"
+            cat "$SUMMARY_COMPACT"
             echo ""
             echo "---"
             echo ""
@@ -269,7 +316,7 @@ jobs:
             echo "mission_id: alpha-mining-daily-alpha-factory"
             echo "task_id: daily-alpha-mining-${BATCH_DATE}-${ROUNDS_TAG}"
             echo "assignment_id: ${BRANCH}"
-            echo "phase_id: scheduled-daily-2round-20model-batch"
+            echo "phase_id: scheduled-daily-3round-batch"
             echo "agent_id: github-actions-daily-alpha-mining"
             echo "ovca_role: engineer"
             echo "actual_provider_runtime: GitHub Actions ubuntu-latest (Linux)"
@@ -305,7 +352,12 @@ jobs:
             echo "### Daily Alpha Mining PR" >> "$GITHUB_STEP_SUMMARY"
             echo "Opened PR for owner review: $PR_URL" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "::warning::Pushed branch ${BRANCH} cleanly, but gh pr create returned: ${PR_URL}"
-            echo "### Daily Alpha Mining Branch Ready" >> "$GITHUB_STEP_SUMMARY"
-            echo "Branch \`${BRANCH}\` pushed cleanly. Open PR manually or enable Actions PR creation." >> "$GITHUB_STEP_SUMMARY"
+            RACE_PR_NUM=$(gh pr list -R "$REPO" --head "$BRANCH" --state open --json number --jq '.[0].number // ""')
+            if [[ -n "$RACE_PR_NUM" ]]; then
+              gh pr edit "$RACE_PR_NUM" -R "$REPO" --title "$PR_TITLE" --body-file "$PR_BODY_FILE"
+              echo "Updated concurrently opened Daily Alpha Mining PR #${RACE_PR_NUM}"
+              exit 0
+            fi
+            echo "ERROR: Pushed branch ${BRANCH}, but gh pr create failed: ${PR_URL}" >&2
+            exit 1
           fi

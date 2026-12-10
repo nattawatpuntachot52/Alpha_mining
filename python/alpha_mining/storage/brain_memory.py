@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
-import fcntl
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback
+    fcntl = None  # type: ignore[assignment]
+    import msvcrt
 import hashlib
 import json
 import math
@@ -679,13 +683,25 @@ def _memory_lock(memory_dir: Path, *, shared: bool = False, create_dir: bool = T
     except BaseException:
         os.close(fd)
         raise
-    mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
     with lock_fh:
-        fcntl.flock(lock_fh.fileno(), mode)
-        try:
-            yield
-        finally:
-            fcntl.flock(lock_fh.fileno(), fcntl.LOCK_UN)
+        fileno = lock_fh.fileno()
+        if fcntl is not None:
+            mode = fcntl.LOCK_SH if shared else fcntl.LOCK_EX
+            fcntl.flock(fileno, mode)
+            try:
+                yield
+            finally:
+                fcntl.flock(fileno, fcntl.LOCK_UN)
+        else:
+            if os.fstat(fileno).st_size == 0:
+                os.write(fileno, b"0")
+            os.lseek(fileno, 0, os.SEEK_SET)
+            msvcrt.locking(fileno, msvcrt.LK_LOCK, 1)
+            try:
+                yield
+            finally:
+                os.lseek(fileno, 0, os.SEEK_SET)
+                msvcrt.locking(fileno, msvcrt.LK_UNLCK, 1)
 
 
 def daily_log_path(memory_dir: Path, session_date: str) -> Path:

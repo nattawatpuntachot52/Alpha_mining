@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -12,16 +13,55 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 SYNC_SCRIPT = REPO_ROOT / "scripts" / "sync_codex_skills.sh"
 
 
+def _resolve_bash() -> str | None:
+    if os.name == "nt":
+        candidates: list[Path] = []
+        git_exe = shutil.which("git")
+        if git_exe:
+            git_root = Path(git_exe).resolve().parent.parent
+            candidates.append(git_root / "bin" / "bash.exe")
+            candidates.append(git_root / "usr" / "bin" / "bash.exe")
+        candidates.append(Path(r"C:\Program Files\Git\bin\bash.exe"))
+        for cand in candidates:
+            if cand.is_file():
+                return str(cand)
+        return None
+    return shutil.which("bash")
+
+
+def _can_create_dir_symlink(tmp_dir: Path) -> bool:
+    src = tmp_dir / "_sym_src"
+    dst = tmp_dir / "_sym_dst"
+    src.mkdir(exist_ok=True)
+    try:
+        os.symlink(src, dst, target_is_directory=True)
+        return dst.is_symlink()
+    except OSError:
+        return False
+    finally:
+        if dst.exists() or dst.is_symlink():
+            try:
+                dst.unlink()
+            except OSError:
+                pass
+
+
 class TestSyncCodexSkillsScript(unittest.TestCase):
     def _run_sync(
         self,
         args: list[str],
         codex_home: Path,
     ) -> subprocess.CompletedProcess[str]:
+        bash_bin = _resolve_bash()
+        if not bash_bin:
+            self.skipTest("POSIX/Git bash not available")
         env = os.environ.copy()
-        env["CODEX_HOME"] = str(codex_home)
+        env["CODEX_HOME"] = codex_home.as_posix() if os.name == "nt" else str(codex_home)
+        if os.name == "nt":
+            env["MSYS"] = "winsymlinks:nativestrict"
+        script_arg = SYNC_SCRIPT.as_posix() if os.name == "nt" else str(SYNC_SCRIPT)
         return subprocess.run(
-            ["bash", str(SYNC_SCRIPT), *args],
+            [bash_bin, script_arg, *args],
             cwd=str(REPO_ROOT),
             env=env,
             capture_output=True,
@@ -55,6 +95,8 @@ class TestSyncCodexSkillsScript(unittest.TestCase):
             self.assertIn("Refusing to overwrite", conflict_res.stderr)
 
             # 4. --symlink --force converts repo skills to symlinks while preserving unrelated-skill
+            if os.name == "nt" and not _can_create_dir_symlink(Path(tmp)):
+                return
             link_res = self._run_sync(["--symlink", "--force"], codex_home)
             self.assertEqual(link_res.returncode, 0, link_res.stderr)
             cond_dest = codex_home / "skills" / "conditioner-ovca"

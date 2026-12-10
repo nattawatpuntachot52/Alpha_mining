@@ -97,7 +97,8 @@ class TestBrainMemory(unittest.TestCase):
             )
 
             log_path = append_episode(mem_dir, ep1)
-            self.assertEqual(stat.S_IMODE(log_path.stat().st_mode), 0o644)
+            expected_mode = 0o666 if os.name == "nt" else 0o644
+            self.assertEqual(stat.S_IMODE(log_path.stat().st_mode), expected_mode)
             append_episode(mem_dir, ep2)
 
             with self.assertRaises(BrainMemoryError):
@@ -578,8 +579,9 @@ class TestBrainMemory(unittest.TestCase):
         repo_mem = REPO_ROOT / "workflows" / "memory"
         episodes = load_episodes(repo_mem)
         self.assertGreaterEqual(len(episodes), 1)
+        expected_mode = 0o666 if os.name == "nt" else 0o644
         for path in repo_mem.glob("*.jsonl"):
-            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o644)
+            self.assertEqual(stat.S_IMODE(path.stat().st_mode), expected_mode)
         for ep in episodes:
             summary = summarize_day(repo_mem, ep.session_date)
             self.assertGreaterEqual(summary["total_episodes"], 1)

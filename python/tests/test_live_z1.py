@@ -586,10 +586,13 @@ class LiveZ1Tests(unittest.TestCase):
             self.assertFalse(state_out["logged_in"])
 
             # Verify no API key/secret leaked anywhere in SQLite
-            with sqlite3.connect(self.tmp_dir / "web_data" / "state.db") as conn:
+            conn = sqlite3.connect(self.tmp_dir / "web_data" / "state.db")
+            try:
                 events_blob = "\n".join(str(r) for r in conn.execute("SELECT code, message FROM events").fetchall())
                 self.assertNotIn("test_api_key", events_blob)
                 self.assertNotIn("test_secret_key", events_blob)
+            finally:
+                conn.close()
         finally:
             server.shutdown()
             server.server_close()

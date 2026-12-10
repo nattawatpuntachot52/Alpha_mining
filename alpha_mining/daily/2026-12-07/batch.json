@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "batch_date": "2026-12-07",
-  "generated_at_utc": "2026-12-07T00:16:06Z",
+  "generated_at_utc": "2026-12-10T01:43:18Z",
   "model_count": 179,
   "rounds": [
     1
@@ -3156,7 +3156,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:ETHUSDT",
       "data_is_proxy": false,
-      "current_top9_rank": 7
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",

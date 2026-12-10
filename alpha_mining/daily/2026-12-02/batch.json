@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
   "batch_date": "2026-12-02",
-  "generated_at_utc": "2026-12-02T10:48:24Z",
+  "generated_at_utc": "2026-12-10T01:43:15Z",
   "model_count": 80,
   "rounds": [
     1,
@@ -1155,7 +1155,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:ETHUSDT",
       "data_is_proxy": false,
-      "current_top9_rank": 5
+      "current_top9_rank": null
     },
     {
       "schema_version": "1.0",
@@ -3324,7 +3324,7 @@
       "liquidated": false,
       "data_source": "binance_vision:um:QQQUSDT",
       "data_is_proxy": true,
-      "current_top9_rank": 3
+      "current_top9_rank": 9
     },
     {
       "schema_version": "1.0",

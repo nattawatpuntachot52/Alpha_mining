@@ -129,17 +129,20 @@ jobs:
             done
             echo "Staged ${copied_alpha_days} historical Alpha daily dashboard(s) into pages_site/alpha/"
           fi
-          # 4. Remove duplicate sub-hubs: /alpha/ and /beta/ jump straight to the latest dashboard
+          # 4. Preserve full archive hubs at /{name}/archive.html while /{name}/ jumps straight to latest dashboard
           python3 - <<'PYEOF'
-          import json, pathlib
+          import json, pathlib, shutil
           for name in ("alpha", "beta"):
               idx = pathlib.Path(f"pages_site/{name}/daily/index.json")
               if not idx.is_file():
                   continue
+              hub_file = pathlib.Path(f"pages_site/{name}/index.html")
+              if hub_file.is_file():
+                  shutil.copy2(hub_file, pathlib.Path(f"pages_site/{name}/archive.html"))
               latest = json.loads(idx.read_text(encoding="utf-8")).get("latest_date", "")
               target = f"daily/{latest}/dashboard.html"
               if latest and pathlib.Path(f"pages_site/{name}/{target}").is_file():
-                  pathlib.Path(f"pages_site/{name}/index.html").write_text(
+                  hub_file.write_text(
                       '<!DOCTYPE html><html lang="th"><head><meta charset="UTF-8">'
                       '<script>location.replace("' + target + '"+location.hash)</script>'
                       '<meta http-equiv="refresh" content="0;url=' + target + '">'

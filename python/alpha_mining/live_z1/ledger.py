@@ -39,6 +39,14 @@ class Z1Ledger:
         with self._lock:
             self._conn.close()
 
+    def __del__(self) -> None:
+        try:
+            conn = getattr(self, "_conn", None)
+            if conn is not None:
+                conn.close()
+        except Exception:
+            pass
+
     def _init_schema(self) -> None:
         with self._lock:
             self._conn.executescript(

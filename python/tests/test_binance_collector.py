@@ -691,9 +691,9 @@ class TestBinance1mCollector(unittest.TestCase):
                 self.assertTrue(manifest_path.is_file())
                 self.assertTrue(receipt_path.is_file())
 
-                pf = pq.ParquetFile(pq_path)
-                self.assertEqual(pf.metadata.row_group(0).column(0).compression, "ZSTD")
-                table = pf.read()
+                with pq.ParquetFile(pq_path) as pf:
+                    self.assertEqual(pf.metadata.row_group(0).column(0).compression, "ZSTD")
+                    table = pf.read()
                 expected_cols = [col for col, _ in DATASET_SCHEMAS[ds]]
                 self.assertEqual(table.column_names, expected_cols)
                 self.assertGreater(table.num_rows, 0)
