@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2911_nasdaq_1d_asymmetric_semivariance_60_0_22_contrarian",
+  "trial_number": 2911,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"asymmetric_semivariance\",\"params\":{\"mode\":\"contrarian\",\"skew_thresh\":0.22,\"window\":60},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "asymmetric_semivariance",
+  "params": {
+    "window": 60,
+    "skew_thresh": 0.22,
+    "mode": "contrarian"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_semivariance_skew",
+  "hypothesis": "Signal-only realized semivariance skew (60b, thresh=0.22, contrarian) on NASDAQ 1d.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-11",
+  "updated_at_utc": "2026-12-11T12:35:46Z",
+  "spec_sha256": "sha256:5c43fd293b3b96da380b04f200f24c7271849371e6ef787860e0213d3cbeb91a"
+}

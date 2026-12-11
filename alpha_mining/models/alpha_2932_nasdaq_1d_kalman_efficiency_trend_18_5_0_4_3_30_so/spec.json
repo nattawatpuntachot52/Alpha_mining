@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2932_nasdaq_1d_kalman_efficiency_trend_18_5_0_4_3_30_so",
+  "trial_number": 2932,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"kalman_efficiency_trend\",\"params\":{\"er_period\":18,\"fast\":3,\"slope_atr_thresh\":0.4,\"slope_bars\":5,\"slow\":30},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1d\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1d",
+  "family": "kalman_efficiency_trend",
+  "params": {
+    "er_period": 18,
+    "slope_bars": 5,
+    "slope_atr_thresh": 0.4,
+    "fast": 3,
+    "slow": 30
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_kalman_efficiency",
+  "hypothesis": "Signal-only Adaptive Kalman-ER(18) on NASDAQ 1d: enters only when 5-bar normalized slope >= 0.4 ATR.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-11",
+  "updated_at_utc": "2026-12-11T12:35:48Z",
+  "spec_sha256": "sha256:01b03d7af942ebfc1e70106d442c3d4e9da7dbbedb481d28837a568c9561a3ac"
+}
