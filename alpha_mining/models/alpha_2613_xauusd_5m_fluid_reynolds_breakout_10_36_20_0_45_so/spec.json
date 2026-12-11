@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2613_xauusd_5m_fluid_reynolds_breakout_10_36_20_0_45_so",
+  "trial_number": 2613,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"fluid_reynolds_breakout\",\"params\":{\"fast\":10,\"re_crit\":0.45,\"slow\":36,\"visc_period\":20},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "5m",
+  "family": "fluid_reynolds_breakout",
+  "params": {
+    "fast": 10,
+    "slow": 36,
+    "visc_period": 20,
+    "re_crit": 0.45
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_reynolds",
+  "hypothesis": "Physics Fluid Reynolds Breakout (fast=10, slow=36, Re>=0.45) on XAUUSD 5m.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-11",
+  "updated_at_utc": "2026-12-11T05:50:37Z",
+  "spec_sha256": "sha256:b7c45ad208b793d007d29e5c48cf14dafce378b6623e659bb8e69bd7599a037b"
+}

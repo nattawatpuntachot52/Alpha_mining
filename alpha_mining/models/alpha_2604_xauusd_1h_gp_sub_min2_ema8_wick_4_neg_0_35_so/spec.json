@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2604_xauusd_1h_gp_sub_min2_ema8_wick_4_neg_0_35_so",
+  "trial_number": 2604,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"sub-min2-ema8-wick_4-neg-vsurge_36-neg-gt05-ret_4\",\"entry_th\":0.35,\"exit_th\":0.1,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "1h",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "sub-min2-ema8-wick_4-neg-vsurge_36-neg-gt05-ret_4",
+    "entry_th": 0.35,
+    "exit_th": 0.1,
+    "max_hold": 0
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp_downside",
+  "hypothesis": "Downside Hedge Signal Timing (-1 downside / 0 flat) on XAUUSD 1h: score=0.5·(min(EMA8(wick_imb(4)), -vol_surge(36)) - -I(ret_z(4)>0.5)) (entry_th=0.35, exit_th=0.1, max_hold=0; nodes=9, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-11",
+  "updated_at_utc": "2026-12-11T05:50:33Z",
+  "spec_sha256": "sha256:7e05a3174441cf9515acdbf2c08248e5ae9b609d52d8b87c9ab83f6a08f8111a"
+}
