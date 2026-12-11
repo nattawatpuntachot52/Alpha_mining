@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2405_xauusd_30m_kinematic_jerk_momentum_8_5_14_0_12_so",
+  "trial_number": 2405,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"kinematic_jerk_momentum\",\"params\":{\"acc_period\":5,\"atr_period\":14,\"v_thresh\":0.12,\"vel_period\":8},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"30m\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "30m",
+  "family": "kinematic_jerk_momentum",
+  "params": {
+    "vel_period": 8,
+    "acc_period": 5,
+    "atr_period": 14,
+    "v_thresh": 0.12
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_physics_kinematic",
+  "hypothesis": "Physics Kinematic Momentum (v=8, a=5, thr=0.12) on XAUUSD 30m.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-11",
+  "updated_at_utc": "2026-12-11T00:35:36Z",
+  "spec_sha256": "sha256:87dce7c865e5b17d4ae19710af6e6a4b3a4226be408efdd3a49b80e8fb1b4d34"
+}

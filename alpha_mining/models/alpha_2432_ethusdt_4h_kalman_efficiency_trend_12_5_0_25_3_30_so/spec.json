@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2432_ethusdt_4h_kalman_efficiency_trend_12_5_0_25_3_30_so",
+  "trial_number": 2432,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"kalman_efficiency_trend\",\"params\":{\"er_period\":12,\"fast\":3,\"slope_atr_thresh\":0.25,\"slope_bars\":5,\"slow\":30},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "4h",
+  "family": "kalman_efficiency_trend",
+  "params": {
+    "er_period": 12,
+    "slope_bars": 5,
+    "slope_atr_thresh": 0.25,
+    "fast": 3,
+    "slow": 30
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_kalman_efficiency",
+  "hypothesis": "Signal-only Adaptive Kalman-ER(12) on ETHUSDT 4h: enters only when 5-bar normalized slope >= 0.25 ATR.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-11",
+  "updated_at_utc": "2026-12-11T00:35:43Z",
+  "spec_sha256": "sha256:3b732918195e50384abc154ba672f8975010ddec8cc67d8b7faadabc749b1e8b"
+}

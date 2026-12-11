@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2524_nasdaq_15m_gp_min2_add_min2_ret_8_vsur_0_3_ls",
+  "trial_number": 2524,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"min2-add-min2-ret_8-vsurge_20-wick_4-neg-gt05-ret_4\",\"entry_th\":0.3,\"exit_th\":0.08,\"max_hold\":24},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"15m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "15m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "min2-add-min2-ret_8-vsurge_20-wick_4-neg-gt05-ret_4",
+    "entry_th": 0.3,
+    "exit_th": 0.08,
+    "max_hold": 24
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp",
+  "hypothesis": "Bidirectional Symbolic GP Signal Timing on NASDAQ 15m: score=min(0.5·(min(ret_z(8), vol_surge(20)) + wick_imb(4)), -I(ret_z(4)>0.5)) (entry_th=0.3, exit_th=0.08, max_hold=24; nodes=9, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-11",
+  "updated_at_utc": "2026-12-11T00:36:04Z",
+  "spec_sha256": "sha256:a43a91a5f19679be711e5446f4ae528a8e2e6e1805f1705a40e880ea6dad9a65"
+}

@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_2569_nasdaq_5m_gp_add_fundz_42_mul_eff_16_0_5_lo",
+  "trial_number": 2569,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"add-fundz_42-mul-eff_16-vsurge_12\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "5m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "add-fundz_42-mul-eff_16-vsurge_12",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp",
+  "hypothesis": "Upside Signal Timing (+1 upside / 0 flat) on NASDAQ 5m: score=0.5·(funding_z(42) + (body_eff(16) × vol_surge(12))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=5, depth=2).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-11",
+  "updated_at_utc": "2026-12-11T00:36:08Z",
+  "spec_sha256": "sha256:67a0d8bd78fe9fba57c17b7f5ccda063d0ace174963d1cbd87f2d59b75d907f9"
+}
