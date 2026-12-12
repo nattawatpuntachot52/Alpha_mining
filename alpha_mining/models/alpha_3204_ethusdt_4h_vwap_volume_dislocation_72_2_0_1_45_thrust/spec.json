@@ -1,0 +1,28 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_3204_ethusdt_4h_vwap_volume_dislocation_72_2_0_1_45_thrust",
+  "trial_number": 3204,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"vwap_volume_dislocation\",\"params\":{\"max_hold\":6,\"mode\":\"thrust_breakout\",\"vol_mult\":1.45,\"window\":72,\"z_vwap\":2.0},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "4h",
+  "family": "vwap_volume_dislocation",
+  "params": {
+    "window": 72,
+    "z_vwap": 2.0,
+    "vol_mult": 1.45,
+    "mode": "thrust_breakout",
+    "max_hold": 6
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_vwap_thrust",
+  "hypothesis": "Signal-only VWAP(72) thrust_breakout on ETHUSDT 4h: requires |z|>=2.0 with relative volume >=1.45x.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-12",
+  "updated_at_utc": "2026-12-12T05:51:20Z",
+  "spec_sha256": "sha256:9688881e52c4a6df3fe3623a913f8403403a2683e52c441bac92ae5b1d67391f"
+}
