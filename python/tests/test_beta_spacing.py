@@ -22,6 +22,7 @@ from alpha_mining.research.backtest_lgb154 import (  # noqa: E402
 from alpha_mining.research.beta_store import BetaModelStore  # noqa: E402
 from alpha_mining.strategy.lgb154 import (  # noqa: E402
     Bar,
+    DepthProgressiveSize,
     Lgb154Config,
     RpRange,
     build_grid_levels,
@@ -205,6 +206,33 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
                 self.assertEqual([x["model_id"] for x in board["top_ranked"]], ["beta_002_pos_mtm"])
                 self.assertIn("NEGATIVE_OR_ZERO_MTM_PNL", board["disqualified"][0]["disqualify_reasons"])
 
+    def test_progressive_size_round_trips_full_price_depth(self) -> None:
+        high = Bar(open_time_ms=0, open=4000, high=4000, low=4000, close=4000, volume=1)
+        cases = (("", 1.15, 35), ("_1.3", 1.3, 35), ("_1.15_35", 1.15, 35), ("_1.15_50", 1.15, 50))
+        for base in (0.01, 0.015):
+            for suffix, power, depth in cases:
+                spec = f"size_prog_{base}_0.03{suffix}"
+                with self.subTest(size=spec):
+                    raw = f"pure_grid@fixed_1.0@net_fixed_1.5@{spec}"
+                    create_signal_provider(raw)
+                    provider = create_size_provider(parse_beta_model_spec_full(raw)[3])
+                    self.assertIsInstance(provider, DepthProgressiveSize)
+                    self.assertEqual(provider.name, spec)
+                    self.assertEqual(provider.lookback_bars, 43_200)
+                    self.assertEqual((provider.power, provider.full_dd_pct), (power, depth))
+                    provider.on_closed_bar(high)
+                    # A 35% price decline saturates the legacy curve and only partly fills the 50% curve.
+                    qty = provider.compute_order_qty(level_price=2600, zone_high=5000, zone_low=500)
+                    self.assertAlmostEqual(qty, base + (0.03 - base) * (35 / depth) ** power)
+                    self.assertAlmostEqual(
+                        provider.compute_order_qty(level_price=2000, zone_high=5000, zone_low=500), 0.03
+                    )
+
+    def test_progressive_size_rejects_invalid_depth_and_power(self) -> None:
+        for suffix in ("1.15_nan", "1.15_inf", "1.15_1", "1.15_-5", "nan_50", "inf_50", "0_50", "1.15_50_35"):
+            with self.subTest(suffix=suffix), self.assertRaises(ValueError):
+                create_size_provider(f"size_prog_0.01_0.03_{suffix}")
+
     def test_pure_grid_1pct_tp_2_to_5pct_and_all_size_providers_causal_and_capped(self) -> None:
         bars = _synth_crash_rebound_bars(900)
         cfg = _cfg_2eth()
@@ -242,6 +270,7 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
             "pure_grid@fixed_1.0@net_fixed_2.0@size_fixed_0.03",
             "pure_grid@fixed_1.0@net_fixed_3.0@size_usd_85",
             "pure_grid@fixed_1.0@net_fixed_4.0@size_prog_0.015_0.055",
+            "pure_grid@fixed_1.0@net_fixed_4.0@size_prog_0.015_0.03_1.15_50",
             "pure_grid@fixed_1.0@net_fixed_5.0@size_invvol_0.03_60_0.10",
             "rsi_trend_28_50_50@fixed_1.0@net_fixed_2.0@size_eqpct_0.85",
         ]
@@ -256,6 +285,7 @@ class TestSpacingFamiliesAndDynamicTp(unittest.TestCase):
                 size_provider=create_size_provider(sz_s),
                 options=opt,
             )
+            self.assertEqual(res.size_spec, sz_s)
             self.assertLessEqual(res.max_open_qty, 2.0 + 1e-9, f"{raw} breached 2.0 ETH cap")
             for tr in res.trades:
                 self.assertGreater(tr.net_pnl, 0.0, f"{raw} closed non-positive cycle: {tr}")

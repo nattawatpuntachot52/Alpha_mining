@@ -19,9 +19,6 @@ from typing import Any
 
 _SAFE_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
-BETA_SIZING_DIR = Path("studies/sizing-280-529")
-BETA_SIZING_FILES = ("index.html", "results.csv")
-
 _FAMILY_LABELS = {
     "momentum_roc": "Momentum",
     "ma_cross": "MA Cross",
@@ -79,20 +76,6 @@ def _read_json(path: Path) -> dict[str, Any]:
     if not path.is_file():
         return {}
     return json.loads(path.read_text(encoding="utf-8"))
-
-
-def beta_sizing_study_href(beta_dir: Path) -> str:
-    """A store may omit the study, but a partial study cannot be published."""
-    study = beta_dir.resolve() / BETA_SIZING_DIR
-    if study.resolve() != study:
-        raise ValueError(f"Unexpected link in Beta sizing study path: {study}")
-    if not study.exists():
-        return ""
-    for name in BETA_SIZING_FILES:
-        path = study / name
-        if path.is_symlink() or not path.is_file() or not path.stat().st_size:
-            raise ValueError(f"Missing, empty or linked Beta sizing study file: {path}")
-    return f"beta/{BETA_SIZING_DIR.as_posix()}/index.html"
 
 
 def _extract_trial_code(prefix: str, trial_num: Any, model_id: str, pattern: str) -> str:
@@ -269,7 +252,8 @@ def _fmt_beta_size(sz_spec: str) -> str:
         bounds = f" ({parts[3]}–{parts[4]})" if len(parts) >= 5 else ""
         return f"${parts[2]}{bounds}"
     if len(parts) >= 4 and parts[0] == "size" and parts[1] == "prog":
-        return f"Prog {parts[2]}–{parts[3]}"
+        depth = f" · Full DD {parts[5]}%" if len(parts) == 6 else ""
+        return f"Prog {parts[2]}–{parts[3]}{depth}"
     if len(parts) >= 3 and parts[0] == "size" and parts[1] == "invvol":
         return f"InvVol {parts[2]}"
     if len(parts) >= 3 and parts[0] == "size" and parts[1] == "eqpct":
@@ -445,7 +429,6 @@ def collect_unified_portal_payload(
             "total_models": int(beta_rank.get("total_models", 0)),
             "qualified_count": int(beta_rank.get("qualified_count", 0)),
             "window_badge": beta_window_badge,
-            "sizing_study_href": beta_sizing_study_href(beta_dir),
             "leaders": [_slim_beta_item(r) for r in beta_top_list[:3]],
         },
         "history": history,
@@ -465,12 +448,6 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
     a_base = f"{a_pref}/daily/{a_latest}/dashboard.html" if a_latest else f"{a_pref}/index.html"
     b_base = f"{b_pref}/daily/{b_latest}/dashboard.html" if b_latest else f"{b_pref}/index.html"
     b_win_badge = html.escape(str(beta.get("window_badge") or "Full Backtest (Fixed Epoch)"))
-    sizing_cta = ""
-    if study_href := beta.get("sizing_study_href"):
-        sizing_cta = (
-            f'<a class="cta sub-cta sizing-study" href="{html.escape(study_href)}">'
-            'เปรียบเทียบขนาดไม้ B-280 และ B-529 อย่างละ 3 ชุดค่า →</a>'
-        )
 
     return f"""<!DOCTYPE html>
 <html lang="th">
@@ -721,7 +698,6 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
       background: var(--surf); color: var(--fg); border: 1px solid var(--bd);
     }}
     .cta.sub-cta:hover {{ border-color: var(--bd-hi); }}
-    .cta.sizing-study {{ grid-column: 1 / -1; }}
     .cta.gold {{ background: var(--gold); color: #090d14; }}
     .cta.cyan {{ background: var(--cyan); color: #061318; }}
     .cta.purple {{ background: var(--purple); color: #ffffff; }}
@@ -911,7 +887,6 @@ def render_unified_portal_html(payload: dict[str, Any]) -> str:
           <div class="cta-row">
             <a class="cta blue" href="{b_base}">เข้าดูกราฟ BETA Grid →</a>
             <a class="cta sub-cta" href="{b_base}#mode=top9">ดูอันดับ Top 9 แบบ 9-Panel →</a>
-            {sizing_cta}
           </div>
         </article>
       </div>
