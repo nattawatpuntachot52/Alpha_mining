@@ -14,10 +14,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from .portal_hub import humanize_alpha_model, humanize_beta_model, humanize_beta_signal
+from .portal_hub import beta_sizing_study_href, humanize_alpha_model, humanize_beta_model, humanize_beta_signal
 from .stability import stability_from_alpha_series, stability_from_beta_series
 
 _SAFE_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+_SIZING_STUDY_ANCHORS = {
+    "beta_280_tf30m_rsi_trend_28_50_50_ewma_logret_30_3_5_1_6_0_1_1_4": "b-280",
+    "beta_529_tf5m_ema_13_55_inv_convex_0_3_3_2_4_5_0_3_2_0_net_decay": "b-529",
+}
 
 _DIR_LABELS = {
     "long_only": "Buy อย่างเดียว (Long Only)",
@@ -422,6 +427,7 @@ def collect_model_library_payload(
 
     # 2. Beta models
     beta_models_dir = beta_dir / "models"
+    study_href = beta_sizing_study_href(beta_dir)
     if beta_models_dir.is_dir():
         for mdir in sorted(beta_models_dir.iterdir()):
             if not mdir.is_dir():
@@ -437,9 +443,13 @@ def collect_model_library_payload(
             mid = str(metrics.get("model_id") or mdir.name)
             sig = str(metrics.get("signal_name") or spec.get("signal_spec") or "")
             beta_row = {**spec, **metrics, "model_id": mid, "signal_name": sig}
+            study_link = {}
+            if study_href and mid in _SIZING_STUDY_ANCHORS:
+                study_link["sizing_study_href"] = f"{study_href}#{_SIZING_STUDY_ANCHORS[mid]}"
             items.append(
                 {
                     "track": "beta",
+                    **study_link,
                     "category": "BETA_ETH_GRID",
                     "model_id": mid,
                     "title": humanize_beta_model(beta_row),
@@ -1204,6 +1214,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
 
       const conds = (m.conditions || []).map((c) => `<li>${{esc(c)}}</li>`).join("");
       const repBtn = m.report_href ? `<a class="btn" href="${{esc(m.report_href)}}" target="_blank" rel="noopener">เปิด Report (.md)</a>` : "";
+      const studyBtn = m.sizing_study_href ? `<a class="btn" href="${{esc(m.sizing_study_href)}}">เปรียบเทียบขนาดไม้ 3 ชุดค่า</a>` : "";
 
       $("detail-view").innerHTML = `
         <div class="detail-bar">
@@ -1222,6 +1233,7 @@ def render_model_library_html(payload: dict[str, Any]) -> str:
             ${{nextM ? `<button type="button" class="btn" id="btn-next-m">ถัดไป →</button>` : ""}}
             <a class="btn pri" href="${{esc(m.dashboard_href)}}">เปิด 9-Panel วันทดสอบ</a>
             <a class="btn" href="${{esc(m.top9_href)}}">ดู Top-9</a>
+            ${{studyBtn}}
             ${{repBtn}}
           </div>
         </div>
