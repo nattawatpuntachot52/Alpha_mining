@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_3171_xauusd_4h_comp_asymmetric_ibs_revers_dip_in_lo",
+  "trial_number": 3171,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"ibs_reversion\",\"entry_params\":{\"exit_long\":0.65,\"exit_short\":0.35,\"high_threshold\":0.8,\"low_threshold\":0.2,\"max_hold\":6},\"gate_family\":\"asymmetric_semivariance\",\"gate_params\":{\"mode\":\"momentum\",\"skew_thresh\":0.24,\"window\":36}},\"sl_pct\":0.0,\"symbol\":\"XAUUSD\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "XAUUSD",
+  "timeframe": "4h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "asymmetric_semivariance",
+    "gate_params": {
+      "window": 36,
+      "skew_thresh": 0.24,
+      "mode": "momentum"
+    },
+    "entry_family": "ibs_reversion",
+    "entry_params": {
+      "low_threshold": 0.2,
+      "high_threshold": 0.8,
+      "exit_long": 0.65,
+      "exit_short": 0.35,
+      "max_hold": 6
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (asymmetric_semivariance [dip_in_regime] ibs_reversion) on XAUUSD 4h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-12",
+  "updated_at_utc": "2026-12-12T05:51:10Z",
+  "spec_sha256": "sha256:447597680e51395f95461fe60cf63a10118f2a91106c6aecf43752b1b8e85528"
+}
