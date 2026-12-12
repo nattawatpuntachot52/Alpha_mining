@@ -35,6 +35,7 @@ from alpha_mining.research.beta_dashboard import (  # noqa: E402
     render_portal_index_html,
 )
 from alpha_mining.research.beta_innovator import generate_novel_beta_batch  # noqa: E402
+from alpha_mining.research.beta_quanta import DAILY_CONTRAST, match_daily_pair  # noqa: E402
 from alpha_mining.research.beta_store import (  # noqa: E402
     BetaModelStore,
     DEFAULT_MAX_DD_GATE_PCT,
@@ -62,6 +63,7 @@ from alpha_mining.strategy.lgb154 import (  # noqa: E402
 )
 
 DEFAULT_STORE_DIR = REPO_ROOT / "beta_mining"
+DAILY_QUEUE = REPO_ROOT / "config" / "beta_mining" / "daily_queue.json"
 DEFAULT_CACHE_DIR = REPO_ROOT / "data" / "cache" / "binance_vision"
 DEFAULT_BENCHMARK_START_DATE = "2024-01-01"
 DEFAULT_BENCHMARK_END_DATE = "2026-11-30"
@@ -125,6 +127,8 @@ def select_next_queue_batch(
     store: BetaModelStore,
     *,
     batch_size: int | None = None,
+    batch_date: str | None = None,
+    allow_quanta: bool = True,
 ) -> tuple[list[dict[str, Any]], str]:
     """Select the next `batch_size` unmined candidate specs from a daily queue JSON file.
 
@@ -170,6 +174,17 @@ def select_next_queue_batch(
     if bool(raw.get("auto_innovate", False)):
         novel = generate_novel_beta_batch(store, limit, exclude_specs=existing_specs)
         if novel:
+            # Only the standard discovery queue may consume the reviewed export.
+            # Put both arms before the pass quota can close, including on rejects.
+            if allow_quanta and limit >= 2 and queue_path.resolve() == DAILY_QUEUE.resolve():
+                day = batch_date or datetime.now(timezone.utc).date().isoformat()
+                if not any(m.get("quanta") for m in store.load_daily_batch_models(day)):
+                    matched = match_daily_pair(novel, existing_specs, DAILY_CONTRAST)
+                    if matched is not novel:
+                        for i, row in enumerate(matched, start=next_idx + 1):
+                            row["model_id"] = f"beta_{i:03d}_{_slugify_signal(row['signal_spec'])}"[:64].rstrip("_")
+                        return matched, "autonomous_beta_innovation_quanta"
+                    print("Quanta skipped: no eligible reviewed contrast. Keeping Beta selection.", file=sys.stderr)
             return novel, "autonomous_beta_innovation"
 
     board = store.compute_ranking(top_n=max(limit, DEFAULT_TOP_N), max_dd_pct=DEFAULT_MAX_DD_GATE_PCT, write_file=False)
@@ -195,7 +210,7 @@ def select_next_queue_batch(
     return out_refresh, "top_leaders_refresh"
 
 
-def _load_batch_specs(args: argparse.Namespace, store: BetaModelStore) -> list[dict[str, Any]]:
+def _load_batch_specs(args: argparse.Namespace, store: BetaModelStore, *, allow_quanta: bool = False) -> list[dict[str, Any]]:
     if args.batch_file is not None:
         raw = json.loads(args.batch_file.read_text(encoding="utf-8"))
         entries = raw.get("models", raw) if isinstance(raw, dict) else raw
@@ -205,7 +220,9 @@ def _load_batch_specs(args: argparse.Namespace, store: BetaModelStore) -> list[d
 
     raw_signals = (args.signals or "").strip()
     if not raw_signals and args.queue_file is not None:
-        specs, mode = select_next_queue_batch(args.queue_file, store, batch_size=args.batch_size)
+        specs, mode = select_next_queue_batch(
+            args.queue_file, store, batch_size=args.batch_size, batch_date=args.date, allow_quanta=allow_quanta,
+        )
         print(f"Selected {len(specs)} models from {args.queue_file} (mode={mode}): {[s['signal_spec'] for s in specs]}")
         return specs
 
@@ -392,10 +409,16 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
     target_count = int(args.batch_size or 5)
     max_attempts = max(target_count, int(getattr(args, "max_attempts", 60)))
 
+    allow_quanta = (target_count >= 2 and args.profile == "usdm" and market == "um"
+                    and cfg.symbol == "ETHUSDT" and cfg.step_size == Decimal("0.001"))
     if require_gate_pass and args.queue_file is not None and not args.signals and args.batch_file is None:
-        batch_specs, _mode = select_next_queue_batch(args.queue_file, store, batch_size=max_attempts)
+        batch_specs, _mode = select_next_queue_batch(
+            args.queue_file, store, batch_size=max_attempts, batch_date=batch_date, allow_quanta=allow_quanta,
+        )
     else:
-        batch_specs = _load_batch_specs(args, store)
+        batch_specs = _load_batch_specs(args, store, allow_quanta=allow_quanta)
+    if args.batch_file is None and batch_specs and batch_specs[0].get("quanta"):
+        print("Quanta Brain matched daily proposal:", json.dumps(batch_specs[0]["quanta"], sort_keys=True))
 
     batch_metrics: list[dict[str, Any]] = []
     attempted_count = 0
@@ -487,6 +510,7 @@ def _cmd_run_daily(args: argparse.Namespace) -> int:
             hypothesis=str(item.get("hypothesis", "")),
             round_no=round_no,
             tags=item.get("tags", ("beta_mining",)),
+            quanta=item.get("quanta") if args.batch_file is None else None,
             config_snapshot={
                 "profile": args.profile,
                 "high": str(cfg.high),
@@ -905,6 +929,7 @@ def _rebacktest_worker_run_one(task: dict[str, Any]) -> dict[str, Any]:
         "tp_spec": tp_part,
         "hypothesis": task["hypothesis"],
         "tags": task["tags"],
+        "quanta": task.get("quanta"),
         "result": res,
         "crash_result": crash_res,
         "elapsed_sec": time.perf_counter() - t0,
@@ -973,6 +998,7 @@ def _cmd_rebacktest_epoch(args: argparse.Namespace) -> int:
                 "signal_spec": str(sp.get("signal_spec") or lm.get("signal_spec") or ""),
                 "hypothesis": str(sp.get("hypothesis") or ""),
                 "tags": tuple(sp.get("tags") or ("beta_mining",)),
+                "quanta": sp.get("quanta"),
             }
         )
 
@@ -1026,6 +1052,7 @@ def _cmd_rebacktest_epoch(args: argparse.Namespace) -> int:
                         hypothesis=out["hypothesis"],
                         round_no=out["round_no"],
                         tags=out["tags"],
+                        quanta=out.get("quanta"),
                         run_id=run_id,
                         config_snapshot={
                             "profile": args.profile,
@@ -1067,6 +1094,7 @@ def _cmd_rebacktest_epoch(args: argparse.Namespace) -> int:
                             hypothesis=out["hypothesis"],
                             round_no=out["round_no"],
                             tags=out["tags"],
+                            quanta=out.get("quanta"),
                             run_id=run_id,
                             config_snapshot={
                                 "profile": args.profile,

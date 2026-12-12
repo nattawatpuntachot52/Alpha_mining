@@ -34,6 +34,22 @@ from .portal_hub import humanize_beta_model, humanize_beta_signal
 from .stability import enrich_models_with_stability
 
 _SAFE_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_QUANTA_NOTE = (
+    "Quanta A ตัวอ้างอิง (p = 1.15) · Quanta B ตัวทดสอบ (p = 1.30) · "
+    "ผลย้อนหลังเท่านั้น ยังรอการประเมินด้วยข้อมูลใหม่"
+)
+
+
+def _quanta_prefix(row: Mapping[str, Any]) -> str:
+    """Share a safe, short pair reference between the daily report and model inspector."""
+    meta = row.get("quanta")
+    if not isinstance(meta, dict) or meta.get("role") not in ("control", "challenger"):
+        return ""
+    pair = meta.get("pair_id")
+    if not isinstance(pair, str) or not re.fullmatch(r"[0-9a-fA-F]{64}", pair):
+        return ""
+    arm = "A" if meta["role"] == "control" else "B"
+    return f"Quanta {arm} · {pair[:8]} · "
 
 
 def render_daily_summary_markdown(
@@ -69,7 +85,7 @@ def render_daily_summary_markdown(
         wk_pos_raw = m.get("weekly_positive_cf_pct")
         wk_pos_str = f"{float(wk_pos_raw):.1f}%" if wk_pos_raw is not None else "—"
         lines.append(
-            f"| `{m['model_id']}` | `{m['signal_name']}` "
+            f"| `{m['model_id']}` | {_quanta_prefix(m)}`{m['signal_name']}` "
             f"| `{sp_label}` ({sp_avg:.2f}%) "
             f"| {m['cashflow_net_usd']:+.2f} ({m['cashflow_pct']:+.2f}%) "
             f"| {wk_pos_str} "
@@ -78,6 +94,8 @@ def render_daily_summary_markdown(
             f"| {crash_dd} | {m['closed_trades_count']:,} ({m['win_rate_pct']:.1f}%) |"
         )
 
+    if any(_quanta_prefix(m) for m in batch_metrics):
+        lines.extend(["", _QUANTA_NOTE])
     lines.extend(
         [
             "",
@@ -299,7 +317,7 @@ def render_dashboard_html(
             mid = str(item.get("model_id") or "")
             item["label"] = humanize_beta_model(item)
             item["short_label"] = humanize_beta_model(item, short=True)
-            item["signal_label"] = humanize_beta_signal(sig, mid)
+            item["signal_label"] = _quanta_prefix(item) + humanize_beta_signal(sig, mid)
             out.append(item)
         return out
 
@@ -329,6 +347,9 @@ def render_dashboard_html(
     }
     safe_json = _safe_inline_json(embedded_data)
     safe_date = html.escape(batch_date)
+    quanta_note = ""
+    if any(_quanta_prefix(m) for m in batch_metrics):
+        quanta_note = f'<p class="subtitle">{html.escape(_QUANTA_NOTE)}</p>'
 
     daily_active = " active" if active_tab == "daily" else ""
     ranking_active = " active" if active_tab == "ranking" else ""
@@ -565,7 +586,7 @@ def render_dashboard_html(
     <header class="header">
       <div>
         <h1 class="title">WriteTime Research Lab — Beta 9-Panel Research Dashboard ({safe_date})</h1>
-        <p id="hdr-sub" class="subtitle"></p>
+        <p id="hdr-sub" class="subtitle"></p>{quanta_note}
       </div>
       <div class="tabs">
         <div class="date-nav" aria-label="Historical Batch Date Switcher">
