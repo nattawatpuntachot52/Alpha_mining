@@ -172,6 +172,11 @@ class TestUnifiedPortalHub(unittest.TestCase):
             }
         )
         self.assertEqual(b_full, "B-212 · Reynolds [5m] · กริด 0.4% | TP +1% | $35 (0.01–0.05)")
+        progressive = {"model_id": "beta_621_example", "size_spec": "size_prog_0.01_0.03_1.15"}
+        self.assertTrue(humanize_beta_model(progressive).endswith("Prog 0.01–0.03"))
+        for depth in ("35", "50"):
+            variant = {**progressive, "size_spec": f"{progressive['size_spec']}_{depth}"}
+            self.assertTrue(humanize_beta_model(variant).endswith(f"Prog 0.01–0.03 · Full DD {depth}%"))
         b_short = humanize_beta_model(
             {
                 "model_id": "beta_212_tf5m_reynolds_lam_30_0_45_fixed_0_40_net_fixed_1_0_size",

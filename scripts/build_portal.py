@@ -18,25 +18,9 @@ from alpha_mining.research.model_library import (  # noqa: E402
     render_model_library_html,
 )
 from alpha_mining.research.portal_hub import (  # noqa: E402
-    BETA_SIZING_DIR,
-    BETA_SIZING_FILES,
     collect_unified_portal_payload,
     render_unified_portal_html,
 )
-
-
-def _stage_sizing_study(beta_dir: Path, site_root: Path) -> None:
-    """Publish only the validated study pair. Never use URL prefixes as filesystem paths."""
-    source = beta_dir / BETA_SIZING_DIR
-    target = site_root.resolve() / "beta" / BETA_SIZING_DIR
-    if target.resolve() != target:
-        raise ValueError(f"Unexpected link in Beta sizing study output path: {target}")
-    target.mkdir(parents=True, exist_ok=True)
-    for name in BETA_SIZING_FILES:
-        dest = target / name
-        if dest.is_symlink() or (dest.exists() and not dest.is_file()):
-            raise ValueError(f"Invalid Beta sizing study output file: {dest}")
-        shutil.copyfile(source / name, dest)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -57,10 +41,6 @@ def main(argv: list[str] | None = None) -> int:
         alpha_prefix=args.alpha_prefix,
         beta_prefix=args.beta_prefix,
     )
-    if payload["beta"]["sizing_study_href"]:
-        _stage_sizing_study(args.beta_dir, args.out.parent)
-        if args.library_out is not None and args.library_out.parent.resolve() != args.out.parent.resolve():
-            _stage_sizing_study(args.beta_dir, args.library_out.parent)
     html_text = render_unified_portal_html(payload)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(html_text, encoding="utf-8", newline="\n")

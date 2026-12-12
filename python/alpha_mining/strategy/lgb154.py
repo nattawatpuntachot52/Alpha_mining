@@ -2599,7 +2599,12 @@ class DepthProgressiveSize:
         full_dd_pct: float = 35.0,
         name: str | None = None,
     ) -> None:
-        if not (0.001 <= base_qty <= max_qty <= 2.0) or power <= 0.0 or lookback_bars < 10 or full_dd_pct <= 1.0:
+        if not (
+            0.001 <= base_qty <= max_qty <= 2.0
+            and 0.0 < power < math.inf
+            and lookback_bars >= 10
+            and 1.0 < full_dd_pct < math.inf
+        ):
             raise ValueError("invalid DepthProgressiveSize parameters")
         self.base_qty = float(base_qty)
         self._max_qty = float(max_qty)
@@ -2882,7 +2887,8 @@ def create_size_provider(spec: str) -> SizeProvider:
     Supported formats:
     1. `size_fixed_<qty>` (e.g. `size_fixed_0.01`, `size_fixed_0.03`)
     2. `size_usd_<usd>[_<min_q>_<max_q>]` (e.g. `size_usd_85`)
-    3. `size_prog_<base_q>_<max_q>[_<power>]` (e.g. `size_prog_0.015_0.055`)
+    3. `size_prog_<base_q>_<max_q>[_<power>[_<full_dd_pct>]]` (e.g. `size_prog_0.015_0.03_1.15_50`)
+       Full depth is the price decline from the rolling high, expressed in percentage points.
     4. `size_invvol_<base_q>_<period>[_<ref_atr_pct>]` (e.g. `size_invvol_0.03_60_0.10`)
     5. `size_eqpct_<pct>[_<min_q>_<max_q>]` (e.g. `size_eqpct_0.85`)
     6. `size_usddd_<usd>_<min_q>_<max_q>_<throttle_gain>` (e.g. `size_usddd_55_0.01_0.05_1.2`)
@@ -2902,9 +2908,10 @@ def create_size_provider(spec: str) -> SizeProvider:
             throttle_gain=float(parts[5]),
             name=key,
         )
-    if len(parts) in {4, 5} and parts[0] == "size" and parts[1] == "prog":
-        pwr = float(parts[4]) if len(parts) == 5 else 1.15
-        return DepthProgressiveSize(float(parts[2]), float(parts[3]), pwr, name=key)
+    if len(parts) in {4, 5, 6} and parts[0] == "size" and parts[1] == "prog":
+        power = float(parts[4]) if len(parts) >= 5 else 1.15
+        full_dd_pct = float(parts[5]) if len(parts) == 6 else 35.0
+        return DepthProgressiveSize(float(parts[2]), float(parts[3]), power, full_dd_pct=full_dd_pct, name=key)
     if len(parts) in {4, 5} and parts[0] == "size" and parts[1] == "invvol":
         ref_atr = float(parts[4]) if len(parts) == 5 else 0.10
         return InverseVolSize(float(parts[2]), int(parts[3]), ref_atr, name=key)
