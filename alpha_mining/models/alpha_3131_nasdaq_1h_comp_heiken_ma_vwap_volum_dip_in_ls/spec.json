@@ -1,0 +1,38 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_3131_nasdaq_1h_comp_heiken_ma_vwap_volum_dip_in_ls",
+  "trial_number": 3131,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_short\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"dip_in_regime\",\"entry_family\":\"vwap_volume_dislocation\",\"entry_params\":{\"max_hold\":8,\"mode\":\"absorption_reversion\",\"vol_mult\":1.25,\"window\":24,\"z_vwap\":1.6},\"gate_family\":\"heiken_ma_cross\",\"gate_params\":{\"fast\":9,\"ma\":\"ema\",\"slow\":26}},\"sl_pct\":0.0,\"symbol\":\"NASDAQ\",\"time_stop_bars\":0,\"timeframe\":\"1h\",\"tp_pct\":0.0}",
+  "symbol": "NASDAQ",
+  "timeframe": "1h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "heiken_ma_cross",
+    "gate_params": {
+      "ma": "ema",
+      "fast": 9,
+      "slow": 26
+    },
+    "entry_family": "vwap_volume_dislocation",
+    "entry_params": {
+      "window": 24,
+      "z_vwap": 1.6,
+      "vol_mult": 1.25,
+      "mode": "absorption_reversion",
+      "max_hold": 8
+    },
+    "combine": "dip_in_regime"
+  },
+  "direction": "long_short",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (heiken_ma_cross [dip_in_regime] vwap_volume_dislocation) on NASDAQ 1h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-12",
+  "updated_at_utc": "2026-12-12T00:36:00Z",
+  "spec_sha256": "sha256:6131e0a4feea36ef510a0ad4bb2236ee16a2f6b809b58b5186692ca20831d6f8"
+}
