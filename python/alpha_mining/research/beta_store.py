@@ -154,6 +154,7 @@ class BetaModelStore:
         run_id: str | None = None,
         recorded_at_utc: str | None = None,
         round_no: int | None = None,
+        quanta: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         """Persist one model's spec, latest metrics, and immutable run record into its isolated folder."""
         self.ensure_initialized()
@@ -208,6 +209,8 @@ class BetaModelStore:
             "created_batch_date": (existing_entry or {}).get("created_batch_date", bdate),
             "updated_at_utc": ts,
         }
+        if quanta is not None:
+            spec_payload["quanta"] = quanta
         spec_sha = _sha256_json(spec_payload)
         spec_payload["spec_sha256"] = spec_sha
 
@@ -325,6 +328,8 @@ class BetaModelStore:
             ),
         }
 
+        if quanta is not None:
+            metrics_payload["quanta"] = quanta
         run_record = {
             "schema_version": SCHEMA_VERSION,
             "run_id": resolved_run_id,
