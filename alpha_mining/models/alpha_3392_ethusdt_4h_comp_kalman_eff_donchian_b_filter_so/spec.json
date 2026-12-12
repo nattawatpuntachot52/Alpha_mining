@@ -1,0 +1,35 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_3392_ethusdt_4h_comp_kalman_eff_donchian_b_filter_so",
+  "trial_number": 3392,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"short_only\",\"family\":\"compositional_signal\",\"params\":{\"combine\":\"filter\",\"entry_family\":\"donchian_breakout\",\"entry_params\":{\"entry\":24,\"exit\":10},\"gate_family\":\"kalman_efficiency_trend\",\"gate_params\":{\"er_period\":16,\"slope_atr_thresh\":0.25,\"slope_bars\":4}},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"4h\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "4h",
+  "family": "compositional_signal",
+  "params": {
+    "gate_family": "kalman_efficiency_trend",
+    "gate_params": {
+      "er_period": 16,
+      "slope_bars": 4,
+      "slope_atr_thresh": 0.25
+    },
+    "entry_family": "donchian_breakout",
+    "entry_params": {
+      "entry": 24,
+      "exit": 10
+    },
+    "combine": "filter"
+  },
+  "direction": "short_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_compositional_signal",
+  "hypothesis": "Compositional Signal (kalman_efficiency_trend [filter] donchian_breakout) on ETHUSDT 4h — pure Signal innovation.",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-12",
+  "updated_at_utc": "2026-12-12T12:35:39Z",
+  "spec_sha256": "sha256:08753ee24cf27b1ceae0b96a92129e980abb6548952072919af110f124c884e6"
+}
