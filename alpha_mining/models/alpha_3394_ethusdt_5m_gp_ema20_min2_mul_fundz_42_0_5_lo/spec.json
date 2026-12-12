@@ -1,0 +1,27 @@
+{
+  "schema_version": "1.0",
+  "model_id": "alpha_3394_ethusdt_5m_gp_ema20_min2_mul_fundz_42_0_5_lo",
+  "trial_number": 3394,
+  "category": "alpha",
+  "spec_key": "{\"direction\":\"long_only\",\"family\":\"symbolic_gp\",\"params\":{\"dna\":\"ema20-min2-mul-fundz_42-wick_4-volr_6_24\",\"entry_th\":0.5,\"exit_th\":0.15,\"max_hold\":0},\"sl_pct\":0.0,\"symbol\":\"ETHUSDT\",\"time_stop_bars\":0,\"timeframe\":\"5m\",\"tp_pct\":0.0}",
+  "symbol": "ETHUSDT",
+  "timeframe": "5m",
+  "family": "symbolic_gp",
+  "params": {
+    "dna": "ema20-min2-mul-fundz_42-wick_4-volr_6_24",
+    "entry_th": 0.5,
+    "exit_th": 0.15,
+    "max_hold": 0
+  },
+  "direction": "long_only",
+  "sl_pct": 0.0,
+  "tp_pct": 0.0,
+  "time_stop_bars": 0,
+  "days": 0,
+  "theme": "innov_symbolic_gp",
+  "hypothesis": "Upside Signal Timing (+1 upside / 0 flat) on ETHUSDT 5m: score=EMA20(min((funding_z(42) × wick_imb(4)), vol_ratio(6,24))) (entry_th=0.5, exit_th=0.15, max_hold=0; nodes=6, depth=3).",
+  "evidence_status": "exploratory",
+  "created_batch_date": "2026-12-12",
+  "updated_at_utc": "2026-12-12T12:35:41Z",
+  "spec_sha256": "sha256:7fc6621b707ac032e53ca75f9d28f8091fb522a2488d1f53bcd67e65fc342dc2"
+}
